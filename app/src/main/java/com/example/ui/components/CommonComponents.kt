@@ -670,6 +670,14 @@ fun SeriesPosterCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
+                if (!series.posterUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = series.posterUrl,
+                        contentDescription = series.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -678,7 +686,7 @@ fun SeriesPosterCard(
                                 colors = listOf(
                                     Color.Transparent,
                                     Color.Transparent,
-                                    ObsidianBg.copy(alpha = 0.90f)
+                                    ObsidianBg.copy(alpha = 0.92f)
                                 )
                             )
                         )
@@ -712,10 +720,17 @@ fun SeriesPosterCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
+                    val episodeInfo = if (!series.episodesLoaded) {
+                        "Archivo • Gratis"
+                    } else {
+                        "${series.episodes.size} ep. • ${series.ratingLabel}"
+                    }
                     Text(
-                        text = "${series.episodes.size} episodios • ${series.ratingLabel}",
+                        text = episodeInfo,
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

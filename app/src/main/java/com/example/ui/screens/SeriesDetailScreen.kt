@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +52,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.model.Episode
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
+import com.example.ui.components.SeriesPosterCard
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
@@ -69,12 +74,24 @@ fun SeriesDetailScreen(
     series: TvSeries,
     isFavorite: Boolean,
     watchHistory: List<WatchProgress>,
+    isLoadingEpisodes: Boolean = false,
+    similarSeries: List<TvSeries> = emptyList(),
+    onSeriesOpened: (String) -> Unit = {},
     onBackClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
+    onOpenSeries: (TvSeries) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    LaunchedEffect(series.id) {
+        onSeriesOpened(series.id)
+    }
+
     val historyByEpisode = watchHistory.associateBy { it.itemId }
+    val lastWatchedEpisode = watchHistory
+        .firstOrNull { it.seriesId == series.id }
+        ?.let { progress -> series.episodes.find { it.id == progress.itemId } }
+    val primaryEpisode = lastWatchedEpisode ?: series.episodes.firstOrNull()
 
     LazyColumn(
         modifier = modifier
@@ -97,6 +114,14 @@ fun SeriesDetailScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
+                if (!series.bannerUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = series.bannerUrl,
+                        contentDescription = series.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -191,7 +216,9 @@ fun SeriesDetailScreen(
                     Text(
                         text = series.title,
                         style = MaterialTheme.typography.displaySmall,
-                        color = TextPrimary
+                        color = TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -217,23 +244,29 @@ fun SeriesDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val firstEpisode = series.episodes.first()
-                    Button(
-                        onClick = { onPlayEpisode(firstEpisode) },
-                        colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("series_play_first_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = ObsidianBg
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Reproducir Ep. 1", color = ObsidianBg)
+                    if (primaryEpisode != null) {
+                        val playLabel = if (lastWatchedEpisode != null) {
+                            "Continuar T${primaryEpisode.season} E${primaryEpisode.episodeNumber}"
+                        } else {
+                            "Reproducir Ep. 1"
+                        }
+                        Button(
+                            onClick = { onPlayEpisode(primaryEpisode) },
+                            colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("series_play_first_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = ObsidianBg
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(playLabel, color = ObsidianBg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
 
                     OutlinedButton(
@@ -260,12 +293,36 @@ fun SeriesDetailScreen(
         }
 
         item {
-            Text(
-                text = "Episodios (${series.episodes.size})",
-                style = MaterialTheme.typography.headlineSmall,
-                color = TextPrimary,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Episodios (${series.episodes.size})",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = TextPrimary
+                )
+                if (isLoadingEpisodes) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = VexoraCyan
+                        )
+                        Text(
+                            text = "Cargando Archive.org…",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = VexoraCyan
+                        )
+                    }
+                }
+            }
         }
 
         items(series.episodes, key = { it.id }) { episode ->
@@ -276,6 +333,34 @@ fun SeriesDetailScreen(
                 onClick = { onPlayEpisode(episode) },
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
+        }
+
+        if (similarSeries.isNotEmpty()) {
+            item {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    Text(
+                        text = "Series similares gratis",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(similarSeries, key = { "sim_${it.id}" }) { other ->
+                            SeriesPosterCard(
+                                series = other,
+                                onClick = { onOpenSeries(other) },
+                                modifier = Modifier.width(148.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

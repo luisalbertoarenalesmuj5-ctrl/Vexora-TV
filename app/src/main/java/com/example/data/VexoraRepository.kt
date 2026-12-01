@@ -8,11 +8,13 @@ import com.example.data.remote.FirebaseSyncRepository
 import com.example.model.ChannelCategory
 import com.example.model.CloudUserProfile
 import com.example.model.CustomPlaylist
+import com.example.model.SeriesGenre
 import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -21,9 +23,16 @@ class VexoraRepository(
     private val dao: VexoraDao,
     private val cloudSync: FirebaseSyncRepository,
     private val currentUserId: String,
-    private val fetcher: M3uPlaylistFetcher = M3uPlaylistFetcher()
+    private val fetcher: M3uPlaylistFetcher = M3uPlaylistFetcher(),
+    private val archiveFetcher: ArchiveCatalogFetcher = ArchiveCatalogFetcher()
 ) {
     val curatedSeries: List<TvSeries> = CatalogDataSource.curatedSeries
+
+    private val archiveSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
+
+    val allSeries: Flow<List<TvSeries>> = archiveSeriesFlow.map { dynamicSeries ->
+        (CatalogDataSource.curatedSeries + dynamicSeries).distinctBy { it.id }
+    }
 
     val allChannels: Flow<List<TvChannel>> = dao.observeCustomChannels().map { customEntities ->
         CatalogDataSource.curatedChannels + customEntities.map { it.toDomain() }
@@ -85,6 +94,46 @@ class VexoraRepository(
 
     fun getSeriesById(seriesId: String): TvSeries? =
         curatedSeries.find { it.id == seriesId }
+            ?: archiveSeriesFlow.value.find { it.id == seriesId }
+
+    suspend fun loadArchiveSeriesPage(page: Int, genre: SeriesGenre): Result<Int> {
+        return archiveFetcher.fetchPublicDomainSeriesPage(
+            page = page,
+            genreFilter = genre,
+            rows = 24
+        ).map { fetched ->
+            val existingIds = (curatedSeries.map { it.id } + archiveSeriesFlow.value.map { it.id }).toSet()
+            val newItems = fetched.filter { it.id !in existingIds }
+            if (newItems.isNotEmpty()) {
+                archiveSeriesFlow.value = archiveSeriesFlow.value + newItems
+            }
+            newItems.size
+        }
+    }
+
+    suspend fun resolveArchiveEpisodes(seriesId: String): Result<Unit> {
+        val target = getSeriesById(seriesId) ?: return Result.success(Unit)
+        val identifier = target.archiveIdentifier ?: return Result.success(Unit)
+        if (target.episodesLoaded) return Result.success(Unit)
+
+        return archiveFetcher.fetchEpisodesForItem(
+            seriesId = target.id,
+            identifier = identifier,
+            fallbackTitle = target.title
+        ).map { resolvedEpisodes ->
+            archiveSeriesFlow.value = archiveSeriesFlow.value.map { item ->
+                if (item.id == seriesId) {
+                    item.copy(
+                        episodes = resolvedEpisodes,
+                        episodesLoaded = true,
+                        creator = "Archive.org • ${resolvedEpisodes.size} ep."
+                    )
+                } else {
+                    item
+                }
+            }
+        }
+    }
 
     suspend fun toggleFavorite(
         itemId: String,

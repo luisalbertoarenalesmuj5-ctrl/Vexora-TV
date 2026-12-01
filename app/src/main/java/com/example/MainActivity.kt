@@ -218,6 +218,14 @@ fun VexoraTvApp(
         }
     }
 
+    LaunchedEffect(uiState.archiveStatusMessage) {
+        val msg = uiState.archiveStatusMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.dismissArchiveStatus()
+        }
+    }
+
     val destinations = remember {
         listOf(
             TopLevelDestination(
@@ -409,7 +417,8 @@ fun VexoraTvApp(
                                     }
                                     navigateTopLevel(SeriesRoute)
                                 },
-                                onOpenImportM3u = { showImportDialog = true }
+                                onOpenImportM3u = { showImportDialog = true },
+                                onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() }
                             )
                         }
 
@@ -443,7 +452,8 @@ fun VexoraTvApp(
                                 onSelectGenre = viewModel::selectSeriesGenre,
                                 onOpenSeries = { series ->
                                     navController.navigate(SeriesDetailRoute(seriesId = series.id))
-                                }
+                                },
+                                onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() }
                             )
                         }
 
@@ -504,12 +514,20 @@ fun VexoraTvApp(
 
                         composable<SeriesDetailRoute> { backStackEntry ->
                             val route = backStackEntry.toRoute<SeriesDetailRoute>()
-                            val series = viewModel.getSeries(route.seriesId)
+                            val series = uiState.series.find { it.id == route.seriesId }
+                                ?: viewModel.getSeries(route.seriesId)
                             if (series != null) {
+                                val similar = uiState.series
+                                    .filter { it.id != series.id && it.genre == series.genre }
+                                    .ifEmpty { uiState.series.filter { it.id != series.id } }
+                                    .take(10)
                                 SeriesDetailScreen(
                                     series = series,
                                     isFavorite = uiState.favoriteIds.contains(series.id),
                                     watchHistory = uiState.watchHistory,
+                                    isLoadingEpisodes = uiState.isLoadingSeriesEpisodes,
+                                    similarSeries = similar,
+                                    onSeriesOpened = viewModel::ensureSeriesEpisodesLoaded,
                                     onBackClick = { navController.popBackStack() },
                                     onToggleFavorite = { viewModel.toggleSeriesFavorite(series) },
                                     onPlayEpisode = { episode ->
@@ -520,6 +538,9 @@ fun VexoraTvApp(
                                                 seriesId = series.id
                                             )
                                         )
+                                    },
+                                    onOpenSeries = { other ->
+                                        navController.navigate(SeriesDetailRoute(seriesId = other.id))
                                     }
                                 )
                             }
@@ -558,8 +579,9 @@ fun VexoraTvApp(
                                     onSaveProgress = { _, _ -> }
                                 )
                             } else {
-                                val series = route.seriesId?.let { viewModel.getSeries(it) }
-                                    ?: uiState.series.first()
+                                val series = route.seriesId?.let { id ->
+                                    uiState.series.find { it.id == id } ?: viewModel.getSeries(id)
+                                } ?: uiState.series.first()
                                 val episode = series.episodes.find { it.id == route.itemId }
                                     ?: series.episodes.first()
                                 VideoPlayerScreen(

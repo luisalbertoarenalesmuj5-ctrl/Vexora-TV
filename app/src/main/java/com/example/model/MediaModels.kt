@@ -22,10 +22,12 @@ enum class SeriesGenre(val labelEs: String) {
     ALL("Todas"),
     SCI_FI("Ciencia Ficción"),
     ANIMATION("Animación"),
-    NATURE("Naturaleza"),
     MYSTERY("Misterio y Cine"),
     ACTION("Acción"),
-    COMEDY("Comedia")
+    COMEDY("Comedia"),
+    CLASSICS("Clásicos TV"),
+    NATURE("Naturaleza"),
+    DOCUMENTARY("Ciencia y Doc")
 }
 
 data class TvChannel(
@@ -67,7 +69,11 @@ data class TvSeries(
     val synopsis: String,
     @DrawableRes val posterResId: Int,
     @DrawableRes val bannerResId: Int,
-    val episodes: List<Episode>
+    val episodes: List<Episode>,
+    val posterUrl: String? = null,
+    val bannerUrl: String? = null,
+    val archiveIdentifier: String? = null,
+    val episodesLoaded: Boolean = true
 )
 
 data class CustomPlaylist(

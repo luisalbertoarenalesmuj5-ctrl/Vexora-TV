@@ -68,9 +68,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,6 +141,9 @@ fun VideoPlayerScreen(
     var zoomToFill by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var showSwitchSheet by remember { mutableStateOf(false) }
+    var autoPlayNext by remember { mutableStateOf(true) }
+    val speedOptions = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f) }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
 
     val nextEpisode = remember(seriesForEpisodes, currentItemId, isChannel) {
         if (!isChannel && seriesForEpisodes != null) {
@@ -148,6 +153,9 @@ fun VideoPlayerScreen(
             } else null
         } else null
     }
+    val currentNextEpisode by rememberUpdatedState(nextEpisode)
+    val currentAutoPlayNext by rememberUpdatedState(autoPlayNext)
+    val currentOnSelectEpisode by rememberUpdatedState(onSelectEpisode)
 
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
@@ -182,6 +190,13 @@ fun VideoPlayerScreen(
         exoPlayer.playWhenReady = true
     }
 
+    // Apply playback speed for VOD series
+    LaunchedEffect(playbackSpeed, isChannel) {
+        if (!isChannel) {
+            exoPlayer.setPlaybackSpeed(playbackSpeed)
+        }
+    }
+
     // Listen to Player events
     DisposableEffect(exoPlayer, fallbackStreamUrl) {
         val listener = object : Player.Listener {
@@ -190,6 +205,11 @@ fun VideoPlayerScreen(
                 if (playbackState == Player.STATE_READY) {
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
                     errorMessage = null
+                } else if (playbackState == Player.STATE_ENDED) {
+                    val next = currentNextEpisode
+                    if (!isChannel && currentAutoPlayNext && next != null) {
+                        currentOnSelectEpisode(next)
+                    }
                 }
             }
 
@@ -449,6 +469,23 @@ fun VideoPlayerScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!isChannel) {
+                                TextButton(
+                                    onClick = {
+                                        val nextIdx = (speedOptions.indexOf(playbackSpeed) + 1) % speedOptions.size
+                                        playbackSpeed = speedOptions[nextIdx]
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("player_speed_button")
+                                ) {
+                                    Text(
+                                        text = if (playbackSpeed == 1.0f) "1x" else "${playbackSpeed}x",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (playbackSpeed == 1.0f) Color.White else VexoraCyan
+                                    )
+                                }
+                            }
                             if (nextEpisode != null) {
                                 IconButton(
                                     onClick = { onSelectEpisode(nextEpisode) },
@@ -682,20 +719,45 @@ fun VideoPlayerScreen(
                     if (isChannel) {
                         LivePulseBadge()
                     } else if (nextEpisode != null) {
-                        TextButton(
-                            onClick = { onSelectEpisode(nextEpisode) },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("portrait_next_episode_button")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("Siguiente Ep.", color = VexoraCyan)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Filled.SkipNext,
-                                contentDescription = null,
-                                tint = VexoraCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (autoPlayNext) VexoraCyan.copy(alpha = 0.16f) else ObsidianSurface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (autoPlayNext) VexoraCyan else DividerSubtle
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { autoPlayNext = !autoPlayNext }
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("player_auto_next_button")
+                            ) {
+                                Text(
+                                    text = if (autoPlayNext) "Auto-sig." else "Manual",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (autoPlayNext) VexoraCyan else TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
+                            TextButton(
+                                onClick = { onSelectEpisode(nextEpisode) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("portrait_next_episode_button")
+                            ) {
+                                Text("Siguiente Ep.", color = VexoraCyan)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Filled.SkipNext,
+                                    contentDescription = null,
+                                    tint = VexoraCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }

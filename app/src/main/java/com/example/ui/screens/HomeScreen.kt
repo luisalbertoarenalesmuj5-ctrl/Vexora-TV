@@ -25,13 +25,15 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -43,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.model.SeriesGenre
 import com.example.model.TvChannel
 import com.example.model.TvSeries
@@ -72,6 +76,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
 import com.example.ui.theme.VexoraViolet
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -88,10 +93,37 @@ fun HomeScreen(
     onSeeAllChannels: () -> Unit,
     onSeeAllSeries: (SeriesGenre?) -> Unit,
     onOpenImportM3u: () -> Unit,
+    onLoadMoreSeries: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val highlights = uiState.featuredHighlights
-    val pagerState = rememberPagerState(pageCount = { highlights.size })
+    val pagerState = rememberPagerState(pageCount = { highlights.size.coerceAtLeast(1) })
+
+    LaunchedEffect(pagerState, highlights.size) {
+        if (highlights.size > 1) {
+            while (true) {
+                delay(6_000L)
+                if (!pagerState.isScrollInProgress) {
+                    val next = (pagerState.currentPage + 1) % highlights.size
+                    pagerState.animateScrollToPage(next)
+                }
+            }
+        }
+    }
+
+    val classicsAndMystery = uiState.series.filter {
+        it.genre == SeriesGenre.CLASSICS || it.genre == SeriesGenre.MYSTERY
+    }
+    val sciFiAndAction = uiState.series.filter {
+        it.genre == SeriesGenre.SCI_FI || it.genre == SeriesGenre.ACTION
+    }
+    val animationComedyDoc = uiState.series.filter {
+        it.genre == SeriesGenre.ANIMATION ||
+            it.genre == SeriesGenre.COMEDY ||
+            it.genre == SeriesGenre.DOCUMENTARY ||
+            it.genre == SeriesGenre.NATURE
+    }
+    val archiveDiscoveries = uiState.series.filter { it.id.startsWith("ia_") }
 
     LazyColumn(
         modifier = modifier
@@ -108,125 +140,141 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .height(430.dp)
             ) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize()
-                ) { page ->
-                    val featured = highlights[page]
-                    val isFeaturedFav = uiState.favoriteIds.contains(featured.id)
+                if (highlights.isNotEmpty()) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize()
+                    ) { page ->
+                        val featured = highlights[page]
+                        val isFeaturedFav = uiState.favoriteIds.contains(featured.id)
 
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Image(
-                            painter = painterResource(id = featured.bannerResId),
-                            contentDescription = featured.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            ObsidianBg.copy(alpha = 0.80f),
-                                            Color.Transparent,
-                                            ObsidianBg.copy(alpha = 0.72f),
-                                            ObsidianBg
-                                        )
-                                    )
-                                )
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .clickable { onOpenSeries(featured) }
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = VexoraViolet.copy(alpha = 0.28f),
-                                    border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.7f))
-                                ) {
-                                    Text(
-                                        text = "SERIE DESTACADA • GRATIS",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFE0D4FF),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "${featured.genre.labelEs} • ${featured.year}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = VexoraAmber
+                            Image(
+                                painter = painterResource(id = featured.bannerResId),
+                                contentDescription = featured.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (!featured.bannerUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = featured.bannerUrl,
+                                    contentDescription = featured.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
-
-                            Text(
-                                text = featured.title,
-                                style = MaterialTheme.typography.displaySmall,
-                                color = TextPrimary
-                            )
-
-                            Text(
-                                text = featured.synopsis,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Button(
-                                    onClick = { onPlayFeaturedFirstEpisode(featured) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("hero_play_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.PlayArrow,
-                                        contentDescription = null,
-                                        tint = ObsidianBg
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                ObsidianBg.copy(alpha = 0.80f),
+                                                Color.Transparent,
+                                                ObsidianBg.copy(alpha = 0.72f),
+                                                ObsidianBg
+                                            )
+                                        )
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = VexoraViolet.copy(alpha = 0.28f),
+                                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.7f))
+                                    ) {
+                                        Text(
+                                            text = "SERIE DESTACADA • GRATIS",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFE0D4FF),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                     Text(
-                                        text = "Ver Ep. 1 Gratis",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = ObsidianBg
+                                        text = "${featured.genre.labelEs} • ${featured.year}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = VexoraAmber
                                     )
                                 }
 
-                                OutlinedButton(
-                                    onClick = { onToggleFeaturedFavorite(featured) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isFeaturedFav) VexoraCyan else DividerSubtle
-                                    ),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("hero_favorite_button")
+                                Text(
+                                    text = featured.title,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Text(
+                                    text = featured.synopsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = if (isFeaturedFav) Icons.Filled.Check else Icons.Filled.Add,
-                                        contentDescription = null,
-                                        tint = if (isFeaturedFav) VexoraCyan else TextPrimary
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isFeaturedFav) "En Mi Lista" else "Mi Lista",
-                                        color = if (isFeaturedFav) VexoraCyan else TextPrimary
-                                    )
+                                    Button(
+                                        onClick = { onPlayFeaturedFirstEpisode(featured) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("hero_play_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.PlayArrow,
+                                            contentDescription = null,
+                                            tint = ObsidianBg
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Ver Ep. 1 Gratis",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = ObsidianBg
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { onToggleFeaturedFavorite(featured) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isFeaturedFav) VexoraCyan else DividerSubtle
+                                        ),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("hero_favorite_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isFeaturedFav) Icons.Filled.Check else Icons.Filled.Add,
+                                            contentDescription = null,
+                                            tint = if (isFeaturedFav) VexoraCyan else TextPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isFeaturedFav) "En Mi Lista" else "Mi Lista",
+                                            color = if (isFeaturedFav) VexoraCyan else TextPrimary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -314,11 +362,11 @@ fun HomeScreen(
             }
         }
 
-        // Top Trending Series (Ranked #1..#5)
+        // Top Trending Series (Ranked #1..#10)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
-                    title = "Top Series Gratis",
+                    title = "Top 10 Series Gratis",
                     actionLabel = "Ver las ${uiState.series.size}",
                     onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
                     actionTestTag = "see_top_series_button"
@@ -327,7 +375,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    itemsIndexed(uiState.series.take(5), key = { _, s -> "top_${s.id}" }) { idx, series ->
+                    itemsIndexed(uiState.series.take(10), key = { _, s -> "top_${s.id}" }) { idx, series ->
                         TopTrendingSeriesCard(
                             rank = idx + 1,
                             series = series,
@@ -361,25 +409,128 @@ fun HomeScreen(
             }
         }
 
-        // More Series Rail (Sci-Fi, Action, Comedy, Mystery)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(
-                    title = "Más series y cine abierto",
+        // Spotlight 1: Clásicos TV y Misterio
+        if (classicsAndMystery.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Clásicos de TV y Misterio",
+                    actionLabel = "Ver más",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.CLASSICS) },
+                    seriesList = classicsAndMystery,
+                    keyPrefix = "cls",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_classics_button"
+                )
+            }
+        }
+
+        // Spotlight 2: Ciencia Ficción y Acción
+        if (sciFiAndAction.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Ciencia Ficción y Acción",
+                    actionLabel = "Ver más",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.SCI_FI) },
+                    seriesList = sciFiAndAction,
+                    keyPrefix = "sci",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_scifi_button"
+                )
+            }
+        }
+
+        // Spotlight 3: Animación, Comedia y Ciencia
+        if (animationComedyDoc.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Animación, Comedia y Ciencia",
                     actionLabel = "Explorar",
-                    onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                    onActionClick = { onSeeAllSeries(SeriesGenre.ANIMATION) },
+                    seriesList = animationComedyDoc,
+                    keyPrefix = "ani",
+                    onOpenSeries = onOpenSeries,
                     actionTestTag = "see_all_series_button"
                 )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+            }
+        }
+
+        // Dynamic Archive.org Discoveries Rail
+        if (archiveDiscoveries.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Archivo Abierto (${archiveDiscoveries.size} títulos)",
+                    actionLabel = "Catálogo",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                    seriesList = archiveDiscoveries,
+                    keyPrefix = "arc",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_archive_series_button"
+                )
+            }
+        }
+
+        // Archive.org Infinite Series Discovery CTA Card
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = ObsidianSurfaceElevated,
+                border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(uiState.series.reversed(), key = { "rev_${it.id}" }) { series ->
-                        SeriesPosterCard(
-                            series = series,
-                            onClick = { onOpenSeries(series) },
-                            modifier = Modifier.width(156.dp)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = VexoraCyan.copy(alpha = 0.14f),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = VexoraCyan
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Cargar cientos de series gratis",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary
                         )
+                        Text(
+                            text = "Explora más clásicos, animación y documentales en vivo desde Archive.org (${uiState.series.size} cargadas).",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
+
+                    Button(
+                        onClick = onLoadMoreSeries,
+                        enabled = !uiState.isLoadingArchiveSeries,
+                        colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("home_load_more_series_button")
+                    ) {
+                        if (uiState.isLoadingArchiveSeries) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = ObsidianBg
+                            )
+                        } else {
+                            Text("+ Series", color = ObsidianBg)
+                        }
                     }
                 }
             }
@@ -414,7 +565,7 @@ fun HomeScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Filled.PlaylistAdd,
+                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                                 contentDescription = null,
                                 tint = VexoraCyan
                             )
@@ -451,6 +602,38 @@ fun HomeScreen(
 }
 
 @Composable
+private fun SeriesRailSection(
+    title: String,
+    actionLabel: String?,
+    onActionClick: () -> Unit,
+    seriesList: List<TvSeries>,
+    keyPrefix: String,
+    onOpenSeries: (TvSeries) -> Unit,
+    actionTestTag: String? = null
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            title = title,
+            actionLabel = actionLabel,
+            onActionClick = onActionClick,
+            actionTestTag = actionTestTag
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(seriesList.take(14), key = { "${keyPrefix}_${it.id}" }) { series ->
+                SeriesPosterCard(
+                    series = series,
+                    onClick = { onOpenSeries(series) },
+                    modifier = Modifier.width(156.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SectionHeader(
     title: String,
     actionLabel: String?,
@@ -467,7 +650,10 @@ private fun SectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
-            color = TextPrimary
+            color = TextPrimary,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         if (actionLabel != null) {
             TextButton(

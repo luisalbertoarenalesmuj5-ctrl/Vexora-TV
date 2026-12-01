@@ -20,9 +20,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface ImportPlaylistUiState {
@@ -44,10 +45,14 @@ data class VexoraUiState(
     val customPlaylists: List<CustomPlaylist> = emptyList(),
     val userProfile: CloudUserProfile? = null,
     val cloudError: String? = null,
-    val importState: ImportPlaylistUiState = ImportPlaylistUiState.Idle
+    val importState: ImportPlaylistUiState = ImportPlaylistUiState.Idle,
+    val isLoadingArchiveSeries: Boolean = false,
+    val archivePageLoaded: Int = 0,
+    val isLoadingSeriesEpisodes: Boolean = false,
+    val archiveStatusMessage: String? = null
 ) {
     val featuredHighlights: List<TvSeries>
-        get() = series.take(3)
+        get() = series.take(5)
 
     val filteredChannels: List<TvChannel>
         get() = if (selectedCategory == ChannelCategory.ALL) {
@@ -99,6 +104,8 @@ class VexoraViewModel(
     private val searchQuery = MutableStateFlow("")
     private val importState = MutableStateFlow<ImportPlaylistUiState>(ImportPlaylistUiState.Idle)
     private val cloudErrorState = MutableStateFlow<String?>(null)
+    private val archiveUiState = MutableStateFlow(ArchiveUiParams())
+    private val genrePageMap = mutableMapOf<SeriesGenre, Int>()
 
     init {
         viewModelScope.launch {
@@ -106,6 +113,8 @@ class VexoraViewModel(
                 cloudErrorState.value = err.localizedMessage ?: "No se pudo sincronizar el perfil"
             }
         }
+        // Preload first page of public-domain Archive.org series automatically
+        loadMoreArchiveSeries(genre = SeriesGenre.ALL, silentOnFailure = true)
     }
 
     private val filterStateFlow = combine(
@@ -144,26 +153,31 @@ class VexoraViewModel(
 
     val uiState: StateFlow<VexoraUiState> = combine(
         repository.allChannels,
+        repository.allSeries,
         safeFavoritesFlow,
         safeHistoryFlow,
         safePlaylistsFlow,
         safeProfileFlow,
-        filterStateFlow
+        filterStateFlow,
+        archiveUiState
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val channels = values[0] as List<TvChannel>
         @Suppress("UNCHECKED_CAST")
-        val favs = values[1] as List<FavoriteEntity>
+        val seriesList = values[1] as List<TvSeries>
         @Suppress("UNCHECKED_CAST")
-        val history = values[2] as List<WatchProgress>
+        val favs = values[2] as List<FavoriteEntity>
         @Suppress("UNCHECKED_CAST")
-        val playlists = values[3] as List<CustomPlaylist>
-        val profile = values[4] as CloudUserProfile?
-        val filters = values[5] as FilterParams
+        val history = values[3] as List<WatchProgress>
+        @Suppress("UNCHECKED_CAST")
+        val playlists = values[4] as List<CustomPlaylist>
+        val profile = values[5] as CloudUserProfile?
+        val filters = values[6] as FilterParams
+        val archiveUi = values[7] as ArchiveUiParams
 
         VexoraUiState(
             channels = channels,
-            series = repository.curatedSeries,
+            series = seriesList,
             selectedCategory = filters.category,
             selectedGenre = filters.genre,
             searchQuery = filters.query,
@@ -173,7 +187,11 @@ class VexoraViewModel(
             customPlaylists = playlists,
             userProfile = profile,
             cloudError = filters.cloudError,
-            importState = filters.importState
+            importState = filters.importState,
+            isLoadingArchiveSeries = archiveUi.isLoadingSeries,
+            archivePageLoaded = archiveUi.pagesLoaded,
+            isLoadingSeriesEpisodes = archiveUi.isLoadingEpisodes,
+            archiveStatusMessage = archiveUi.statusMessage
         )
     }.stateIn(
         scope = viewModelScope,
@@ -195,16 +213,79 @@ class VexoraViewModel(
         cloudErrorState.value = null
     }
 
+    fun dismissArchiveStatus() {
+        archiveUiState.update { it.copy(statusMessage = null) }
+    }
+
     fun selectChannelCategory(category: ChannelCategory) {
         selectedCategory.value = category
     }
 
     fun selectSeriesGenre(genre: SeriesGenre) {
         selectedGenre.value = genre
+        if (genre != SeriesGenre.ALL && (genrePageMap[genre] ?: 0) == 0) {
+            loadMoreArchiveSeries(genre = genre, silentOnFailure = true)
+        }
     }
 
     fun updateSearchQuery(query: String) {
         searchQuery.value = query
+    }
+
+    fun loadMoreArchiveSeries(
+        genre: SeriesGenre = selectedGenre.value,
+        silentOnFailure: Boolean = false
+    ) {
+        if (archiveUiState.value.isLoadingSeries) return
+        viewModelScope.launch {
+            archiveUiState.update { it.copy(isLoadingSeries = true) }
+            val nextPage = (genrePageMap[genre] ?: 0) + 1
+            repository.loadArchiveSeriesPage(page = nextPage, genre = genre)
+                .onSuccess { addedCount ->
+                    genrePageMap[genre] = nextPage
+                    val totalPages = genrePageMap.values.sum()
+                    val msg = if (!silentOnFailure) {
+                        if (addedCount > 0) {
+                            "Se agregaron $addedCount series gratis al catálogo"
+                        } else {
+                            "Catálogo al día con las series abiertas"
+                        }
+                    } else null
+                    archiveUiState.update {
+                        it.copy(
+                            isLoadingSeries = false,
+                            pagesLoaded = totalPages,
+                            statusMessage = msg
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    Log.w("VexoraVM", "Error loading Archive.org page $nextPage", err)
+                    archiveUiState.update {
+                        it.copy(
+                            isLoadingSeries = false,
+                            statusMessage = if (silentOnFailure) {
+                                null
+                            } else {
+                                err.localizedMessage ?: "No se pudieron cargar más series gratis"
+                            }
+                        )
+                    }
+                }
+        }
+    }
+
+    fun ensureSeriesEpisodesLoaded(seriesId: String) {
+        val target = repository.getSeriesById(seriesId) ?: return
+        if (target.archiveIdentifier == null || target.episodesLoaded) return
+        viewModelScope.launch {
+            archiveUiState.update { it.copy(isLoadingEpisodes = true) }
+            repository.resolveArchiveEpisodes(seriesId)
+                .onFailure { err ->
+                    Log.w("VexoraVM", "Could not expand episodes for $seriesId", err)
+                }
+            archiveUiState.update { it.copy(isLoadingEpisodes = false) }
+        }
     }
 
     fun toggleChannelFavorite(channel: TvChannel) {
@@ -341,5 +422,12 @@ class VexoraViewModel(
         val query: String,
         val importState: ImportPlaylistUiState,
         val cloudError: String?
+    )
+
+    private data class ArchiveUiParams(
+        val isLoadingSeries: Boolean = false,
+        val pagesLoaded: Int = 0,
+        val isLoadingEpisodes: Boolean = false,
+        val statusMessage: String? = null
     )
 }

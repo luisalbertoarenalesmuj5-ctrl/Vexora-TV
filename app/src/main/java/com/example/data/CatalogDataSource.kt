@@ -517,5 +517,5 @@ object CatalogDataSource {
                 )
             )
         )
-    )
+    ) + CatalogClassicSeries.extraSeries
 }

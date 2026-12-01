@@ -19,13 +19,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -339,14 +339,14 @@ private fun PlaylistsTabContent(
                 .minimumInteractiveComponentSize()
                 .testTag("mylist_add_m3u_button")
         ) {
-            Icon(Icons.Filled.PlaylistAdd, contentDescription = null)
+            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
             Text("Agregar lista M3U o catálogo IPTV-org")
         }
 
         if (playlists.isEmpty()) {
             EmptyStateCard(
-                icon = Icons.Filled.PlaylistAdd,
+                icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                 title = "Sin listas M3U personalizadas",
                 subtitle = "Importa listas IPTV gratuitas en español o cualquier URL .m3u.",
                 actionLabel = "Importar lista",
