@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.model.Episode
+import com.example.model.SeriesGenre
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.example.ui.components.SeriesPosterCard
@@ -246,10 +247,14 @@ fun SeriesDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (primaryEpisode != null) {
-                        val playLabel = if (lastWatchedEpisode != null) {
-                            "Continuar T${primaryEpisode.season} E${primaryEpisode.episodeNumber}"
-                        } else {
-                            "Reproducir Ep. 1"
+                        val isResolvingStream = !series.episodesLoaded && isLoadingEpisodes
+                        val isSingleMovie = series.episodes.size == 1 &&
+                            (series.genre == SeriesGenre.MOVIES || series.genre == SeriesGenre.HORROR)
+                        val playLabel = when {
+                            isResolvingStream -> "Cargando video…"
+                            lastWatchedEpisode != null -> "Continuar T${primaryEpisode.season} E${primaryEpisode.episodeNumber}"
+                            isSingleMovie -> "Ver Película"
+                            else -> "Reproducir Ep. 1"
                         }
                         Button(
                             onClick = { onPlayEpisode(primaryEpisode) },
@@ -260,11 +265,19 @@ fun SeriesDetailScreen(
                                 .minimumInteractiveComponentSize()
                                 .testTag("series_play_first_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                tint = ObsidianBg
-                            )
+                            if (isResolvingStream) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = ObsidianBg
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    tint = ObsidianBg
+                                )
+                            }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(playLabel, color = ObsidianBg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

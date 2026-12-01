@@ -30,7 +30,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,7 +78,9 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
+import com.example.ui.theme.VexoraLiveRed
 import com.example.ui.theme.VexoraViolet
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.delay
 
 @Composable
@@ -311,6 +316,57 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+        }
+
+        // 4-Tile Quick Access Hub: Películas, Terror, Series, TV en Vivo
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                QuickHubTile(
+                    label = "Películas",
+                    sublabel = "Cine gratis",
+                    icon = Icons.Filled.Movie,
+                    accent = VexoraCyan,
+                    onClick = { onSeeAllSeries(SeriesGenre.MOVIES) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_hub_movies")
+                )
+                QuickHubTile(
+                    label = "Terror",
+                    sublabel = "Clásicos",
+                    icon = Icons.Filled.Whatshot,
+                    accent = VexoraLiveRed,
+                    onClick = { onSeeAllSeries(SeriesGenre.HORROR) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_hub_horror")
+                )
+                QuickHubTile(
+                    label = "Series",
+                    sublabel = "${uiState.series.size}+",
+                    icon = Icons.Filled.Tv,
+                    accent = VexoraViolet,
+                    onClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_hub_series")
+                )
+                QuickHubTile(
+                    label = "TV Vivo",
+                    sublabel = "${uiState.channels.size} canales",
+                    icon = Icons.Filled.LiveTv,
+                    accent = VexoraAmber,
+                    onClick = onSeeAllChannels,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_hub_livetv")
+                )
             }
         }
 
@@ -645,6 +701,63 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickHubTile(
+    label: String,
+    sublabel: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .minimumInteractiveComponentSize(),
+        shape = RoundedCornerShape(14.dp),
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.40f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.16f),
+                modifier = Modifier.size(34.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = sublabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

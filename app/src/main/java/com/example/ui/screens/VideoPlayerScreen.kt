@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
@@ -87,19 +88,28 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.model.AudioLanguageOption
+import com.example.model.AudioTrackOption
 import com.example.model.Episode
 import com.example.model.TvChannel
 import com.example.model.TvSeries
+import com.example.model.VoiceLanguageSettings
+import com.example.model.VoicePreset
 import com.example.ui.components.LivePulseBadge
+import com.example.ui.components.VoiceLanguageSheet
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
@@ -125,6 +135,11 @@ fun VideoPlayerScreen(
     channelsForZapping: List<TvChannel>,
     seriesForEpisodes: TvSeries?,
     currentItemId: String,
+    voiceSettings: VoiceLanguageSettings = VoiceLanguageSettings(),
+    onSelectAudioLanguage: (AudioLanguageOption) -> Unit = {},
+    onSelectVoicePreset: (AudioLanguageOption, VoicePreset) -> Unit = { _, _ -> },
+    onSelectTtsVoice: (AudioLanguageOption, String) -> Unit = { _, _ -> },
+    onResetVoiceSettings: () -> Unit = {},
     onBackClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onSelectChannel: (TvChannel) -> Unit,
@@ -141,6 +156,8 @@ fun VideoPlayerScreen(
     var zoomToFill by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var showSwitchSheet by remember { mutableStateOf(false) }
+    var showVoiceSheet by remember { mutableStateOf(false) }
+    var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
     var autoPlayNext by remember { mutableStateOf(true) }
     val speedOptions = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
@@ -190,16 +207,29 @@ fun VideoPlayerScreen(
         exoPlayer.playWhenReady = true
     }
 
-    // Apply playback speed for VOD series
-    LaunchedEffect(playbackSpeed, isChannel) {
-        if (!isChannel) {
-            exoPlayer.setPlaybackSpeed(playbackSpeed)
-        }
+    // Apply playback speed & per-language voice pitch in real time
+    val activeVoicePreset = voiceSettings.activeVoicePreset()
+    LaunchedEffect(playbackSpeed, isChannel, activeVoicePreset) {
+        val speed = if (isChannel) 1.0f else playbackSpeed
+        exoPlayer.playbackParameters = PlaybackParameters(speed, activeVoicePreset.pitch)
+    }
+
+    // Apply preferred audio language across multi-audio streams
+    LaunchedEffect(voiceSettings.selectedLanguage) {
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .setPreferredAudioLanguage(voiceSettings.selectedLanguage.code)
+            .build()
     }
 
     // Listen to Player events
     DisposableEffect(exoPlayer, fallbackStreamUrl) {
         val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                audioTracks = extractAudioTracks(tracks)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
@@ -469,6 +499,18 @@ fun VideoPlayerScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { showVoiceSheet = true },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("player_voice_language_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.RecordVoiceOver,
+                                    contentDescription = "Cambiador de voz por idioma",
+                                    tint = if (activeVoicePreset != VoicePreset.ORIGINAL) VexoraCyan else Color.White
+                                )
+                            }
                             if (!isChannel) {
                                 TextButton(
                                     onClick = {
@@ -716,13 +758,51 @@ fun VideoPlayerScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (isChannel) {
-                        LivePulseBadge()
-                    } else if (nextEpisode != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (activeVoicePreset != VoicePreset.ORIGINAL) {
+                                VexoraViolet.copy(alpha = 0.25f)
+                            } else {
+                                ObsidianSurface
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (activeVoicePreset != VoicePreset.ORIGINAL) VexoraViolet else DividerSubtle
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showVoiceSheet = true }
+                                .minimumInteractiveComponentSize()
+                                .testTag("portrait_voice_language_button")
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.RecordVoiceOver,
+                                    contentDescription = "Cambiador de voz",
+                                    tint = VexoraCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${voiceSettings.selectedLanguage.shortBadge} • ${activeVoicePreset.labelEs}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (isChannel) {
+                            LivePulseBadge()
+                        } else if (nextEpisode != null) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (autoPlayNext) VexoraCyan.copy(alpha = 0.16f) else ObsidianSurface,
@@ -955,6 +1035,66 @@ fun VideoPlayerScreen(
             }
         }
     }
+
+    if (showVoiceSheet) {
+        VoiceLanguageSheet(
+            videoTitle = title,
+            videoSubtitle = subtitle,
+            audioTracks = audioTracks,
+            settings = voiceSettings,
+            onDismiss = { showVoiceSheet = false },
+            onSelectLanguage = onSelectAudioLanguage,
+            onSelectVoicePreset = onSelectVoicePreset,
+            onSelectTtsVoice = onSelectTtsVoice,
+            onSelectAudioTrack = { track ->
+                val audioGroup = exoPlayer.currentTracks.groups
+                    .filter { it.type == C.TRACK_TYPE_AUDIO }
+                    .getOrNull(track.groupIndex)
+                if (audioGroup != null) {
+                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                        .buildUpon()
+                        .setOverrideForType(
+                            TrackSelectionOverride(audioGroup.mediaTrackGroup, track.trackIndex)
+                        )
+                        .build()
+                }
+            },
+            onResetAll = onResetVoiceSettings
+        )
+    }
+}
+
+private fun extractAudioTracks(tracks: Tracks): List<AudioTrackOption> {
+    val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+    val options = mutableListOf<AudioTrackOption>()
+    audioGroups.forEachIndexed { groupIdx, group ->
+        for (trackIdx in 0 until group.length) {
+            val format = group.getTrackFormat(trackIdx)
+            val langCode = format.language?.takeIf { it.isNotBlank() && it != "und" }
+            val langLabel = when (langCode?.lowercase()?.take(2)) {
+                "es" -> "Español"
+                "en" -> "Inglés"
+                "pt" -> "Portugués"
+                "fr" -> "Francés"
+                "it" -> "Italiano"
+                "de" -> "Alemán"
+                null -> "Audio Original"
+                else -> langCode.uppercase()
+            }
+            val channelsInfo = if (format.channelCount > 0) " • ${format.channelCount}ch" else ""
+            val customLabel = format.label?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            options.add(
+                AudioTrackOption(
+                    groupIndex = groupIdx,
+                    trackIndex = trackIdx,
+                    label = "$langLabel$customLabel$channelsInfo",
+                    languageCode = langCode,
+                    isSelected = group.isTrackSelected(trackIdx)
+                )
+            )
+        }
+    }
+    return options
 }
 
 private fun formatDuration(ms: Long): String {

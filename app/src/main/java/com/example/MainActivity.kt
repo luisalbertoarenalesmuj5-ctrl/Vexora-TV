@@ -563,6 +563,11 @@ fun VexoraTvApp(
                                     channelsForZapping = uiState.channels,
                                     seriesForEpisodes = null,
                                     currentItemId = channel.id,
+                                    voiceSettings = uiState.voiceSettings,
+                                    onSelectAudioLanguage = viewModel::selectAudioLanguage,
+                                    onSelectVoicePreset = viewModel::selectVoicePresetForLanguage,
+                                    onSelectTtsVoice = viewModel::selectTtsVoiceForLanguage,
+                                    onResetVoiceSettings = viewModel::resetVoiceSettings,
                                     onBackClick = { navController.popBackStack() },
                                     onToggleFavorite = { viewModel.toggleChannelFavorite(channel) },
                                     onSelectChannel = { nextChannel ->
@@ -583,6 +588,11 @@ fun VexoraTvApp(
                                 val series = route.seriesId?.let { id ->
                                     uiState.series.find { it.id == id } ?: viewModel.getSeries(id)
                                 } ?: uiState.series.first()
+                                LaunchedEffect(series.id, series.episodesLoaded) {
+                                    if (!series.episodesLoaded) {
+                                        viewModel.ensureSeriesEpisodesLoaded(series.id)
+                                    }
+                                }
                                 val episode = series.episodes.find { it.id == route.itemId }
                                     ?: series.episodes.first()
                                 VideoPlayerScreen(
@@ -596,6 +606,11 @@ fun VexoraTvApp(
                                     channelsForZapping = emptyList(),
                                     seriesForEpisodes = series,
                                     currentItemId = episode.id,
+                                    voiceSettings = uiState.voiceSettings,
+                                    onSelectAudioLanguage = viewModel::selectAudioLanguage,
+                                    onSelectVoicePreset = viewModel::selectVoicePresetForLanguage,
+                                    onSelectTtsVoice = viewModel::selectTtsVoiceForLanguage,
+                                    onResetVoiceSettings = viewModel::resetVoiceSettings,
                                     onBackClick = { navController.popBackStack() },
                                     onToggleFavorite = { viewModel.toggleSeriesFavorite(series) },
                                     onSelectChannel = {},

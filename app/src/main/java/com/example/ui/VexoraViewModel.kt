@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.CatalogDataSource
 import com.example.data.VexoraRepository
 import com.example.data.local.FavoriteEntity
+import com.example.model.AudioLanguageOption
 import com.example.model.ChannelCategory
 import com.example.model.CloudUserProfile
 import com.example.model.CustomPlaylist
@@ -13,6 +14,8 @@ import com.example.model.Episode
 import com.example.model.SeriesGenre
 import com.example.model.TvChannel
 import com.example.model.TvSeries
+import com.example.model.VoiceLanguageSettings
+import com.example.model.VoicePreset
 import com.example.model.WatchProgress
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -53,10 +56,21 @@ data class VexoraUiState(
     val archiveTotalAvailable: Int = 20_000,
     val isLoadingSeriesEpisodes: Boolean = false,
     val isSearchingArchive: Boolean = false,
-    val archiveStatusMessage: String? = null
+    val archiveStatusMessage: String? = null,
+    val voiceSettings: VoiceLanguageSettings = VoiceLanguageSettings()
 ) {
     val featuredHighlights: List<TvSeries>
-        get() = series.take(5)
+        get() {
+            val preferredIds = listOf(
+                "ser_horizonte_orbital",
+                "mov_dementia_13",
+                "mov_meet_john_doe",
+                "ser_beverly_hillbillies",
+                "mov_night_living_dead"
+            )
+            val picked = preferredIds.mapNotNull { id -> series.find { it.id == id } }
+            return (picked + series).distinctBy { it.id }.take(5)
+        }
 
     val filteredChannels: List<TvChannel>
         get() = if (selectedCategory == ChannelCategory.ALL) {
@@ -109,6 +123,7 @@ class VexoraViewModel(
     private val importState = MutableStateFlow<ImportPlaylistUiState>(ImportPlaylistUiState.Idle)
     private val cloudErrorState = MutableStateFlow<String?>(null)
     private val archiveUiState = MutableStateFlow(ArchiveUiParams())
+    private val voiceSettingsFlow = MutableStateFlow(VoiceLanguageSettings())
     private val genrePageMap = mutableMapOf<SeriesGenre, Int>()
     private var archiveSearchJob: Job? = null
 
@@ -123,24 +138,29 @@ class VexoraViewModel(
     }
 
     private fun preloadInitialCatalog() {
-        val initialGenres = listOf(
-            SeriesGenre.MOVIES,
-            SeriesGenre.HORROR,
-            SeriesGenre.ALL,
-            SeriesGenre.ANIMATION,
-            SeriesGenre.CLASSICS,
-            SeriesGenre.DOCUMENTARY
+        val genrePagesToLoad = mapOf(
+            SeriesGenre.MOVIES to 2,
+            SeriesGenre.HORROR to 2,
+            SeriesGenre.ALL to 2,
+            SeriesGenre.CLASSICS to 2,
+            SeriesGenre.COMEDY to 2,
+            SeriesGenre.ANIMATION to 2,
+            SeriesGenre.DOCUMENTARY to 1,
+            SeriesGenre.MYSTERY to 1,
+            SeriesGenre.ACTION to 1
         )
-        initialGenres.forEach { genre ->
+        genrePagesToLoad.forEach { (genre, pageCount) ->
             viewModelScope.launch {
-                val page = (genrePageMap[genre] ?: 0) + 1
-                repository.loadArchiveSeriesPage(page = page, genre = genre)
-                    .onSuccess {
-                        genrePageMap[genre] = page
-                        archiveUiState.update { state ->
-                            state.copy(pagesLoaded = genrePageMap.values.sum())
+                for (offset in 1..pageCount) {
+                    val page = (genrePageMap[genre] ?: 0) + 1
+                    repository.loadArchiveSeriesPage(page = page, genre = genre)
+                        .onSuccess {
+                            genrePageMap[genre] = page
+                            archiveUiState.update { state ->
+                                state.copy(pagesLoaded = genrePageMap.values.sum())
+                            }
                         }
-                    }
+                }
             }
         }
     }
@@ -188,7 +208,8 @@ class VexoraViewModel(
         safeProfileFlow,
         filterStateFlow,
         archiveUiState,
-        repository.archiveTotalAvailable
+        repository.archiveTotalAvailable,
+        voiceSettingsFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val channels = values[0] as List<TvChannel>
@@ -204,6 +225,7 @@ class VexoraViewModel(
         val filters = values[6] as FilterParams
         val archiveUi = values[7] as ArchiveUiParams
         val totalAvailable = values[8] as Int
+        val voiceSettings = values[9] as VoiceLanguageSettings
 
         VexoraUiState(
             channels = channels,
@@ -223,7 +245,8 @@ class VexoraViewModel(
             archiveTotalAvailable = totalAvailable,
             isLoadingSeriesEpisodes = archiveUi.isLoadingEpisodes,
             isSearchingArchive = archiveUi.isSearchingArchive,
-            archiveStatusMessage = archiveUi.statusMessage
+            archiveStatusMessage = archiveUi.statusMessage,
+            voiceSettings = voiceSettings
         )
     }.stateIn(
         scope = viewModelScope,
@@ -247,6 +270,32 @@ class VexoraViewModel(
 
     fun dismissArchiveStatus() {
         archiveUiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun selectAudioLanguage(language: AudioLanguageOption) {
+        voiceSettingsFlow.update { it.copy(selectedLanguage = language) }
+    }
+
+    fun selectVoicePresetForLanguage(language: AudioLanguageOption, preset: VoicePreset) {
+        voiceSettingsFlow.update { state ->
+            state.copy(
+                selectedLanguage = language,
+                voiceByLanguage = state.voiceByLanguage + (language.code to preset)
+            )
+        }
+    }
+
+    fun selectTtsVoiceForLanguage(language: AudioLanguageOption, voiceName: String) {
+        voiceSettingsFlow.update { state ->
+            state.copy(
+                selectedLanguage = language,
+                ttsVoiceNameByLanguage = state.ttsVoiceNameByLanguage + (language.code to voiceName)
+            )
+        }
+    }
+
+    fun resetVoiceSettings() {
+        voiceSettingsFlow.value = VoiceLanguageSettings()
     }
 
     fun selectChannelCategory(category: ChannelCategory) {

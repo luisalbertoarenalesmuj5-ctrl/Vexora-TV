@@ -29,10 +29,26 @@ class VexoraRepository(
     val curatedSeries: List<TvSeries> = CatalogDataSource.curatedSeries
 
     private val archiveSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
+    private val resolvedCuratedFlow = MutableStateFlow<Map<String, List<com.example.model.Episode>>>(emptyMap())
     private val archiveTotalFlow = MutableStateFlow(20_000)
 
-    val allSeries: Flow<List<TvSeries>> = archiveSeriesFlow.map { dynamicSeries ->
-        (CatalogDataSource.curatedSeries + dynamicSeries).distinctBy { it.id }
+    val allSeries: Flow<List<TvSeries>> = combine(
+        archiveSeriesFlow,
+        resolvedCuratedFlow
+    ) { dynamicSeries, resolvedCurated ->
+        val updatedCurated = CatalogDataSource.curatedSeries.map { series ->
+            val resolved = resolvedCurated[series.id]
+            if (resolved != null) {
+                series.copy(
+                    episodes = resolved,
+                    episodesLoaded = true,
+                    creator = "Archive.org • ${resolved.size} ep."
+                )
+            } else {
+                series
+            }
+        }
+        (updatedCurated + dynamicSeries).distinctBy { it.id }
     }
 
     val archiveTotalAvailable: Flow<Int> = archiveTotalFlow
@@ -95,9 +111,18 @@ class VexoraRepository(
     suspend fun syncUserProfile(user: FirebaseUser): Result<Unit> =
         cloudSync.ensureUserProfile(user)
 
-    fun getSeriesById(seriesId: String): TvSeries? =
-        curatedSeries.find { it.id == seriesId }
-            ?: archiveSeriesFlow.value.find { it.id == seriesId }
+    fun getSeriesById(seriesId: String): TvSeries? {
+        val curated = curatedSeries.find { it.id == seriesId }
+        if (curated != null) {
+            val resolved = resolvedCuratedFlow.value[seriesId]
+            return if (resolved != null) {
+                curated.copy(episodes = resolved, episodesLoaded = true)
+            } else {
+                curated
+            }
+        }
+        return archiveSeriesFlow.value.find { it.id == seriesId }
+    }
 
     suspend fun loadArchiveSeriesPage(page: Int, genre: SeriesGenre): Result<Int> {
         return archiveFetcher.fetchPublicDomainSeriesPage(
@@ -141,15 +166,20 @@ class VexoraRepository(
             identifier = identifier,
             fallbackTitle = target.title
         ).map { resolvedEpisodes ->
-            archiveSeriesFlow.value = archiveSeriesFlow.value.map { item ->
-                if (item.id == seriesId) {
-                    item.copy(
-                        episodes = resolvedEpisodes,
-                        episodesLoaded = true,
-                        creator = "Archive.org • ${resolvedEpisodes.size} ep."
-                    )
-                } else {
-                    item
+            val isCurated = curatedSeries.any { it.id == seriesId }
+            if (isCurated) {
+                resolvedCuratedFlow.value = resolvedCuratedFlow.value + (seriesId to resolvedEpisodes)
+            } else {
+                archiveSeriesFlow.value = archiveSeriesFlow.value.map { item ->
+                    if (item.id == seriesId) {
+                        item.copy(
+                            episodes = resolvedEpisodes,
+                            episodesLoaded = true,
+                            creator = "Archive.org • ${resolvedEpisodes.size} ep."
+                        )
+                    } else {
+                        item
+                    }
                 }
             }
         }

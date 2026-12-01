@@ -33,9 +33,9 @@ class M3uParserTest {
     @Test
     fun curatedCatalog_hasValidStreamsAndEpisodes() {
         assertTrue(CatalogDataSource.curatedChannels.size >= 10)
-        assertTrue(CatalogDataSource.curatedSeries.size >= 46)
+        assertTrue(CatalogDataSource.curatedSeries.size >= 60)
         val totalEpisodes = CatalogDataSource.curatedSeries.sumOf { it.episodes.size }
-        assertTrue("Expected at least 220 curated episodes/movies, got $totalEpisodes", totalEpisodes >= 220)
+        assertTrue("Expected at least 250 curated episodes/movies, got $totalEpisodes", totalEpisodes >= 250)
         CatalogDataSource.curatedSeries.forEach { series ->
             assertTrue(series.episodes.isNotEmpty())
             assertTrue(series.creator.isNotBlank())
@@ -43,5 +43,28 @@ class M3uParserTest {
                 assertTrue(ep.streamUrl.startsWith("https://"))
             }
         }
+    }
+
+    @Test
+    fun voiceLanguageSettings_tracksPerLanguagePreset() {
+        val settings = com.example.model.VoiceLanguageSettings(
+            selectedLanguage = com.example.model.AudioLanguageOption.SPANISH,
+            voiceByLanguage = mapOf(
+                "es" to com.example.model.VoicePreset.CINEMA_DEEP,
+                "en" to com.example.model.VoicePreset.CLEAR_BRIGHT
+            )
+        )
+        assertEquals(
+            com.example.model.VoicePreset.CINEMA_DEEP,
+            settings.activeVoicePreset(com.example.model.AudioLanguageOption.SPANISH)
+        )
+        assertEquals(
+            com.example.model.VoicePreset.CLEAR_BRIGHT,
+            settings.activeVoicePreset(com.example.model.AudioLanguageOption.ENGLISH)
+        )
+        assertEquals(
+            com.example.model.VoicePreset.ORIGINAL,
+            settings.activeVoicePreset(com.example.model.AudioLanguageOption.FRENCH)
+        )
     }
 }
