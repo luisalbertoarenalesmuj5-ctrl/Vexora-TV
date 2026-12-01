@@ -1,0 +1,143 @@
+package com.example.model
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+enum class ChannelCategory(val labelEs: String) {
+    ALL("Todos"),
+    NEWS("Noticias"),
+    MOVIES("Cine"),
+    DOCUMENTARY("Documentales"),
+    ENTERTAINMENT("Entretenimiento"),
+    SPORTS("Deportes"),
+    MUSIC("Música"),
+    CUSTOM("Listas M3U")
+}
+
+enum class SeriesGenre(val labelEs: String) {
+    ALL("Todas"),
+    SCI_FI("Ciencia Ficción"),
+    ANIMATION("Animación"),
+    NATURE("Naturaleza"),
+    MYSTERY("Misterio y Cine"),
+    ACTION("Acción"),
+    COMEDY("Comedia")
+}
+
+data class TvChannel(
+    val id: String,
+    val number: String,
+    val name: String,
+    val category: ChannelCategory,
+    val country: String,
+    val language: String,
+    val streamUrl: String,
+    val fallbackStreamUrl: String? = null,
+    val logoUrl: String? = null,
+    val currentProgram: String,
+    val isLive: Boolean = true,
+    val isCustom: Boolean = false,
+    val playlistId: String? = null
+)
+
+data class Episode(
+    val id: String,
+    val seriesId: String,
+    val season: Int,
+    val episodeNumber: Int,
+    val title: String,
+    val description: String,
+    val durationLabel: String,
+    val durationSeconds: Long,
+    val streamUrl: String,
+    val fallbackStreamUrl: String? = null
+)
+
+data class TvSeries(
+    val id: String,
+    val title: String,
+    val genre: SeriesGenre,
+    val year: Int,
+    val ratingLabel: String,
+    val creator: String,
+    val synopsis: String,
+    @DrawableRes val posterResId: Int,
+    @DrawableRes val bannerResId: Int,
+    val episodes: List<Episode>
+)
+
+data class CustomPlaylist(
+    val id: String,
+    val name: String,
+    val sourceUrl: String,
+    val channelCount: Int,
+    val addedAt: Long
+)
+
+data class WatchProgress(
+    val itemId: String,
+    val itemType: String, // "CHANNEL" or "EPISODE"
+    val seriesId: String?,
+    val title: String,
+    val subtitle: String,
+    val streamUrl: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val lastWatchedAt: Long
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudUserProfile(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val photoUrl: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudFavorite(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val itemType: String = "CHANNEL",
+    val title: String = "",
+    val subtitle: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudWatchHistory(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val itemType: String = "CHANNEL",
+    val seriesId: String? = null,
+    val title: String = "",
+    val subtitle: String = "",
+    val streamUrl: String = "",
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudPlaylist(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val name: String = "",
+    val sourceUrl: String = "",
+    val channelCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)

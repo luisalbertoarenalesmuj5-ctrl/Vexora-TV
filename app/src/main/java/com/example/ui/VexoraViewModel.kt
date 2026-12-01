@@ -1,0 +1,345 @@
+package com.example.ui
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.CatalogDataSource
+import com.example.data.VexoraRepository
+import com.example.data.local.FavoriteEntity
+import com.example.model.ChannelCategory
+import com.example.model.CloudUserProfile
+import com.example.model.CustomPlaylist
+import com.example.model.Episode
+import com.example.model.SeriesGenre
+import com.example.model.TvChannel
+import com.example.model.TvSeries
+import com.example.model.WatchProgress
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+sealed interface ImportPlaylistUiState {
+    data object Idle : ImportPlaylistUiState
+    data object Loading : ImportPlaylistUiState
+    data class Success(val message: String) : ImportPlaylistUiState
+    data class Error(val message: String) : ImportPlaylistUiState
+}
+
+data class VexoraUiState(
+    val channels: List<TvChannel> = CatalogDataSource.curatedChannels,
+    val series: List<TvSeries> = CatalogDataSource.curatedSeries,
+    val selectedCategory: ChannelCategory = ChannelCategory.ALL,
+    val selectedGenre: SeriesGenre = SeriesGenre.ALL,
+    val searchQuery: String = "",
+    val favoriteIds: Set<String> = emptySet(),
+    val favorites: List<FavoriteEntity> = emptyList(),
+    val watchHistory: List<WatchProgress> = emptyList(),
+    val customPlaylists: List<CustomPlaylist> = emptyList(),
+    val userProfile: CloudUserProfile? = null,
+    val cloudError: String? = null,
+    val importState: ImportPlaylistUiState = ImportPlaylistUiState.Idle
+) {
+    val featuredHighlights: List<TvSeries>
+        get() = series.take(3)
+
+    val filteredChannels: List<TvChannel>
+        get() = if (selectedCategory == ChannelCategory.ALL) {
+            channels
+        } else {
+            channels.filter { it.category == selectedCategory }
+        }
+
+    val filteredSeries: List<TvSeries>
+        get() = if (selectedGenre == SeriesGenre.ALL) {
+            series
+        } else {
+            series.filter { it.genre == selectedGenre }
+        }
+
+    val searchMatchingChannels: List<TvChannel>
+        get() {
+            val q = searchQuery.trim().lowercase()
+            if (q.isEmpty()) return channels.take(6)
+            return channels.filter {
+                it.name.lowercase().contains(q) ||
+                    it.category.labelEs.lowercase().contains(q) ||
+                    it.currentProgram.lowercase().contains(q) ||
+                    it.country.lowercase().contains(q)
+            }
+        }
+
+    val searchMatchingSeries: List<TvSeries>
+        get() {
+            val q = searchQuery.trim().lowercase()
+            if (q.isEmpty()) return series
+            return series.filter {
+                it.title.lowercase().contains(q) ||
+                    it.genre.labelEs.lowercase().contains(q) ||
+                    it.synopsis.lowercase().contains(q) ||
+                    it.creator.lowercase().contains(q) ||
+                    it.episodes.any { ep -> ep.title.lowercase().contains(q) }
+            }
+        }
+}
+
+class VexoraViewModel(
+    private val repository: VexoraRepository,
+    currentUser: FirebaseUser
+) : ViewModel() {
+
+    private val selectedCategory = MutableStateFlow(ChannelCategory.ALL)
+    private val selectedGenre = MutableStateFlow(SeriesGenre.ALL)
+    private val searchQuery = MutableStateFlow("")
+    private val importState = MutableStateFlow<ImportPlaylistUiState>(ImportPlaylistUiState.Idle)
+    private val cloudErrorState = MutableStateFlow<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            repository.syncUserProfile(currentUser).onFailure { err ->
+                cloudErrorState.value = err.localizedMessage ?: "No se pudo sincronizar el perfil"
+            }
+        }
+    }
+
+    private val filterStateFlow = combine(
+        selectedCategory,
+        selectedGenre,
+        searchQuery,
+        importState,
+        cloudErrorState
+    ) { category, genre, query, importUi, err ->
+        FilterParams(category, genre, query, importUi, err)
+    }
+
+    private val safeProfileFlow = repository.userProfile
+        .catch { error ->
+            unwrapFirestoreError(error, "userProfile")
+            emit(null)
+        }
+
+    private val safeFavoritesFlow = repository.favorites
+        .catch { error ->
+            unwrapFirestoreError(error, "favorites")
+            emit(emptyList())
+        }
+
+    private val safeHistoryFlow = repository.watchHistory
+        .catch { error ->
+            unwrapFirestoreError(error, "watchHistory")
+            emit(emptyList())
+        }
+
+    private val safePlaylistsFlow = repository.customPlaylists
+        .catch { error ->
+            unwrapFirestoreError(error, "playlists")
+            emit(emptyList())
+        }
+
+    val uiState: StateFlow<VexoraUiState> = combine(
+        repository.allChannels,
+        safeFavoritesFlow,
+        safeHistoryFlow,
+        safePlaylistsFlow,
+        safeProfileFlow,
+        filterStateFlow
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val channels = values[0] as List<TvChannel>
+        @Suppress("UNCHECKED_CAST")
+        val favs = values[1] as List<FavoriteEntity>
+        @Suppress("UNCHECKED_CAST")
+        val history = values[2] as List<WatchProgress>
+        @Suppress("UNCHECKED_CAST")
+        val playlists = values[3] as List<CustomPlaylist>
+        val profile = values[4] as CloudUserProfile?
+        val filters = values[5] as FilterParams
+
+        VexoraUiState(
+            channels = channels,
+            series = repository.curatedSeries,
+            selectedCategory = filters.category,
+            selectedGenre = filters.genre,
+            searchQuery = filters.query,
+            favoriteIds = favs.map { it.itemId }.toSet(),
+            favorites = favs,
+            watchHistory = history,
+            customPlaylists = playlists,
+            userProfile = profile,
+            cloudError = filters.cloudError,
+            importState = filters.importState
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = VexoraUiState()
+    )
+
+    private fun unwrapFirestoreError(error: Throwable, tag: String) {
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        val rootError = firestoreError ?: error
+        Log.w("VexoraVM", "Error observing $tag", rootError)
+        cloudErrorState.value = rootError.localizedMessage ?: "Error al sincronizar con Firebase"
+    }
+
+    fun dismissCloudError() {
+        cloudErrorState.value = null
+    }
+
+    fun selectChannelCategory(category: ChannelCategory) {
+        selectedCategory.value = category
+    }
+
+    fun selectSeriesGenre(genre: SeriesGenre) {
+        selectedGenre.value = genre
+    }
+
+    fun updateSearchQuery(query: String) {
+        searchQuery.value = query
+    }
+
+    fun toggleChannelFavorite(channel: TvChannel) {
+        viewModelScope.launch {
+            val currentlyFav = uiState.value.favoriteIds.contains(channel.id)
+            repository.toggleFavorite(
+                itemId = channel.id,
+                itemType = "CHANNEL",
+                title = channel.name,
+                subtitle = "${channel.category.labelEs} • ${channel.country}",
+                currentlyFavorite = currentlyFav
+            ).onFailure {
+                cloudErrorState.value = "No se pudo actualizar favoritos en la nube"
+            }
+        }
+    }
+
+    fun toggleSeriesFavorite(series: TvSeries) {
+        viewModelScope.launch {
+            val currentlyFav = uiState.value.favoriteIds.contains(series.id)
+            repository.toggleFavorite(
+                itemId = series.id,
+                itemType = "SERIES",
+                title = series.title,
+                subtitle = "${series.genre.labelEs} • ${series.episodes.size} episodios",
+                currentlyFavorite = currentlyFav
+            ).onFailure {
+                cloudErrorState.value = "No se pudo actualizar favoritos en la nube"
+            }
+        }
+    }
+
+    fun removeFavorite(favorite: FavoriteEntity) {
+        viewModelScope.launch {
+            repository.toggleFavorite(
+                itemId = favorite.itemId,
+                itemType = favorite.itemType,
+                title = favorite.title,
+                subtitle = favorite.subtitle,
+                currentlyFavorite = true
+            ).onFailure {
+                cloudErrorState.value = "No se pudo eliminar de favoritos en la nube"
+            }
+        }
+    }
+
+    fun loadPublicSpanishChannels() {
+        importPlaylist(
+            name = "Canales Públicos Español (IPTV-org)",
+            url = CatalogDataSource.PUBLIC_SPANISH_M3U_URL
+        )
+    }
+
+    fun importPlaylist(name: String, url: String) {
+        if (url.isBlank()) {
+            importState.value = ImportPlaylistUiState.Error("Ingresa una URL M3U válida")
+            return
+        }
+        viewModelScope.launch {
+            importState.value = ImportPlaylistUiState.Loading
+            val result = repository.importM3uPlaylist(name = name, url = url)
+            importState.value = result.fold(
+                onSuccess = { count ->
+                    ImportPlaylistUiState.Success("Se importaron $count canales gratuitos correctamente")
+                },
+                onFailure = { error ->
+                    ImportPlaylistUiState.Error(
+                        error.message ?: "No se pudo cargar la lista M3U"
+                    )
+                }
+            )
+        }
+    }
+
+    fun clearImportStatus() {
+        importState.value = ImportPlaylistUiState.Idle
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        viewModelScope.launch {
+            repository.deletePlaylist(playlistId)
+        }
+    }
+
+    fun saveChannelWatch(channel: TvChannel) {
+        viewModelScope.launch {
+            repository.saveWatchProgress(
+                itemId = channel.id,
+                itemType = "CHANNEL",
+                seriesId = null,
+                title = channel.name,
+                subtitle = channel.currentProgram,
+                streamUrl = channel.streamUrl,
+                positionMs = 0L,
+                durationMs = 0L
+            )
+        }
+    }
+
+    fun saveEpisodeProgress(
+        series: TvSeries,
+        episode: Episode,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        viewModelScope.launch {
+            repository.saveWatchProgress(
+                itemId = episode.id,
+                itemType = "EPISODE",
+                seriesId = series.id,
+                title = "${series.title}: ${episode.title}",
+                subtitle = "Temp ${episode.season} • Ep ${episode.episodeNumber}",
+                streamUrl = episode.streamUrl,
+                positionMs = positionMs.coerceAtLeast(0L),
+                durationMs = durationMs.coerceAtLeast(0L)
+            )
+        }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            repository.clearHistory()
+        }
+    }
+
+    fun getSeries(seriesId: String): TvSeries? = repository.getSeriesById(seriesId)
+
+    fun getSavedPositionForEpisode(episodeId: String): Long =
+        uiState.value.watchHistory.find { it.itemId == episodeId }?.positionMs ?: 0L
+
+    private data class FilterParams(
+        val category: ChannelCategory,
+        val genre: SeriesGenre,
+        val query: String,
+        val importState: ImportPlaylistUiState,
+        val cloudError: String?
+    )
+}

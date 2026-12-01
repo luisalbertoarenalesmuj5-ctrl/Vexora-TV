@@ -1,0 +1,176 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Vexora TV user profile backed by Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "description": "Google account email address."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile photo URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "A favorite live TV channel or series saved by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner UID."
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["CHANNEL", "SERIES"],
+          "description": "Media type."
+        },
+        "title": {
+          "type": "string",
+          "description": "Channel or series title."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Genre, country, or episode summary."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "itemType", "title", "subtitle", "createdAt", "updatedAt"]
+    },
+    "WatchHistory": {
+      "title": "WatchHistory",
+      "description": "Synced playback progress for channels and series episodes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner UID."
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["CHANNEL", "EPISODE"],
+          "description": "Playback item type."
+        },
+        "seriesId": {
+          "type": "string",
+          "description": "Optional series ID for episodes."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Subtitle or episode label."
+        },
+        "streamUrl": {
+          "type": "string",
+          "description": "Stream URL."
+        },
+        "positionMs": {
+          "type": "integer",
+          "description": "Playback position in milliseconds."
+        },
+        "durationMs": {
+          "type": "integer",
+          "description": "Total duration in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "itemType", "title", "subtitle", "streamUrl", "positionMs", "durationMs", "createdAt", "updatedAt"]
+    },
+    "CustomPlaylist": {
+      "title": "CustomPlaylist",
+      "description": "User-imported M3U playlist metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Playlist name."
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "M3U or M3U8 URL."
+        },
+        "channelCount": {
+          "type": "integer",
+          "description": "Number of parsed channels."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "sourceUrl", "channelCount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document owned by userId."
+    },
+    "/users/{userId}/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "User's favorite live channels and series."
+    },
+    "/users/{userId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/WatchHistory" },
+      "description": "User's watch history and episode playback positions."
+    },
+    "/users/{userId}/playlists/{playlistId}": {
+      "schema": { "$ref": "#/entities/CustomPlaylist" },
+      "description": "User's imported M3U playlist metadata."
+    }
+  }
+}

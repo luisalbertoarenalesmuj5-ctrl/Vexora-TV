@@ -1,0 +1,378 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.model.Episode
+import com.example.model.TvSeries
+import com.example.model.WatchProgress
+import com.example.ui.theme.DividerSubtle
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianSurfaceElevated
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VexoraAmber
+import com.example.ui.theme.VexoraCyan
+import com.example.ui.theme.VexoraLiveRed
+import com.example.ui.theme.VexoraViolet
+
+@Composable
+fun SeriesDetailScreen(
+    series: TvSeries,
+    isFavorite: Boolean,
+    watchHistory: List<WatchProgress>,
+    onBackClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onPlayEpisode: (Episode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val historyByEpisode = watchHistory.associateBy { it.itemId }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(ObsidianBg)
+            .navigationBarsPadding()
+            .testTag("series_detail_screen"),
+        contentPadding = PaddingValues(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = series.bannerResId),
+                    contentDescription = series.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    ObsidianBg.copy(alpha = 0.65f),
+                                    Color.Transparent,
+                                    ObsidianBg.copy(alpha = 0.72f),
+                                    ObsidianBg
+                                )
+                            )
+                        )
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = ObsidianBg.copy(alpha = 0.75f),
+                        border = BorderStroke(1.dp, DividerSubtle)
+                    ) {
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("series_detail_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Volver",
+                                tint = TextPrimary
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = ObsidianBg.copy(alpha = 0.75f),
+                        border = BorderStroke(1.dp, DividerSubtle)
+                    ) {
+                        IconButton(
+                            onClick = onToggleFavorite,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("series_detail_fav_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                contentDescription = if (isFavorite) "Quitar de favoritos" else "Guardar en Mi Lista",
+                                tint = if (isFavorite) VexoraLiveRed else TextPrimary
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = VexoraCyan.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "100% GRATIS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = VexoraCyan,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                        Text(
+                            text = "${series.genre.labelEs} • ${series.year} • ${series.ratingLabel}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = VexoraAmber
+                        )
+                    }
+
+                    Text(
+                        text = series.title,
+                        style = MaterialTheme.typography.displaySmall,
+                        color = TextPrimary
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Producción: ${series.creator}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = VexoraCyan
+                )
+                Text(
+                    text = series.synopsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TextSecondary
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val firstEpisode = series.episodes.first()
+                    Button(
+                        onClick = { onPlayEpisode(firstEpisode) },
+                        colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("series_play_first_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = ObsidianBg
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Reproducir Ep. 1", color = ObsidianBg)
+                    }
+
+                    OutlinedButton(
+                        onClick = onToggleFavorite,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (isFavorite) VexoraCyan else DividerSubtle),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("series_toggle_list_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Check else Icons.Outlined.FavoriteBorder,
+                            contentDescription = null,
+                            tint = if (isFavorite) VexoraCyan else TextPrimary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isFavorite) "Guardada" else "Mi Lista",
+                            color = if (isFavorite) VexoraCyan else TextPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "Episodios (${series.episodes.size})",
+                style = MaterialTheme.typography.headlineSmall,
+                color = TextPrimary,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        items(series.episodes, key = { it.id }) { episode ->
+            val progress = historyByEpisode[episode.id]
+            EpisodeRowCard(
+                episode = episode,
+                progress = progress,
+                onClick = { onPlayEpisode(episode) },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EpisodeRowCard(
+    episode: Episode,
+    progress: WatchProgress?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val progressRatio = if (progress != null && progress.durationMs > 0L) {
+        (progress.positionMs.toFloat() / progress.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("episode_card_${episode.id}"),
+        shape = RoundedCornerShape(16.dp),
+        color = ObsidianSurface,
+        border = BorderStroke(1.dp, DividerSubtle)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = VexoraViolet.copy(alpha = 0.22f),
+                    border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.6f)),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Reproducir ${episode.title}",
+                            tint = VexoraCyan
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "T${episode.season} • Episodio ${episode.episodeNumber}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = VexoraCyan
+                        )
+                        Text(
+                            text = episode.durationLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextMuted
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = episode.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Text(
+                text = episode.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (progressRatio > 0f) {
+                LinearProgressIndicator(
+                    progress = { progressRatio },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = VexoraCyan,
+                    trackColor = ObsidianSurfaceElevated
+                )
+            }
+        }
+    }
+}

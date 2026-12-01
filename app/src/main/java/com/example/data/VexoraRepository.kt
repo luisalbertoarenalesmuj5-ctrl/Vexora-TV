@@ -1,0 +1,186 @@
+package com.example.data
+
+import com.example.data.local.CustomChannelEntity
+import com.example.data.local.CustomPlaylistEntity
+import com.example.data.local.FavoriteEntity
+import com.example.data.local.VexoraDao
+import com.example.data.remote.FirebaseSyncRepository
+import com.example.model.ChannelCategory
+import com.example.model.CloudUserProfile
+import com.example.model.CustomPlaylist
+import com.example.model.TvChannel
+import com.example.model.TvSeries
+import com.example.model.WatchProgress
+import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import java.util.UUID
+
+class VexoraRepository(
+    private val dao: VexoraDao,
+    private val cloudSync: FirebaseSyncRepository,
+    private val currentUserId: String,
+    private val fetcher: M3uPlaylistFetcher = M3uPlaylistFetcher()
+) {
+    val curatedSeries: List<TvSeries> = CatalogDataSource.curatedSeries
+
+    val allChannels: Flow<List<TvChannel>> = dao.observeCustomChannels().map { customEntities ->
+        CatalogDataSource.curatedChannels + customEntities.map { it.toDomain() }
+    }
+
+    val userProfile: Flow<CloudUserProfile?> = cloudSync.observeUserProfile(currentUserId)
+
+    val favorites: Flow<List<FavoriteEntity>> = cloudSync.observeFavorites(currentUserId)
+        .map { cloudFavs ->
+            cloudFavs.sortedByDescending { it.updatedAt?.seconds ?: 0L }.map { cf ->
+                FavoriteEntity(
+                    itemId = cf.id,
+                    itemType = cf.itemType,
+                    title = cf.title,
+                    subtitle = cf.subtitle,
+                    addedAt = (cf.updatedAt?.seconds ?: 0L) * 1000L
+                )
+            }
+        }
+
+    val favoriteIds: Flow<Set<String>> = favorites.map { list ->
+        list.map { it.itemId }.toSet()
+    }
+
+    val watchHistory: Flow<List<WatchProgress>> = cloudSync.observeWatchHistory(currentUserId)
+        .map { list ->
+            list.sortedByDescending { it.updatedAt?.seconds ?: 0L }.map { ch ->
+                WatchProgress(
+                    itemId = ch.id,
+                    itemType = ch.itemType,
+                    seriesId = ch.seriesId,
+                    title = ch.title,
+                    subtitle = ch.subtitle,
+                    streamUrl = ch.streamUrl,
+                    positionMs = ch.positionMs,
+                    durationMs = ch.durationMs,
+                    lastWatchedAt = (ch.updatedAt?.seconds ?: 0L) * 1000L
+                )
+            }
+        }
+
+    val customPlaylists: Flow<List<CustomPlaylist>> = combine(
+        cloudSync.observePlaylists(currentUserId),
+        dao.observeCustomPlaylists()
+    ) { cloudList, _ ->
+        cloudList.sortedByDescending { it.updatedAt?.seconds ?: 0L }.map { cp ->
+            CustomPlaylist(
+                id = cp.id,
+                name = cp.name,
+                sourceUrl = cp.sourceUrl,
+                channelCount = cp.channelCount.toInt(),
+                addedAt = (cp.updatedAt?.seconds ?: 0L) * 1000L
+            )
+        }
+    }
+
+    suspend fun syncUserProfile(user: FirebaseUser): Result<Unit> =
+        cloudSync.ensureUserProfile(user)
+
+    fun getSeriesById(seriesId: String): TvSeries? =
+        curatedSeries.find { it.id == seriesId }
+
+    suspend fun toggleFavorite(
+        itemId: String,
+        itemType: String,
+        title: String,
+        subtitle: String,
+        currentlyFavorite: Boolean
+    ): Result<Unit> {
+        return cloudSync.setFavorite(
+            userId = currentUserId,
+            itemId = itemId,
+            itemType = itemType,
+            title = title,
+            subtitle = subtitle,
+            add = !currentlyFavorite
+        )
+    }
+
+    suspend fun saveWatchProgress(
+        itemId: String,
+        itemType: String,
+        seriesId: String?,
+        title: String,
+        subtitle: String,
+        streamUrl: String,
+        positionMs: Long,
+        durationMs: Long
+    ): Result<Unit> {
+        return cloudSync.upsertWatchHistory(
+            userId = currentUserId,
+            itemId = itemId,
+            itemType = itemType,
+            seriesId = seriesId,
+            title = title,
+            subtitle = subtitle,
+            streamUrl = streamUrl,
+            positionMs = positionMs,
+            durationMs = durationMs
+        )
+    }
+
+    suspend fun clearHistory(): Result<Unit> {
+        return cloudSync.clearHistory(currentUserId)
+    }
+
+    suspend fun importM3uPlaylist(name: String, url: String): Result<Int> {
+        val playlistId = if (url.trim() == CatalogDataSource.PUBLIC_SPANISH_M3U_URL) {
+            "iptv_org_es"
+        } else {
+            cloudSync.sanitizeDocId("pl_${UUID.randomUUID().toString().take(10)}")
+        }
+
+        return fetcher.fetchAndParse(playlistId = playlistId, url = url).map { parsedChannels ->
+            dao.deleteChannelsForPlaylist(playlistId)
+            dao.insertPlaylist(
+                CustomPlaylistEntity(
+                    id = playlistId,
+                    name = name.ifBlank { "Lista IPTV" },
+                    sourceUrl = url.trim(),
+                    channelCount = parsedChannels.size
+                )
+            )
+            dao.insertCustomChannels(parsedChannels)
+            cloudSync.upsertPlaylist(
+                userId = currentUserId,
+                playlistId = playlistId,
+                name = name.ifBlank { "Lista IPTV" },
+                sourceUrl = url.trim(),
+                channelCount = parsedChannels.size
+            )
+            parsedChannels.size
+        }
+    }
+
+    suspend fun deletePlaylist(playlistId: String): Result<Unit> {
+        dao.deleteChannelsForPlaylist(playlistId)
+        dao.deletePlaylist(playlistId)
+        return cloudSync.deletePlaylist(currentUserId, playlistId)
+    }
+
+    private fun CustomChannelEntity.toDomain(): TvChannel {
+        val parsedCategory = runCatching { ChannelCategory.valueOf(categoryName) }
+            .getOrDefault(ChannelCategory.CUSTOM)
+        return TvChannel(
+            id = id,
+            number = number,
+            name = name,
+            category = parsedCategory,
+            country = country,
+            language = language,
+            streamUrl = streamUrl,
+            logoUrl = logoUrl,
+            currentProgram = "Transmisión abierta vía lista M3U",
+            isLive = true,
+            isCustom = true,
+            playlistId = playlistId
+        )
+    }
+}

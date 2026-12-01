@@ -1,0 +1,130 @@
+package com.example.data
+
+import com.example.data.local.CustomChannelEntity
+import com.example.model.ChannelCategory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+class M3uPlaylistFetcher {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    suspend fun fetchAndParse(
+        playlistId: String,
+        url: String,
+        maxChannels: Int = 120
+    ): Result<List<CustomChannelEntity>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url(url.trim())
+                .header("User-Agent", "VexoraTV/1.0 Android")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Error HTTP ${response.code} al cargar la lista")
+                }
+                val body = response.body?.string()
+                    ?: throw IllegalStateException("La lista M3U está vacía")
+
+                val parsed = parseM3uContent(
+                    playlistId = playlistId,
+                    content = body,
+                    maxChannels = maxChannels
+                )
+                if (parsed.isEmpty()) {
+                    throw IllegalStateException("No se encontraron canales válidos en la lista M3U")
+                }
+                parsed
+            }
+        }
+    }
+
+    internal fun parseM3uContent(
+        playlistId: String,
+        content: String,
+        maxChannels: Int = 120
+    ): List<CustomChannelEntity> {
+        val channels = mutableListOf<CustomChannelEntity>()
+        val lines = content.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+
+        var pendingName: String? = null
+        var pendingLogo: String? = null
+        var pendingGroup: String? = null
+        var pendingCountry: String? = null
+
+        var index = 0
+        while (index < lines.size && channels.size < maxChannels) {
+            val line = lines[index]
+            if (line.startsWith("#EXTINF", ignoreCase = true)) {
+                pendingLogo = extractAttribute(line, "tvg-logo")
+                pendingGroup = extractAttribute(line, "group-title")
+                pendingCountry = extractAttribute(line, "tvg-country")
+                val commaIdx = line.lastIndexOf(',')
+                val titleFromComma = if (commaIdx >= 0 && commaIdx + 1 < line.length) {
+                    line.substring(commaIdx + 1).trim()
+                } else {
+                    ""
+                }
+                pendingName = titleFromComma.ifBlank {
+                    extractAttribute(line, "tvg-name") ?: "Canal ${channels.size + 1}"
+                }
+            } else if (!line.startsWith("#")) {
+                if (line.startsWith("http://", ignoreCase = true) ||
+                    line.startsWith("https://", ignoreCase = true)
+                ) {
+                    val channelNum = (600 + channels.size + 1).toString()
+                    val category = mapGroupToCategory(pendingGroup)
+                    channels.add(
+                        CustomChannelEntity(
+                            id = "m3u_${playlistId}_${UUID.randomUUID().toString().take(8)}",
+                            playlistId = playlistId,
+                            number = channelNum,
+                            name = pendingName ?: "Canal $channelNum",
+                            categoryName = category.name,
+                            country = pendingCountry?.takeIf { it.isNotBlank() } ?: "Lista M3U",
+                            language = "Español",
+                            streamUrl = line,
+                            logoUrl = pendingLogo?.takeIf { it.startsWith("http") }
+                        )
+                    )
+                }
+                pendingName = null
+                pendingLogo = null
+                pendingGroup = null
+                pendingCountry = null
+            }
+            index++
+        }
+        return channels
+    }
+
+    private fun extractAttribute(line: String, key: String): String? {
+        val regex = Regex("""$key="([^"]*)"""", RegexOption.IGNORE_CASE)
+        return regex.find(line)?.groupValues?.getOrNull(1)?.trim()
+    }
+
+    private fun mapGroupToCategory(group: String?): ChannelCategory {
+        val g = group?.lowercase().orEmpty()
+        return when {
+            "news" in g || "notic" in g -> ChannelCategory.NEWS
+            "movie" in g || "cine" in g || "film" in g -> ChannelCategory.MOVIES
+            "doc" in g || "scien" in g || "cultur" in g -> ChannelCategory.DOCUMENTARY
+            "sport" in g || "deport" in g -> ChannelCategory.SPORTS
+            "music" in g || "músic" in g -> ChannelCategory.MUSIC
+            "entertain" in g || "entreten" in g || "general" in g -> ChannelCategory.ENTERTAINMENT
+            else -> ChannelCategory.CUSTOM
+        }
+    }
+}

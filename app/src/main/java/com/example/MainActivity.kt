@@ -1,0 +1,633 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.example.data.VexoraRepository
+import com.example.data.local.VexoraDatabase
+import com.example.data.remote.FirebaseSyncRepository
+import com.example.ui.ImportPlaylistUiState
+import com.example.ui.VexoraViewModel
+import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.attemptAutoSignIn
+import com.example.ui.auth.authStateFlow
+import com.example.ui.auth.signOut
+import com.example.ui.components.AccountProfileDialog
+import com.example.ui.components.ImportM3uDialog
+import com.example.ui.navigation.HomeRoute
+import com.example.ui.navigation.LiveTvRoute
+import com.example.ui.navigation.MyListRoute
+import com.example.ui.navigation.PlayerRoute
+import com.example.ui.navigation.SearchRoute
+import com.example.ui.navigation.SeriesDetailRoute
+import com.example.ui.navigation.SeriesRoute
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LiveTvScreen
+import com.example.ui.screens.MyListScreen
+import com.example.ui.screens.SearchScreen
+import com.example.ui.screens.SeriesDetailScreen
+import com.example.ui.screens.SeriesScreen
+import com.example.ui.screens.VideoPlayerScreen
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.VexoraCyan
+import com.example.ui.theme.VexoraCyanContainer
+import com.example.ui.theme.VexoraTvTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(ObsidianBg.toArgb()),
+            navigationBarStyle = SystemBarStyle.dark(ObsidianSurface.toArgb())
+        )
+        setContent {
+            VexoraTvTheme {
+                VexoraRoot()
+            }
+        }
+    }
+}
+
+@Composable
+private fun VexoraRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val authFlow = remember { Firebase.auth.authStateFlow() }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+    LaunchedEffect(Unit) {
+        if (Firebase.auth.currentUser == null) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {},
+                onUnauthenticated = {},
+                scope = scope
+            )
+        }
+    }
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(onAuthSuccess = {})
+    } else {
+        key(user.uid) {
+            VexoraTvApp(
+                currentUser = user,
+                onSignOut = {
+                    signOut(credentialManager = credentialManager, scope = scope)
+                }
+            )
+        }
+    }
+}
+
+private data class TopLevelDestination(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val route: Any,
+    val testTag: String
+)
+
+@Composable
+fun VexoraTvApp(
+    currentUser: FirebaseUser,
+    onSignOut: () -> Unit
+) {
+    val viewModel: VexoraViewModel = viewModel(
+        key = currentUser.uid,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                val db = FirebaseFirestore.getInstance(
+                    app.getString(R.string.firestore_database_id)
+                )
+                val syncRepo = FirebaseSyncRepository(db)
+                val repo = VexoraRepository(
+                    dao = VexoraDatabase.getInstance(app).vexoraDao(),
+                    cloudSync = syncRepo,
+                    currentUserId = currentUser.uid
+                )
+                VexoraViewModel(repo, currentUser)
+            }
+        }
+    )
+
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+
+    var showImportDialog by remember { mutableStateOf(false) }
+    var showAccountDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val userEmail = uiState.userProfile?.email ?: currentUser.email
+    val userPhotoUrl = uiState.userProfile?.photoUrl ?: currentUser.photoUrl?.toString()
+    val userDisplayName = uiState.userProfile?.displayName ?: currentUser.displayName.orEmpty()
+
+    LaunchedEffect(uiState.importState) {
+        when (val state = uiState.importState) {
+            is ImportPlaylistUiState.Success -> {
+                snackbarHostState.showSnackbar(state.message)
+                showImportDialog = false
+                viewModel.clearImportStatus()
+            }
+            is ImportPlaylistUiState.Error -> {
+                if (!showImportDialog) {
+                    snackbarHostState.showSnackbar(state.message)
+                    viewModel.clearImportStatus()
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    LaunchedEffect(uiState.cloudError) {
+        val err = uiState.cloudError
+        if (!err.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(err)
+            viewModel.dismissCloudError()
+        }
+    }
+
+    val destinations = remember {
+        listOf(
+            TopLevelDestination(
+                label = "Inicio",
+                selectedIcon = Icons.Filled.Home,
+                unselectedIcon = Icons.Outlined.Home,
+                route = HomeRoute,
+                testTag = "nav_home"
+            ),
+            TopLevelDestination(
+                label = "Canales",
+                selectedIcon = Icons.Filled.LiveTv,
+                unselectedIcon = Icons.Outlined.LiveTv,
+                route = LiveTvRoute,
+                testTag = "nav_channels"
+            ),
+            TopLevelDestination(
+                label = "Series",
+                selectedIcon = Icons.Filled.Movie,
+                unselectedIcon = Icons.Outlined.Movie,
+                route = SeriesRoute,
+                testTag = "nav_series"
+            ),
+            TopLevelDestination(
+                label = "Mi Lista",
+                selectedIcon = Icons.Filled.Bookmark,
+                unselectedIcon = Icons.Outlined.BookmarkBorder,
+                route = MyListRoute,
+                testTag = "nav_mylist"
+            )
+        )
+    }
+
+    val showChrome = currentDestination?.let { dest ->
+        dest.hasRoute<HomeRoute>() ||
+            dest.hasRoute<LiveTvRoute>() ||
+            dest.hasRoute<SeriesRoute>() ||
+            dest.hasRoute<MyListRoute>()
+    } ?: true
+
+    fun navigateTopLevel(route: Any) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBg)
+    ) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = ObsidianBg,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                if (showChrome && !useRail) {
+                    NavigationBar(
+                        containerColor = ObsidianSurface,
+                        contentColor = TextPrimary
+                    ) {
+                        destinations.forEach { dest ->
+                            val selected = when (dest.route) {
+                                is HomeRoute -> currentDestination?.hasRoute<HomeRoute>() == true
+                                is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
+                                is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
+                                is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
+                                else -> false
+                            }
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(dest.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = { Text(dest.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = VexoraCyan,
+                                    selectedTextColor = VexoraCyan,
+                                    indicatorColor = VexoraCyanContainer,
+                                    unselectedIconColor = TextMuted,
+                                    unselectedTextColor = TextMuted
+                                ),
+                                modifier = Modifier.testTag(dest.testTag)
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (showChrome && useRail) {
+                    NavigationRail(
+                        containerColor = ObsidianSurface,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
+                        destinations.forEach { dest ->
+                            val selected = when (dest.route) {
+                                is HomeRoute -> currentDestination?.hasRoute<HomeRoute>() == true
+                                is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
+                                is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
+                                is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
+                                else -> false
+                            }
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(dest.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = { Text(dest.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = VexoraCyan,
+                                    selectedTextColor = VexoraCyan,
+                                    indicatorColor = VexoraCyanContainer,
+                                    unselectedIconColor = TextMuted,
+                                    unselectedTextColor = TextMuted
+                                ),
+                                modifier = Modifier.testTag(dest.testTag)
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = HomeRoute
+                    ) {
+                        composable<HomeRoute> {
+                            HomeScreen(
+                                uiState = uiState,
+                                userEmail = userEmail,
+                                userPhotoUrl = userPhotoUrl,
+                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onAccountClick = { showAccountDialog = true },
+                                onPlayChannel = { channel ->
+                                    viewModel.saveChannelWatch(channel)
+                                    navController.navigate(
+                                        PlayerRoute(itemType = "CHANNEL", itemId = channel.id)
+                                    )
+                                },
+                                onOpenSeries = { series ->
+                                    navController.navigate(SeriesDetailRoute(seriesId = series.id))
+                                },
+                                onPlayFeaturedFirstEpisode = { series ->
+                                    val firstEp = series.episodes.first()
+                                    navController.navigate(
+                                        PlayerRoute(
+                                            itemType = "EPISODE",
+                                            itemId = firstEp.id,
+                                            seriesId = series.id
+                                        )
+                                    )
+                                },
+                                onToggleFeaturedFavorite = { series ->
+                                    viewModel.toggleSeriesFavorite(series)
+                                },
+                                onContinueWatchingClick = { progress ->
+                                    navController.navigate(
+                                        PlayerRoute(
+                                            itemType = progress.itemType,
+                                            itemId = progress.itemId,
+                                            seriesId = progress.seriesId
+                                        )
+                                    )
+                                },
+                                onSeeAllChannels = { navigateTopLevel(LiveTvRoute) },
+                                onSeeAllSeries = { genre ->
+                                    if (genre != null) {
+                                        viewModel.selectSeriesGenre(genre)
+                                    }
+                                    navigateTopLevel(SeriesRoute)
+                                },
+                                onOpenImportM3u = { showImportDialog = true }
+                            )
+                        }
+
+                        composable<LiveTvRoute> {
+                            LiveTvScreen(
+                                uiState = uiState,
+                                userEmail = userEmail,
+                                userPhotoUrl = userPhotoUrl,
+                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onAccountClick = { showAccountDialog = true },
+                                onSelectCategory = viewModel::selectChannelCategory,
+                                onPlayChannel = { channel ->
+                                    viewModel.saveChannelWatch(channel)
+                                    navController.navigate(
+                                        PlayerRoute(itemType = "CHANNEL", itemId = channel.id)
+                                    )
+                                },
+                                onToggleFavorite = viewModel::toggleChannelFavorite,
+                                onLoadPublicChannels = viewModel::loadPublicSpanishChannels,
+                                onOpenImportM3u = { showImportDialog = true }
+                            )
+                        }
+
+                        composable<SeriesRoute> {
+                            SeriesScreen(
+                                uiState = uiState,
+                                userEmail = userEmail,
+                                userPhotoUrl = userPhotoUrl,
+                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onAccountClick = { showAccountDialog = true },
+                                onSelectGenre = viewModel::selectSeriesGenre,
+                                onOpenSeries = { series ->
+                                    navController.navigate(SeriesDetailRoute(seriesId = series.id))
+                                }
+                            )
+                        }
+
+                        composable<MyListRoute> {
+                            MyListScreen(
+                                uiState = uiState,
+                                userEmail = userEmail,
+                                userPhotoUrl = userPhotoUrl,
+                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onAccountClick = { showAccountDialog = true },
+                                onOpenFavoriteChannel = { channel ->
+                                    viewModel.saveChannelWatch(channel)
+                                    navController.navigate(
+                                        PlayerRoute(itemType = "CHANNEL", itemId = channel.id)
+                                    )
+                                },
+                                onOpenFavoriteSeries = { series ->
+                                    navController.navigate(SeriesDetailRoute(seriesId = series.id))
+                                },
+                                onRemoveFavorite = { fav ->
+                                    viewModel.removeFavorite(fav)
+                                },
+                                onResumeHistory = { progress ->
+                                    navController.navigate(
+                                        PlayerRoute(
+                                            itemType = progress.itemType,
+                                            itemId = progress.itemId,
+                                            seriesId = progress.seriesId
+                                        )
+                                    )
+                                },
+                                onClearHistory = viewModel::clearHistory,
+                                onOpenImportM3u = { showImportDialog = true },
+                                onDeletePlaylist = { playlist ->
+                                    viewModel.deletePlaylist(playlist.id)
+                                },
+                                onExploreChannels = { navigateTopLevel(LiveTvRoute) }
+                            )
+                        }
+
+                        composable<SearchRoute> {
+                            SearchScreen(
+                                uiState = uiState,
+                                onQueryChange = viewModel::updateSearchQuery,
+                                onBackClick = { navController.popBackStack() },
+                                onPlayChannel = { channel ->
+                                    viewModel.saveChannelWatch(channel)
+                                    navController.navigate(
+                                        PlayerRoute(itemType = "CHANNEL", itemId = channel.id)
+                                    )
+                                },
+                                onToggleFavoriteChannel = viewModel::toggleChannelFavorite,
+                                onOpenSeries = { series ->
+                                    navController.navigate(SeriesDetailRoute(seriesId = series.id))
+                                }
+                            )
+                        }
+
+                        composable<SeriesDetailRoute> { backStackEntry ->
+                            val route = backStackEntry.toRoute<SeriesDetailRoute>()
+                            val series = viewModel.getSeries(route.seriesId)
+                            if (series != null) {
+                                SeriesDetailScreen(
+                                    series = series,
+                                    isFavorite = uiState.favoriteIds.contains(series.id),
+                                    watchHistory = uiState.watchHistory,
+                                    onBackClick = { navController.popBackStack() },
+                                    onToggleFavorite = { viewModel.toggleSeriesFavorite(series) },
+                                    onPlayEpisode = { episode ->
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "EPISODE",
+                                                itemId = episode.id,
+                                                seriesId = series.id
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        composable<PlayerRoute> { backStackEntry ->
+                            val route = backStackEntry.toRoute<PlayerRoute>()
+                            if (route.itemType == "CHANNEL") {
+                                val channel = uiState.channels.find { it.id == route.itemId }
+                                    ?: uiState.channels.first()
+                                VideoPlayerScreen(
+                                    isChannel = true,
+                                    title = channel.name,
+                                    subtitle = channel.currentProgram,
+                                    streamUrl = channel.streamUrl,
+                                    fallbackStreamUrl = channel.fallbackStreamUrl,
+                                    initialPositionMs = 0L,
+                                    isFavorite = uiState.favoriteIds.contains(channel.id),
+                                    channelsForZapping = uiState.channels,
+                                    seriesForEpisodes = null,
+                                    currentItemId = channel.id,
+                                    onBackClick = { navController.popBackStack() },
+                                    onToggleFavorite = { viewModel.toggleChannelFavorite(channel) },
+                                    onSelectChannel = { nextChannel ->
+                                        viewModel.saveChannelWatch(nextChannel)
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "CHANNEL",
+                                                itemId = nextChannel.id
+                                            )
+                                        ) {
+                                            popUpTo<PlayerRoute> { inclusive = true }
+                                        }
+                                    },
+                                    onSelectEpisode = {},
+                                    onSaveProgress = { _, _ -> }
+                                )
+                            } else {
+                                val series = route.seriesId?.let { viewModel.getSeries(it) }
+                                    ?: uiState.series.first()
+                                val episode = series.episodes.find { it.id == route.itemId }
+                                    ?: series.episodes.first()
+                                VideoPlayerScreen(
+                                    isChannel = false,
+                                    title = "${series.title} • ${episode.title}",
+                                    subtitle = "Temporada ${episode.season}, Episodio ${episode.episodeNumber}",
+                                    streamUrl = episode.streamUrl,
+                                    fallbackStreamUrl = episode.fallbackStreamUrl,
+                                    initialPositionMs = viewModel.getSavedPositionForEpisode(episode.id),
+                                    isFavorite = uiState.favoriteIds.contains(series.id),
+                                    channelsForZapping = emptyList(),
+                                    seriesForEpisodes = series,
+                                    currentItemId = episode.id,
+                                    onBackClick = { navController.popBackStack() },
+                                    onToggleFavorite = { viewModel.toggleSeriesFavorite(series) },
+                                    onSelectChannel = {},
+                                    onSelectEpisode = { nextEp ->
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "EPISODE",
+                                                itemId = nextEp.id,
+                                                seriesId = series.id
+                                            )
+                                        ) {
+                                            popUpTo<PlayerRoute> { inclusive = true }
+                                        }
+                                    },
+                                    onSaveProgress = { pos, dur ->
+                                        viewModel.saveEpisodeProgress(series, episode, pos, dur)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showImportDialog) {
+        ImportM3uDialog(
+            importState = uiState.importState,
+            onDismiss = {
+                showImportDialog = false
+                viewModel.clearImportStatus()
+            },
+            onImportCustom = { name, url ->
+                viewModel.importPlaylist(name, url)
+            },
+            onImportPublicSpanish = {
+                viewModel.loadPublicSpanishChannels()
+            }
+        )
+    }
+
+    if (showAccountDialog) {
+        AccountProfileDialog(
+            displayName = userDisplayName,
+            email = userEmail.orEmpty(),
+            photoUrl = userPhotoUrl,
+            favoritesCount = uiState.favorites.size,
+            historyCount = uiState.watchHistory.size,
+            playlistsCount = uiState.customPlaylists.size,
+            onDismiss = { showAccountDialog = false },
+            onSignOutClick = {
+                showAccountDialog = false
+                onSignOut()
+            }
+        )
+    }
+}

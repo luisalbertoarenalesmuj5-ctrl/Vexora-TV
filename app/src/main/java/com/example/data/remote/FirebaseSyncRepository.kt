@@ -1,0 +1,376 @@
+package com.example.data.remote
+
+import com.example.model.CloudFavorite
+import com.example.model.CloudPlaylist
+import com.example.model.CloudUserProfile
+import com.example.model.CloudWatchHistory
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class FirebaseSyncRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    private fun requireUserId(): String {
+        return auth.currentUser?.uid
+            ?: throw IllegalStateException("El usuario debe iniciar sesión con Google antes de acceder a Firestore.")
+    }
+
+    fun sanitizeDocId(raw: String): String {
+        val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+            .take(120)
+        return cleaned.ifBlank { "item_default" }
+    }
+
+    suspend fun ensureUserProfile(user: FirebaseUser): Result<Unit> {
+        val docPath = "users/${user.uid}"
+        return try {
+            val uid = requireUserId()
+            check(uid == user.uid) { "El usuario autenticado cambió; operación cancelada." }
+            val docRef = db.collection("users").document(uid)
+            val snapshot = docRef.get().await()
+            val email = user.email?.take(200)?.takeIf { it.length >= 3 } ?: "usuario@vexora.tv"
+            val displayName = user.displayName?.take(100)?.takeIf { it.isNotBlank() }
+                ?: email.substringBefore('@').take(100).ifBlank { "Usuario Vexora" }
+            val photoUrl = user.photoUrl?.toString()?.take(500)
+
+            if (snapshot.exists()) {
+                val updates = mutableMapOf<String, Any?>(
+                    "email" to email,
+                    "displayName" to displayName,
+                    "photoUrl" to photoUrl,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null } as Map<String, Any>
+                docRef.update(updates).await()
+            } else {
+                val payload = mutableMapOf<String, Any?>(
+                    "userId" to uid,
+                    "email" to email,
+                    "displayName" to displayName,
+                    "photoUrl" to photoUrl,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null } as Map<String, Any>
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeUserProfile(userId: String): Flow<CloudUserProfile?> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "El usuario autenticado cambió." }
+        val path = "users/$uid"
+        emitAll(
+            db.collection("users").document(uid)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObject(
+                        CloudUserProfile::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.GET, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    fun observeFavorites(userId: String): Flow<List<CloudFavorite>> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "El usuario autenticado cambió." }
+        val path = "users/$uid/favorites"
+        emitAll(
+            db.collection("users").document(uid).collection("favorites")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudFavorite::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun setFavorite(
+        userId: String,
+        itemId: String,
+        itemType: String,
+        title: String,
+        subtitle: String,
+        add: Boolean
+    ): Result<Unit> {
+        val docId = sanitizeDocId(itemId)
+        val docPath = "users/$userId/favorites/$docId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "El usuario autenticado cambió." }
+            val docRef = db.collection("users").document(uid)
+                .collection("favorites").document(docId)
+            if (!add) {
+                docRef.delete().await()
+            } else {
+                val safeType = if (itemType == "SERIES") "SERIES" else "CHANNEL"
+                val safeTitle = title.trim().take(150).ifBlank { "Elemento Vexora" }
+                val safeSubtitle = subtitle.trim().take(250)
+                val existing = docRef.get().await()
+                if (existing.exists()) {
+                    docRef.update(
+                        mapOf(
+                            "title" to safeTitle,
+                            "subtitle" to safeSubtitle,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    docRef.set(
+                        mapOf(
+                            "userId" to uid,
+                            "itemType" to safeType,
+                            "title" to safeTitle,
+                            "subtitle" to safeSubtitle,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (add) OperationType.WRITE else OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeWatchHistory(userId: String): Flow<List<CloudWatchHistory>> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "El usuario autenticado cambió." }
+        val path = "users/$uid/history"
+        emitAll(
+            db.collection("users").document(uid).collection("history")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudWatchHistory::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertWatchHistory(
+        userId: String,
+        itemId: String,
+        itemType: String,
+        seriesId: String?,
+        title: String,
+        subtitle: String,
+        streamUrl: String,
+        positionMs: Long,
+        durationMs: Long
+    ): Result<Unit> {
+        val docId = sanitizeDocId(itemId)
+        val docPath = "users/$userId/history/$docId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "El usuario autenticado cambió." }
+            val docRef = db.collection("users").document(uid)
+                .collection("history").document(docId)
+
+            val safeType = if (itemType == "EPISODE") "EPISODE" else "CHANNEL"
+            val safeTitle = title.trim().take(200).ifBlank { "Reproducción" }
+            val safeSubtitle = subtitle.trim().take(250)
+            val safeUrl = streamUrl.trim().take(1000).ifBlank { "https://vexora.tv" }
+            val safePos = positionMs.coerceAtLeast(0L)
+            val safeDur = durationMs.coerceAtLeast(0L)
+
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "title" to safeTitle,
+                        "subtitle" to safeSubtitle,
+                        "streamUrl" to safeUrl,
+                        "positionMs" to safePos,
+                        "durationMs" to safeDur,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val payload = mutableMapOf<String, Any?>(
+                    "userId" to uid,
+                    "itemType" to safeType,
+                    "seriesId" to seriesId?.take(128)?.let { sanitizeDocId(it) },
+                    "title" to safeTitle,
+                    "subtitle" to safeSubtitle,
+                    "streamUrl" to safeUrl,
+                    "positionMs" to safePos,
+                    "durationMs" to safeDur,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null } as Map<String, Any>
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearHistory(userId: String): Result<Unit> {
+        val path = "users/$userId/history"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "El usuario autenticado cambió." }
+            val snapshot = db.collection("users").document(uid)
+                .collection("history").get().await()
+            if (!snapshot.isEmpty) {
+                val batch = db.batch()
+                snapshot.documents.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observePlaylists(userId: String): Flow<List<CloudPlaylist>> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "El usuario autenticado cambió." }
+        val path = "users/$uid/playlists"
+        emitAll(
+            db.collection("users").document(uid).collection("playlists")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudPlaylist::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertPlaylist(
+        userId: String,
+        playlistId: String,
+        name: String,
+        sourceUrl: String,
+        channelCount: Int
+    ): Result<Unit> {
+        val docId = sanitizeDocId(playlistId)
+        val docPath = "users/$userId/playlists/$docId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "El usuario autenticado cambió." }
+            val docRef = db.collection("users").document(uid)
+                .collection("playlists").document(docId)
+            val safeName = name.trim().take(120).ifBlank { "Lista IPTV" }
+            val safeUrl = sourceUrl.trim().take(1000)
+            val safeCount = channelCount.coerceIn(0, 5000).toLong()
+
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "name" to safeName,
+                        "sourceUrl" to safeUrl,
+                        "channelCount" to safeCount,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "name" to safeName,
+                        "sourceUrl" to safeUrl,
+                        "channelCount" to safeCount,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deletePlaylist(userId: String, playlistId: String): Result<Unit> {
+        val docId = sanitizeDocId(playlistId)
+        val docPath = "users/$userId/playlists/$docId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "El usuario autenticado cambió." }
+            db.collection("users").document(uid)
+                .collection("playlists").document(docId)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    private fun unwrapAndLog(
+        error: Throwable,
+        operationType: OperationType,
+        path: String,
+        uid: String
+    ) {
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        val exceptionToLog = firestoreError ?: (error as? Exception)
+        if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+            handleFirestoreError(exceptionToLog, operationType, path)
+        }
+    }
+}

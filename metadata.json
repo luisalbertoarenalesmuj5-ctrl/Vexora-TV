@@ -1,0 +1,6 @@
+{
+  "name": "Vexora TV",
+  "description": "Aplicación gratuita de televisión en vivo y series en español con reproductor multimedia integrado, listas M3U y catálogo abierto.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
