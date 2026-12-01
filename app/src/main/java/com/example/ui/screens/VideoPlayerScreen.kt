@@ -89,7 +89,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.model.Episode
@@ -154,9 +156,18 @@ fun VideoPlayerScreen(
     var durationMs by remember { mutableLongStateOf(0L) }
 
     val exoPlayer = remember {
-        ExoPlayer.Builder(context).build().apply {
-            playWhenReady = true
-        }
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(15_000)
+            .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
+
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFactory))
+            .build()
+            .apply {
+                playWhenReady = true
+            }
     }
 
     // Load media when activeUrl changes
@@ -172,7 +183,7 @@ fun VideoPlayerScreen(
     }
 
     // Listen to Player events
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(exoPlayer, fallbackStreamUrl) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
@@ -187,8 +198,15 @@ fun VideoPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                isBuffering = false
-                errorMessage = "No se pudo conectar con la señal (${error.errorCodeName})."
+                if (!usingFallback && !fallbackStreamUrl.isNullOrBlank() && fallbackStreamUrl != activeUrl) {
+                    usingFallback = true
+                    activeUrl = fallbackStreamUrl
+                    isBuffering = true
+                    errorMessage = null
+                } else {
+                    isBuffering = false
+                    errorMessage = "No se pudo conectar con la señal (${error.errorCodeName})."
+                }
             }
         }
         exoPlayer.addListener(listener)
@@ -338,6 +356,8 @@ fun VideoPlayerScreen(
                             Button(
                                 onClick = {
                                     errorMessage = null
+                                    isBuffering = true
+                                    exoPlayer.setMediaItem(MediaItem.fromUri(activeUrl))
                                     exoPlayer.prepare()
                                     exoPlayer.playWhenReady = true
                                 },

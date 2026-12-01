@@ -20,7 +20,7 @@ object CatalogDataSource {
             country = "Alemania / Internacional",
             language = "Español",
             streamUrl = "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8",
-            fallbackStreamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+            fallbackStreamUrl = "https://live.france24.com/hls/live/2037220-b/F24_ES_HI_HLS/master_5000.m3u8",
             currentProgram = "Noticias globales, ciencia y reportajes en español"
         ),
         TvChannel(
@@ -30,7 +30,7 @@ object CatalogDataSource {
             category = ChannelCategory.NEWS,
             country = "Francia / Internacional",
             language = "Español",
-            streamUrl = "https://amg00106-france24-france24-samsunguk-11748.amagi.tv/playlist.m3u8",
+            streamUrl = "https://live.france24.com/hls/live/2037220-b/F24_ES_HI_HLS/master_5000.m3u8",
             fallbackStreamUrl = "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8",
             currentProgram = "Actualidad internacional 24 horas en vivo"
         ),
@@ -53,7 +53,7 @@ object CatalogDataSource {
             country = "Colombia",
             language = "Español",
             streamUrl = "https://streaming.rtvc.gov.co/TV_Senal_Colombia_live/smil:live.smil/playlist.m3u8",
-            fallbackStreamUrl = "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8",
+            fallbackStreamUrl = "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
             currentProgram = "Cultura, documentales y entretenimiento público"
         ),
         TvChannel(
@@ -74,8 +74,8 @@ object CatalogDataSource {
             category = ChannelCategory.MOVIES,
             country = "Global",
             language = "Español / VO",
-            streamUrl = "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8",
-            fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+            streamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+            fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8",
             currentProgram = "Maratón de cortometrajes y cine abierto en HD"
         ),
         TvChannel(
@@ -86,7 +86,7 @@ object CatalogDataSource {
             country = "Global",
             language = "Español / VO",
             streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-            fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+            fallbackStreamUrl = "https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8",
             currentProgram = "Especial Blender Open Movies & Animación"
         ),
         TvChannel(
@@ -97,19 +97,19 @@ object CatalogDataSource {
             country = "EE. UU. / Global",
             language = "Inglés / Multilingüe",
             streamUrl = "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8",
-            fallbackStreamUrl = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
+            fallbackStreamUrl = "https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8",
             currentProgram = "Misiones orbitales, astronomía y Tierra en directo"
         ),
         TvChannel(
             id = "ch_redbull",
             number = "401",
-            name = "Red Bull TV",
+            name = "Teledeporte & FIFA+",
             category = ChannelCategory.SPORTS,
-            country = "Austria / Global",
-            language = "Multilingüe",
-            streamUrl = "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-At/master.m3u8",
-            fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
-            currentProgram = "Deportes extremos, automovilismo y aventuras"
+            country = "España / Global",
+            language = "Español",
+            streamUrl = "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
+            fallbackStreamUrl = "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
+            currentProgram = "Deportes en directo, fútbol y competiciones abiertas"
         ),
         TvChannel(
             id = "ch_deluxe_music",
@@ -119,7 +119,7 @@ object CatalogDataSource {
             country = "Global",
             language = "Internacional",
             streamUrl = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
-            fallbackStreamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+            fallbackStreamUrl = "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8",
             currentProgram = "Sesiones visuales y transmisiones musicales HD"
         )
     )
@@ -145,8 +145,8 @@ object CatalogDataSource {
                     description = "En una Ámsterdam futurista, un equipo científico debe detener a un enjambre autónomo antes de que alcance el observatorio orbital.",
                     durationLabel = "12 min",
                     durationSeconds = 734L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
-                    fallbackStreamUrl = "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8"
+                    streamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
                 ),
                 Episode(
                     id = "ep_ho_2",
@@ -157,8 +157,8 @@ object CatalogDataSource {
                     description = "Proog y Emo recorren una estación colosal donde los recuerdos mecánicos cobran vida propia.",
                     durationLabel = "11 min",
                     durationSeconds = 653L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-                    fallbackStreamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+                    streamUrl = "https://cdn.theoplayer.com/video/elephants-dream/playlist.m3u8",
+                    fallbackStreamUrl = "https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4"
                 ),
                 Episode(
                     id = "ep_ho_3",
@@ -167,9 +167,9 @@ object CatalogDataSource {
                     episodeNumber = 3,
                     title = "Frecuencia Cero",
                     description = "La primera prueba de transmisión interestelar abre una ventana inesperada en la atmósfera.",
-                    durationLabel = "1 min",
-                    durationSeconds = 15L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+                    durationLabel = "10 min",
+                    durationSeconds = 600L,
+                    streamUrl = "https://storage.googleapis.com/shaka-demo-assets/angel-one-hls/hls.m3u8",
                     fallbackStreamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
                 )
             )
@@ -194,8 +194,8 @@ object CatalogDataSource {
                     description = "Una joven guerrera emprende un viaje por tierras hostiles en busca de su compañero perdido.",
                     durationLabel = "15 min",
                     durationSeconds = 888L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
-                    fallbackStreamUrl = "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8"
+                    streamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8",
+                    fallbackStreamUrl = "https://archive.org/download/Sintel/sintel-2048-surround_512kb.mp4"
                 ),
                 Episode(
                     id = "ep_nn_2",
@@ -206,7 +206,7 @@ object CatalogDataSource {
                     description = "Un gigante amable defiende su hogar frente a tres intrusos traviesos en un valle vibrante.",
                     durationLabel = "10 min",
                     durationSeconds = 596L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+                    streamUrl = "https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8",
                     fallbackStreamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
                 ),
                 Episode(
@@ -219,7 +219,7 @@ object CatalogDataSource {
                     durationLabel = "10 min",
                     durationSeconds = 596L,
                     streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8"
                 )
             )
         ),
@@ -240,11 +240,11 @@ object CatalogDataSource {
                     season = 1,
                     episodeNumber = 1,
                     title = "Rutas de Tierra y Costa",
-                    description = "Recorrido por caminos costeros, acantilados y terrenos salvajes en plena naturaleza.",
-                    durationLabel = "8 min",
-                    durationSeconds = 480L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4"
+                    description = "Recorrido por valles frondosos, ríos serenos y paisajes en plena naturaleza.",
+                    durationLabel = "10 min",
+                    durationSeconds = 596L,
+                    streamUrl = "https://storage.googleapis.com/shaka-demo-assets/bbb-dark-truths-hls/hls.m3u8",
+                    fallbackStreamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
                 ),
                 Episode(
                     id = "ep_ps_2",
@@ -253,10 +253,10 @@ object CatalogDataSource {
                     episodeNumber = 2,
                     title = "Horizontes Abiertos",
                     description = "Escapadas hacia paisajes vírgenes y cumbres iluminadas por la aurora.",
-                    durationLabel = "1 min",
-                    durationSeconds = 60L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4"
+                    durationLabel = "10 min",
+                    durationSeconds = 596L,
+                    streamUrl = "https://media.w3.org/2010/05/bunny/movie.mp4",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8"
                 ),
                 Episode(
                     id = "ep_ps_3",
@@ -264,11 +264,11 @@ object CatalogDataSource {
                     season = 1,
                     episodeNumber = 3,
                     title = "Travesía Norte",
-                    description = "Velocidad y resistencia a través de carreteras de montaña y valles abiertos.",
-                    durationLabel = "2 min",
-                    durationSeconds = 120L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4"
+                    description = "Travesía por cordilleras heladas y desiertos antiguos en busca del horizonte.",
+                    durationLabel = "1 min",
+                    durationSeconds = 52L,
+                    streamUrl = "https://download.blender.org/durian/trailer/sintel_trailer-720p.mp4",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
                 )
             )
         ),
@@ -290,10 +290,10 @@ object CatalogDataSource {
                     episodeNumber = 1,
                     title = "Función de Medianoche",
                     description = "Un misterio en el antiguo cine de la avenida central desata una búsqueda contrarreloj.",
-                    durationLabel = "1 min",
-                    durationSeconds = 60L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4"
+                    durationLabel = "11 min",
+                    durationSeconds = 653L,
+                    streamUrl = "https://cdn.theoplayer.com/video/elephants-dream/playlist.m3u8",
+                    fallbackStreamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8"
                 ),
                 Episode(
                     id = "ep_tm_2",
@@ -302,10 +302,10 @@ object CatalogDataSource {
                     episodeNumber = 2,
                     title = "El Último Proyector",
                     description = "Entre bobinas olvidadas aparece una cinta que revela un secreto guardado por décadas.",
-                    durationLabel = "1 min",
-                    durationSeconds = 60L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4"
+                    durationLabel = "12 min",
+                    durationSeconds = 734L,
+                    streamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
                 ),
                 Episode(
                     id = "ep_tm_3",
@@ -316,8 +316,8 @@ object CatalogDataSource {
                     description = "La última función revela al verdadero autor detrás de los enigmas del teatro.",
                     durationLabel = "15 min",
                     durationSeconds = 888L,
-                    streamUrl = "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"
+                    streamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8",
+                    fallbackStreamUrl = "https://archive.org/download/Sintel/sintel-2048-surround_512kb.mp4"
                 )
             )
         ),
@@ -328,7 +328,7 @@ object CatalogDataSource {
             year = 2025,
             ratingLabel = "4.8 • HD",
             creator = "Vexora Deportes",
-            synopsis = "Carreras de resistencia, expediciones todoterreno y desafíos al límite a través de autopistas desiertas y cordilleras.",
+            synopsis = "Misiones de acción, desafíos de alto impacto y enfrentamientos épicos en escenarios futuristas y territorios hostiles.",
             posterResId = R.drawable.img_series_nature,
             bannerResId = R.drawable.img_series_nature,
             episodes = listOf(
@@ -337,24 +337,24 @@ object CatalogDataSource {
                     seriesId = "ser_aventura_extrema",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Ruta Bullrun",
-                    description = "Arranca la caravana de velocidad por carreteras abiertas bajo el sol del desierto.",
-                    durationLabel = "2 min",
-                    durationSeconds = 120L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4"
+                    title = "Código Ángel",
+                    description = "Una operación táctica a bordo de una nave en alerta máxima pone a prueba a toda la escuadra.",
+                    durationLabel = "5 min",
+                    durationSeconds = 300L,
+                    streamUrl = "https://storage.googleapis.com/shaka-demo-assets/angel-one-hls/hls.m3u8",
+                    fallbackStreamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8"
                 ),
                 Episode(
                     id = "ep_ae_2",
                     seriesId = "ser_aventura_extrema",
                     season = 1,
                     episodeNumber = 2,
-                    title = "Barro y Asfalto",
-                    description = "Pruebas extremas de tracción y control en terrenos impredecibles.",
-                    durationLabel = "8 min",
-                    durationSeconds = 480L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4"
+                    title = "Asalto en la Torre",
+                    description = "Maniobras de rescate y defensa tecnológica contra drones autónomos.",
+                    durationLabel = "12 min",
+                    durationSeconds = 734L,
+                    streamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
                 ),
                 Episode(
                     id = "ep_ae_3",
@@ -362,11 +362,11 @@ object CatalogDataSource {
                     season = 1,
                     episodeNumber = 3,
                     title = "Escape al Límite",
-                    description = "El último tramo exige reflejos perfectos antes del anochecer.",
+                    description = "La última misión exige reflejos perfectos antes del anochecer.",
                     durationLabel = "1 min",
-                    durationSeconds = 60L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
+                    durationSeconds = 52L,
+                    streamUrl = "https://media.w3.org/2010/05/sintel/trailer.mp4",
+                    fallbackStreamUrl = "https://download.blender.org/durian/trailer/sintel_trailer-720p.mp4"
                 )
             )
         ),
@@ -377,7 +377,7 @@ object CatalogDataSource {
             year = 2024,
             ratingLabel = "4.6 • HD",
             creator = "Selección Familiar",
-            synopsis = "Colección ligera de humor visual, situaciones disparatadas y cortos animados pensados para disfrutar en cualquier momento.",
+            synopsis = "Colección ligera de humor visual, clásicos animados de dominio público y cortos divertidos pensados para toda la familia.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
             episodes = listOf(
@@ -390,20 +390,20 @@ object CatalogDataSource {
                     description = "Tres pequeñas ardillas provocan al habitante más pacífico del bosque y desatan el caos.",
                     durationLabel = "10 min",
                     durationSeconds = 596L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-                    fallbackStreamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+                    streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8"
                 ),
                 Episode(
                     id = "ep_rc_2",
                     seriesId = "ser_risas_cortos",
                     season = 1,
                     episodeNumber = 2,
-                    title = "Días de Diversión",
-                    description = "Pequeñas escenas cómicas llenas de energía y ritmo.",
-                    durationLabel = "1 min",
-                    durationSeconds = 60L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4"
+                    title = "Popeye Presidente",
+                    description = "Clásico de animación retro repleto de gags y humor atemporal.",
+                    durationLabel = "7 min",
+                    durationSeconds = 420L,
+                    streamUrl = "https://archive.org/download/Popeye_forPresident/Popeye_forPresident_512kb.mp4",
+                    fallbackStreamUrl = "https://media.w3.org/2010/05/bunny/movie.mp4"
                 ),
                 Episode(
                     id = "ep_rc_3",
@@ -411,11 +411,11 @@ object CatalogDataSource {
                     season = 1,
                     episodeNumber = 3,
                     title = "Alegría Instantánea",
-                    description = "Cierre musical y colorido de la temporada.",
-                    durationLabel = "1 min",
-                    durationSeconds = 60L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+                    description = "Cierre animado y colorido de la temporada en alta definición.",
+                    durationLabel = "10 min",
+                    durationSeconds = 596L,
+                    streamUrl = "https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8",
+                    fallbackStreamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
                 )
             )
         ),
@@ -439,8 +439,8 @@ object CatalogDataSource {
                     description = "Dos exploradores recorren un laberinto mecánico gobernado por pensamientos proyectados.",
                     durationLabel = "11 min",
                     durationSeconds = 653L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4"
+                    streamUrl = "https://cdn.theoplayer.com/video/elephants-dream/playlist.m3u8",
+                    fallbackStreamUrl = "https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4"
                 ),
                 Episode(
                     id = "ep_cf_2",
@@ -451,8 +451,8 @@ object CatalogDataSource {
                     description = "Un equipo de resistencia intenta apagar una IA fuera de control en la torre central.",
                     durationLabel = "12 min",
                     durationSeconds = 734L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
-                    fallbackStreamUrl = "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8"
+                    streamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
                 ),
                 Episode(
                     id = "ep_cf_3",
@@ -488,8 +488,8 @@ object CatalogDataSource {
                     description = "Una guerrera solitaria atraviesa desiertos y picos nevados tras la pista de un pequeño dragón.",
                     durationLabel = "15 min",
                     durationSeconds = 888L,
-                    streamUrl = "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"
+                    streamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8",
+                    fallbackStreamUrl = "https://archive.org/download/Sintel/sintel-2048-surround_512kb.mp4"
                 ),
                 Episode(
                     id = "ep_ld_2",
@@ -501,7 +501,7 @@ object CatalogDataSource {
                     durationLabel = "10 min",
                     durationSeconds = 596L,
                     streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-                    fallbackStreamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8"
                 ),
                 Episode(
                     id = "ep_ld_3",
@@ -512,8 +512,8 @@ object CatalogDataSource {
                     description = "La batalla final en el templo antiguo decide el destino del reino.",
                     durationLabel = "15 min",
                     durationSeconds = 888L,
-                    streamUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
-                    fallbackStreamUrl = "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8"
+                    streamUrl = "https://archive.org/download/Sintel/sintel-2048-surround_512kb.mp4",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
                 )
             )
         )
