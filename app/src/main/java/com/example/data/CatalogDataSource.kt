@@ -255,7 +255,7 @@ object CatalogDataSource {
                     description = "Escapadas hacia paisajes vírgenes y cumbres iluminadas por la aurora.",
                     durationLabel = "10 min",
                     durationSeconds = 596L,
-                    streamUrl = "https://media.w3.org/2010/05/bunny/movie.mp4",
+                    streamUrl = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4",
                     fallbackStreamUrl = "https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8"
                 ),
                 Episode(
@@ -365,8 +365,8 @@ object CatalogDataSource {
                     description = "La última misión exige reflejos perfectos antes del anochecer.",
                     durationLabel = "1 min",
                     durationSeconds = 52L,
-                    streamUrl = "https://media.w3.org/2010/05/sintel/trailer.mp4",
-                    fallbackStreamUrl = "https://download.blender.org/durian/trailer/sintel_trailer-720p.mp4"
+                    streamUrl = "https://download.blender.org/durian/trailer/sintel_trailer-720p.mp4",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
                 )
             )
         ),
@@ -403,7 +403,7 @@ object CatalogDataSource {
                     durationLabel = "7 min",
                     durationSeconds = 420L,
                     streamUrl = "https://archive.org/download/Popeye_forPresident/Popeye_forPresident_512kb.mp4",
-                    fallbackStreamUrl = "https://media.w3.org/2010/05/bunny/movie.mp4"
+                    fallbackStreamUrl = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"
                 ),
                 Episode(
                     id = "ep_rc_3",
