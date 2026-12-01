@@ -517,5 +517,5 @@ object CatalogDataSource {
                 )
             )
         )
-    ) + CatalogClassicSeries.extraSeries
+    ) + CatalogClassicSeries.extraSeries + CatalogMoreSeries.moreSeries + CatalogMoviesAndHorror.extraItems
 }

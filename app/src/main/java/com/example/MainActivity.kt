@@ -508,7 +508,8 @@ fun VexoraTvApp(
                                 onToggleFavoriteChannel = viewModel::toggleChannelFavorite,
                                 onOpenSeries = { series ->
                                     navController.navigate(SeriesDetailRoute(seriesId = series.id))
-                                }
+                                },
+                                onTriggerArchiveSearch = viewModel::triggerArchiveSearch
                             )
                         }
 

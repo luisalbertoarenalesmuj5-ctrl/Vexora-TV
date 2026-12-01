@@ -29,10 +29,13 @@ class VexoraRepository(
     val curatedSeries: List<TvSeries> = CatalogDataSource.curatedSeries
 
     private val archiveSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
+    private val archiveTotalFlow = MutableStateFlow(20_000)
 
     val allSeries: Flow<List<TvSeries>> = archiveSeriesFlow.map { dynamicSeries ->
         (CatalogDataSource.curatedSeries + dynamicSeries).distinctBy { it.id }
     }
+
+    val archiveTotalAvailable: Flow<Int> = archiveTotalFlow
 
     val allChannels: Flow<List<TvChannel>> = dao.observeCustomChannels().map { customEntities ->
         CatalogDataSource.curatedChannels + customEntities.map { it.toDomain() }
@@ -100,10 +103,27 @@ class VexoraRepository(
         return archiveFetcher.fetchPublicDomainSeriesPage(
             page = page,
             genreFilter = genre,
-            rows = 24
-        ).map { fetched ->
+            rows = 50
+        ).map { pageResult ->
+            if (pageResult.totalAvailable > archiveTotalFlow.value) {
+                archiveTotalFlow.value = pageResult.totalAvailable
+            }
             val existingIds = (curatedSeries.map { it.id } + archiveSeriesFlow.value.map { it.id }).toSet()
-            val newItems = fetched.filter { it.id !in existingIds }
+            val newItems = pageResult.items.filter { it.id !in existingIds }
+            if (newItems.isNotEmpty()) {
+                archiveSeriesFlow.value = archiveSeriesFlow.value + newItems
+            }
+            newItems.size
+        }
+    }
+
+    suspend fun searchArchiveSeries(query: String): Result<Int> {
+        return archiveFetcher.searchPublicDomainSeries(
+            searchTerm = query,
+            rows = 35
+        ).map { pageResult ->
+            val existingIds = (curatedSeries.map { it.id } + archiveSeriesFlow.value.map { it.id }).toSet()
+            val newItems = pageResult.items.filter { it.id !in existingIds }
             if (newItems.isNotEmpty()) {
                 archiveSeriesFlow.value = archiveSeriesFlow.value + newItems
             }

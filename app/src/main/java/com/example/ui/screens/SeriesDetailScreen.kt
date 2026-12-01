@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -415,6 +416,7 @@ private fun EpisodeRowCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -422,11 +424,29 @@ private fun EpisodeRowCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = VexoraCyan
                         )
-                        Text(
-                            text = episode.durationLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextMuted
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (progressRatio >= 0.85f) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Episodio visto",
+                                    tint = VexoraCyan,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Visto",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = VexoraCyan
+                                )
+                            }
+                            Text(
+                                text = episode.durationLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextMuted
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(

@@ -111,6 +111,8 @@ fun HomeScreen(
         }
     }
 
+    val horrorCinema = uiState.series.filter { it.genre == SeriesGenre.HORROR }
+    val goodMovies = uiState.series.filter { it.genre == SeriesGenre.MOVIES }
     val classicsAndMystery = uiState.series.filter {
         it.genre == SeriesGenre.CLASSICS || it.genre == SeriesGenre.MYSTERY
     }
@@ -386,6 +388,52 @@ fun HomeScreen(
             }
         }
 
+        // Binge-worthy Marathon Series (+5 episodes)
+        val marathonSeries = uiState.series.filter { it.episodes.size >= 5 }
+        if (marathonSeries.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Maratones (+5 Episodios)",
+                    actionLabel = "Ver todas",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                    seriesList = marathonSeries,
+                    keyPrefix = "mar",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_marathon_series_button"
+                )
+            }
+        }
+
+        // Cine de Terror Clásico
+        if (horrorCinema.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Cine de Terror Clásico",
+                    actionLabel = "Ver terror",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.HORROR) },
+                    seriesList = horrorCinema,
+                    keyPrefix = "hor",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_horror_button"
+                )
+            }
+        }
+
+        // Películas Buenas Gratis
+        if (goodMovies.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Películas Buenas Gratis",
+                    actionLabel = "Ver cine",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.MOVIES) },
+                    seriesList = goodMovies,
+                    keyPrefix = "mov",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_movies_button"
+                )
+            }
+        }
+
         // Live Channels Rail
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -502,12 +550,12 @@ fun HomeScreen(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Cargar cientos de series gratis",
+                            text = "Cargar +50 películas, terror y series",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary
                         )
                         Text(
-                            text = "Explora más clásicos, animación y documentales en vivo desde Archive.org (${uiState.series.size} cargadas).",
+                            text = "Más de ${uiState.archiveTotalAvailable} películas y series gratis en Archive.org (${uiState.series.size} cargadas).",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )

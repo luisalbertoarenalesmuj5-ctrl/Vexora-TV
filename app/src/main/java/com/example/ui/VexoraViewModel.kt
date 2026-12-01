@@ -17,11 +17,13 @@ import com.example.model.WatchProgress
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,7 +50,9 @@ data class VexoraUiState(
     val importState: ImportPlaylistUiState = ImportPlaylistUiState.Idle,
     val isLoadingArchiveSeries: Boolean = false,
     val archivePageLoaded: Int = 0,
+    val archiveTotalAvailable: Int = 20_000,
     val isLoadingSeriesEpisodes: Boolean = false,
+    val isSearchingArchive: Boolean = false,
     val archiveStatusMessage: String? = null
 ) {
     val featuredHighlights: List<TvSeries>
@@ -106,6 +110,7 @@ class VexoraViewModel(
     private val cloudErrorState = MutableStateFlow<String?>(null)
     private val archiveUiState = MutableStateFlow(ArchiveUiParams())
     private val genrePageMap = mutableMapOf<SeriesGenre, Int>()
+    private var archiveSearchJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -113,8 +118,31 @@ class VexoraViewModel(
                 cloudErrorState.value = err.localizedMessage ?: "No se pudo sincronizar el perfil"
             }
         }
-        // Preload first page of public-domain Archive.org series automatically
-        loadMoreArchiveSeries(genre = SeriesGenre.ALL, silentOnFailure = true)
+        // Preload massive public-domain series catalog across multiple categories in parallel
+        preloadInitialCatalog()
+    }
+
+    private fun preloadInitialCatalog() {
+        val initialGenres = listOf(
+            SeriesGenre.MOVIES,
+            SeriesGenre.HORROR,
+            SeriesGenre.ALL,
+            SeriesGenre.ANIMATION,
+            SeriesGenre.CLASSICS,
+            SeriesGenre.DOCUMENTARY
+        )
+        initialGenres.forEach { genre ->
+            viewModelScope.launch {
+                val page = (genrePageMap[genre] ?: 0) + 1
+                repository.loadArchiveSeriesPage(page = page, genre = genre)
+                    .onSuccess {
+                        genrePageMap[genre] = page
+                        archiveUiState.update { state ->
+                            state.copy(pagesLoaded = genrePageMap.values.sum())
+                        }
+                    }
+            }
+        }
     }
 
     private val filterStateFlow = combine(
@@ -159,7 +187,8 @@ class VexoraViewModel(
         safePlaylistsFlow,
         safeProfileFlow,
         filterStateFlow,
-        archiveUiState
+        archiveUiState,
+        repository.archiveTotalAvailable
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val channels = values[0] as List<TvChannel>
@@ -174,6 +203,7 @@ class VexoraViewModel(
         val profile = values[5] as CloudUserProfile?
         val filters = values[6] as FilterParams
         val archiveUi = values[7] as ArchiveUiParams
+        val totalAvailable = values[8] as Int
 
         VexoraUiState(
             channels = channels,
@@ -190,7 +220,9 @@ class VexoraViewModel(
             importState = filters.importState,
             isLoadingArchiveSeries = archiveUi.isLoadingSeries,
             archivePageLoaded = archiveUi.pagesLoaded,
+            archiveTotalAvailable = totalAvailable,
             isLoadingSeriesEpisodes = archiveUi.isLoadingEpisodes,
+            isSearchingArchive = archiveUi.isSearchingArchive,
             archiveStatusMessage = archiveUi.statusMessage
         )
     }.stateIn(
@@ -230,6 +262,34 @@ class VexoraViewModel(
 
     fun updateSearchQuery(query: String) {
         searchQuery.value = query
+        archiveSearchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length >= 3) {
+            archiveSearchJob = viewModelScope.launch {
+                delay(450L)
+                performArchiveSearch(trimmed)
+            }
+        } else {
+            archiveUiState.update { it.copy(isSearchingArchive = false) }
+        }
+    }
+
+    fun triggerArchiveSearch() {
+        val trimmed = searchQuery.value.trim()
+        if (trimmed.length < 2) return
+        archiveSearchJob?.cancel()
+        archiveSearchJob = viewModelScope.launch {
+            performArchiveSearch(trimmed)
+        }
+    }
+
+    private suspend fun performArchiveSearch(query: String) {
+        archiveUiState.update { it.copy(isSearchingArchive = true) }
+        repository.searchArchiveSeries(query)
+            .onFailure { err ->
+                Log.w("VexoraVM", "Archive search failed for $query", err)
+            }
+        archiveUiState.update { it.copy(isSearchingArchive = false) }
     }
 
     fun loadMoreArchiveSeries(
@@ -428,6 +488,7 @@ class VexoraViewModel(
         val isLoadingSeries: Boolean = false,
         val pagesLoaded: Int = 0,
         val isLoadingEpisodes: Boolean = false,
+        val isSearchingArchive: Boolean = false,
         val statusMessage: String? = null
     )
 }

@@ -33,9 +33,9 @@ class M3uParserTest {
     @Test
     fun curatedCatalog_hasValidStreamsAndEpisodes() {
         assertTrue(CatalogDataSource.curatedChannels.size >= 10)
-        assertTrue(CatalogDataSource.curatedSeries.size >= 20)
+        assertTrue(CatalogDataSource.curatedSeries.size >= 46)
         val totalEpisodes = CatalogDataSource.curatedSeries.sumOf { it.episodes.size }
-        assertTrue("Expected at least 95 curated episodes, got $totalEpisodes", totalEpisodes >= 95)
+        assertTrue("Expected at least 220 curated episodes/movies, got $totalEpisodes", totalEpisodes >= 220)
         CatalogDataSource.curatedSeries.forEach { series ->
             assertTrue(series.episodes.isNotEmpty())
             assertTrue(series.creator.isNotBlank())

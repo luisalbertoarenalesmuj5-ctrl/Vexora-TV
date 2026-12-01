@@ -19,11 +19,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +38,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +58,7 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
 import com.example.ui.theme.VexoraViolet
 
@@ -70,6 +75,31 @@ fun SeriesScreen(
     modifier: Modifier = Modifier
 ) {
     var groupByGenreMode by remember { mutableStateOf(false) }
+    var onlyMarathonSeries by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+
+    val displayedSeries = remember(uiState.filteredSeries, onlyMarathonSeries) {
+        if (onlyMarathonSeries) {
+            uiState.filteredSeries.filter { it.episodes.size >= 5 }
+        } else {
+            uiState.filteredSeries
+        }
+    }
+
+    val shouldAutoLoadMore by remember {
+        derivedStateOf {
+            val layoutInfo = gridState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            totalItems > 6 && lastVisible >= totalItems - 6
+        }
+    }
+
+    LaunchedEffect(shouldAutoLoadMore, uiState.isLoadingArchiveSeries, groupByGenreMode, onlyMarathonSeries) {
+        if (shouldAutoLoadMore && !uiState.isLoadingArchiveSeries && !groupByGenreMode && !onlyMarathonSeries) {
+            onLoadMoreSeries()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -93,45 +123,75 @@ fun SeriesScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Series Gratis (${uiState.filteredSeries.size})",
+                    text = "Películas y Series (${displayedSeries.size})",
                     style = MaterialTheme.typography.headlineMedium,
                     color = TextPrimary
                 )
-                val totalEps = uiState.filteredSeries.sumOf { it.episodes.size }
+                val totalEps = displayedSeries.sumOf { it.episodes.size }
                 Text(
-                    text = "$totalEps episodios listos + archivo infinito Archive.org",
+                    text = "$totalEps títulos listos • +${uiState.archiveTotalAvailable} en Archive.org",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
             }
 
-            FilterChip(
-                selected = groupByGenreMode,
-                onClick = { groupByGenreMode = !groupByGenreMode },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (groupByGenreMode) Icons.Filled.GridView else Icons.Filled.ViewAgenda,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                label = { Text(if (groupByGenreMode) "Cuadrícula" else "Por Género") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = VexoraViolet,
-                    selectedLabelColor = TextPrimary,
-                    selectedLeadingIconColor = TextPrimary,
-                    containerColor = ObsidianSurfaceElevated,
-                    labelColor = TextSecondary,
-                    iconColor = VexoraCyan
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = onlyMarathonSeries,
+                    onClick = { onlyMarathonSeries = !onlyMarathonSeries },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.PlaylistPlay,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text("+5 Ep.") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = VexoraAmber,
+                        selectedLabelColor = ObsidianBg,
+                        selectedLeadingIconColor = ObsidianBg,
+                        containerColor = ObsidianSurfaceElevated,
+                        labelColor = TextSecondary,
+                        iconColor = VexoraAmber
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = onlyMarathonSeries,
+                        borderColor = DividerSubtle,
+                        selectedBorderColor = VexoraAmber
+                    ),
+                    modifier = Modifier.testTag("series_marathon_toggle")
+                )
+
+                FilterChip(
                     selected = groupByGenreMode,
-                    borderColor = DividerSubtle,
-                    selectedBorderColor = VexoraViolet
-                ),
-                modifier = Modifier.testTag("series_view_mode_toggle")
-            )
+                    onClick = { groupByGenreMode = !groupByGenreMode },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (groupByGenreMode) Icons.Filled.GridView else Icons.Filled.ViewAgenda,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(if (groupByGenreMode) "Grid" else "Géneros") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = VexoraViolet,
+                        selectedLabelColor = TextPrimary,
+                        selectedLeadingIconColor = TextPrimary,
+                        containerColor = ObsidianSurfaceElevated,
+                        labelColor = TextSecondary,
+                        iconColor = VexoraCyan
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = groupByGenreMode,
+                        borderColor = DividerSubtle,
+                        selectedBorderColor = VexoraViolet
+                    ),
+                    modifier = Modifier.testTag("series_view_mode_toggle")
+                )
+            }
         }
 
         if (!groupByGenreMode) {
@@ -164,10 +224,15 @@ fun SeriesScreen(
         }
 
         if (groupByGenreMode) {
+            val sourceSeries = if (onlyMarathonSeries) {
+                uiState.series.filter { it.episodes.size >= 5 }
+            } else {
+                uiState.series
+            }
             val grouped = SeriesGenre.entries
                 .filter { it != SeriesGenre.ALL }
                 .mapNotNull { genre ->
-                    val matching = uiState.series.filter { it.genre == genre }
+                    val matching = sourceSeries.filter { it.genre == genre }
                     if (matching.isNotEmpty()) genre to matching else null
                 }
 
@@ -215,13 +280,14 @@ fun SeriesScreen(
                     else -> 2
                 }
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Fixed(columns),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(uiState.filteredSeries, key = { it.id }) { series ->
+                    items(displayedSeries, key = { it.id }) { series ->
                         SeriesPosterCard(
                             series = series,
                             onClick = { onOpenSeries(series) }
@@ -260,12 +326,12 @@ private fun LoadMoreArchiveSeriesCard(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Catálogo infinito de Archive.org ($totalSeriesCount series cargadas)",
+                text = "Catálogo abierto (${totalSeriesCount} de +${totalSeriesCount.coerceAtLeast(20_000)} títulos)",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary
             )
             Text(
-                text = "Descubre más series clásicas, animación retro, misterio y documentales 100% gratis.",
+                text = "Desliza hacia abajo o pulsa el botón para añadir 50 películas buenas, terror clásico y series gratis más.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
@@ -286,7 +352,7 @@ private fun LoadMoreArchiveSeriesCard(
                         color = ObsidianBg
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Cargando más series…", color = ObsidianBg)
+                    Text("Cargando más películas y series…", color = ObsidianBg)
                 } else {
                     Icon(
                         imageVector = Icons.Filled.CloudDownload,
@@ -295,7 +361,7 @@ private fun LoadMoreArchiveSeriesCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Cargar más series gratis (Archive.org)", color = ObsidianBg)
+                    Text("Cargar +50 películas y series gratis", color = ObsidianBg)
                 }
             }
         }
