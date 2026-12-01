@@ -67,4 +67,21 @@ class M3uParserTest {
             settings.activeVoicePreset(com.example.model.AudioLanguageOption.FRENCH)
         )
     }
+
+    @Test
+    fun curatedCatalog_mapsCountriesToChannelsAndSeries() {
+        val channelCountries = CatalogDataSource.curatedChannels.map { it.countryCode }.toSet()
+        assertTrue(channelCountries.contains("es"))
+        assertTrue(channelCountries.contains("mx"))
+        assertTrue(channelCountries.contains("ar"))
+        assertTrue(channelCountries.contains("us"))
+        assertTrue(channelCountries.contains("de"))
+
+        val seriesCountries = CatalogDataSource.curatedSeries.map { it.countryCode }.toSet()
+        assertTrue(seriesCountries.contains("es"))
+        assertTrue(seriesCountries.contains("mx"))
+        assertTrue(seriesCountries.contains("uk"))
+        assertTrue(seriesCountries.contains("de"))
+        assertTrue(seriesCountries.contains("us"))
+    }
 }

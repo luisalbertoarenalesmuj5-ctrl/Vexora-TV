@@ -27,6 +27,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -63,6 +64,7 @@ fun LiveTvScreen(
     onToggleFavorite: (TvChannel) -> Unit,
     onLoadPublicChannels: () -> Unit,
     onOpenImportM3u: () -> Unit,
+    onCountryClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -75,8 +77,18 @@ fun LiveTvScreen(
             onSearchClick = onSearchClick,
             onAccountClick = onAccountClick,
             userEmail = userEmail,
-            userPhotoUrl = userPhotoUrl
+            userPhotoUrl = userPhotoUrl,
+            selectedCountry = uiState.selectedCountry,
+            onCountryClick = onCountryClick
         )
+
+        if (uiState.isLoadingCountry) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = VexoraCyan,
+                trackColor = ObsidianSurfaceElevated
+            )
+        }
 
         Row(
             modifier = Modifier

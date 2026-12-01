@@ -33,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,6 +73,7 @@ fun SeriesScreen(
     onSelectGenre: (SeriesGenre) -> Unit,
     onOpenSeries: (TvSeries) -> Unit,
     onLoadMoreSeries: () -> Unit,
+    onCountryClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var groupByGenreMode by remember { mutableStateOf(false) }
@@ -111,8 +113,18 @@ fun SeriesScreen(
             onSearchClick = onSearchClick,
             onAccountClick = onAccountClick,
             userEmail = userEmail,
-            userPhotoUrl = userPhotoUrl
+            userPhotoUrl = userPhotoUrl,
+            selectedCountry = uiState.selectedCountry,
+            onCountryClick = onCountryClick
         )
+
+        if (uiState.isLoadingCountry) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = VexoraCyan,
+                trackColor = ObsidianSurfaceElevated
+            )
+        }
 
         Row(
             modifier = Modifier
@@ -225,9 +237,9 @@ fun SeriesScreen(
 
         if (groupByGenreMode) {
             val sourceSeries = if (onlyMarathonSeries) {
-                uiState.series.filter { it.episodes.size >= 5 }
+                uiState.countrySeries.filter { it.episodes.size >= 5 }
             } else {
-                uiState.series
+                uiState.countrySeries
             }
             val grouped = SeriesGenre.entries
                 .filter { it != SeriesGenre.ALL }

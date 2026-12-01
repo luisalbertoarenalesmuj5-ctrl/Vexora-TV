@@ -70,6 +70,7 @@ import com.example.ui.auth.attemptAutoSignIn
 import com.example.ui.auth.authStateFlow
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountProfileDialog
+import com.example.ui.components.CountryPickerSheet
 import com.example.ui.components.ImportM3uDialog
 import com.example.ui.navigation.HomeRoute
 import com.example.ui.navigation.LiveTvRoute
@@ -187,6 +188,7 @@ fun VexoraTvApp(
 
     var showImportDialog by remember { mutableStateOf(false) }
     var showAccountDialog by remember { mutableStateOf(false) }
+    var showCountrySheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val userEmail = uiState.userProfile?.email ?: currentUser.email
@@ -418,7 +420,8 @@ fun VexoraTvApp(
                                     navigateTopLevel(SeriesRoute)
                                 },
                                 onOpenImportM3u = { showImportDialog = true },
-                                onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() }
+                                onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() },
+                                onCountryClick = { showCountrySheet = true }
                             )
                         }
 
@@ -438,7 +441,8 @@ fun VexoraTvApp(
                                 },
                                 onToggleFavorite = viewModel::toggleChannelFavorite,
                                 onLoadPublicChannels = viewModel::loadPublicSpanishChannels,
-                                onOpenImportM3u = { showImportDialog = true }
+                                onOpenImportM3u = { showImportDialog = true },
+                                onCountryClick = { showCountrySheet = true }
                             )
                         }
 
@@ -453,7 +457,8 @@ fun VexoraTvApp(
                                 onOpenSeries = { series ->
                                     navController.navigate(SeriesDetailRoute(seriesId = series.id))
                                 },
-                                onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() }
+                                onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() },
+                                onCountryClick = { showCountrySheet = true }
                             )
                         }
 
@@ -490,7 +495,8 @@ fun VexoraTvApp(
                                 onDeletePlaylist = { playlist ->
                                     viewModel.deletePlaylist(playlist.id)
                                 },
-                                onExploreChannels = { navigateTopLevel(LiveTvRoute) }
+                                onExploreChannels = { navigateTopLevel(LiveTvRoute) },
+                                onCountryClick = { showCountrySheet = true }
                             )
                         }
 
@@ -666,6 +672,14 @@ fun VexoraTvApp(
                 showAccountDialog = false
                 onSignOut()
             }
+        )
+    }
+
+    if (showCountrySheet) {
+        CountryPickerSheet(
+            selectedCountry = uiState.selectedCountry,
+            onSelectCountry = viewModel::selectCountry,
+            onDismiss = { showCountrySheet = false }
         )
     }
 }

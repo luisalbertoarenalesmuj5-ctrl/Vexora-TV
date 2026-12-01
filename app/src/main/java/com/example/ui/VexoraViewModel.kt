@@ -9,6 +9,7 @@ import com.example.data.local.FavoriteEntity
 import com.example.model.AudioLanguageOption
 import com.example.model.ChannelCategory
 import com.example.model.CloudUserProfile
+import com.example.model.CountryRegion
 import com.example.model.CustomPlaylist
 import com.example.model.Episode
 import com.example.model.SeriesGenre
@@ -57,10 +58,27 @@ data class VexoraUiState(
     val isLoadingSeriesEpisodes: Boolean = false,
     val isSearchingArchive: Boolean = false,
     val archiveStatusMessage: String? = null,
-    val voiceSettings: VoiceLanguageSettings = VoiceLanguageSettings()
+    val voiceSettings: VoiceLanguageSettings = VoiceLanguageSettings(),
+    val selectedCountry: CountryRegion = CountryRegion.ALL,
+    val isLoadingCountry: Boolean = false
 ) {
+    val countryChannels: List<TvChannel>
+        get() = if (selectedCountry == CountryRegion.ALL) {
+            channels
+        } else {
+            channels.filter { it.countryCode == selectedCountry.code }
+        }
+
+    val countrySeries: List<TvSeries>
+        get() = if (selectedCountry == CountryRegion.ALL) {
+            series
+        } else {
+            series.filter { it.countryCode == selectedCountry.code }
+        }
+
     val featuredHighlights: List<TvSeries>
         get() {
+            val pool = countrySeries.ifEmpty { series }
             val preferredIds = listOf(
                 "ser_horizonte_orbital",
                 "mov_dementia_13",
@@ -68,22 +86,22 @@ data class VexoraUiState(
                 "ser_beverly_hillbillies",
                 "mov_night_living_dead"
             )
-            val picked = preferredIds.mapNotNull { id -> series.find { it.id == id } }
-            return (picked + series).distinctBy { it.id }.take(5)
+            val picked = preferredIds.mapNotNull { id -> pool.find { it.id == id } }
+            return (picked + pool).distinctBy { it.id }.take(5)
         }
 
     val filteredChannels: List<TvChannel>
         get() = if (selectedCategory == ChannelCategory.ALL) {
-            channels
+            countryChannels
         } else {
-            channels.filter { it.category == selectedCategory }
+            countryChannels.filter { it.category == selectedCategory }
         }
 
     val filteredSeries: List<TvSeries>
         get() = if (selectedGenre == SeriesGenre.ALL) {
-            series
+            countrySeries
         } else {
-            series.filter { it.genre == selectedGenre }
+            countrySeries.filter { it.genre == selectedGenre }
         }
 
     val searchMatchingChannels: List<TvChannel>
@@ -124,7 +142,10 @@ class VexoraViewModel(
     private val cloudErrorState = MutableStateFlow<String?>(null)
     private val archiveUiState = MutableStateFlow(ArchiveUiParams())
     private val voiceSettingsFlow = MutableStateFlow(VoiceLanguageSettings())
+    private val selectedCountryFlow = MutableStateFlow(CountryRegion.ALL)
+    private val isLoadingCountryFlow = MutableStateFlow(false)
     private val genrePageMap = mutableMapOf<SeriesGenre, Int>()
+    private val countryPageMap = mutableMapOf<CountryRegion, Int>()
     private var archiveSearchJob: Job? = null
 
     init {
@@ -209,7 +230,9 @@ class VexoraViewModel(
         filterStateFlow,
         archiveUiState,
         repository.archiveTotalAvailable,
-        voiceSettingsFlow
+        voiceSettingsFlow,
+        selectedCountryFlow,
+        isLoadingCountryFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val channels = values[0] as List<TvChannel>
@@ -226,6 +249,8 @@ class VexoraViewModel(
         val archiveUi = values[7] as ArchiveUiParams
         val totalAvailable = values[8] as Int
         val voiceSettings = values[9] as VoiceLanguageSettings
+        val country = values[10] as CountryRegion
+        val loadingCountry = values[11] as Boolean
 
         VexoraUiState(
             channels = channels,
@@ -246,7 +271,9 @@ class VexoraViewModel(
             isLoadingSeriesEpisodes = archiveUi.isLoadingEpisodes,
             isSearchingArchive = archiveUi.isSearchingArchive,
             archiveStatusMessage = archiveUi.statusMessage,
-            voiceSettings = voiceSettings
+            voiceSettings = voiceSettings,
+            selectedCountry = country,
+            isLoadingCountry = loadingCountry
         )
     }.stateIn(
         scope = viewModelScope,
@@ -296,6 +323,25 @@ class VexoraViewModel(
 
     fun resetVoiceSettings() {
         voiceSettingsFlow.value = VoiceLanguageSettings()
+    }
+
+    fun selectCountry(country: CountryRegion) {
+        selectedCountryFlow.value = country
+        if (country == CountryRegion.ALL) return
+        viewModelScope.launch {
+            isLoadingCountryFlow.value = true
+            val page = (countryPageMap[country] ?: 0).coerceAtLeast(1)
+            repository.loadCountryCatalog(country = country, page = page)
+                .onSuccess {
+                    if ((countryPageMap[country] ?: 0) == 0) {
+                        countryPageMap[country] = 1
+                    }
+                }
+                .onFailure { err ->
+                    Log.w("VexoraVM", "Error loading country catalog for ${country.code}", err)
+                }
+            isLoadingCountryFlow.value = false
+        }
     }
 
     fun selectChannelCategory(category: ChannelCategory) {
@@ -348,6 +394,12 @@ class VexoraViewModel(
         if (archiveUiState.value.isLoadingSeries) return
         viewModelScope.launch {
             archiveUiState.update { it.copy(isLoadingSeries = true) }
+            val activeCountry = selectedCountryFlow.value
+            if (activeCountry != CountryRegion.ALL) {
+                val nextCountryPage = (countryPageMap[activeCountry] ?: 1) + 1
+                repository.loadCountryCatalog(country = activeCountry, page = nextCountryPage)
+                    .onSuccess { countryPageMap[activeCountry] = nextCountryPage }
+            }
             val nextPage = (genrePageMap[genre] ?: 0) + 1
             repository.loadArchiveSeriesPage(page = nextPage, genre = genre)
                 .onSuccess { addedCount ->

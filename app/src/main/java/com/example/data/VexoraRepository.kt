@@ -7,6 +7,7 @@ import com.example.data.local.VexoraDao
 import com.example.data.remote.FirebaseSyncRepository
 import com.example.model.ChannelCategory
 import com.example.model.CloudUserProfile
+import com.example.model.CountryRegion
 import com.example.model.CustomPlaylist
 import com.example.model.SeriesGenre
 import com.example.model.TvChannel
@@ -30,6 +31,7 @@ class VexoraRepository(
 
     private val archiveSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
     private val resolvedCuratedFlow = MutableStateFlow<Map<String, List<com.example.model.Episode>>>(emptyMap())
+    private val countryLiveChannelsFlow = MutableStateFlow<Map<String, List<TvChannel>>>(emptyMap())
     private val archiveTotalFlow = MutableStateFlow(20_000)
 
     val allSeries: Flow<List<TvSeries>> = combine(
@@ -53,8 +55,13 @@ class VexoraRepository(
 
     val archiveTotalAvailable: Flow<Int> = archiveTotalFlow
 
-    val allChannels: Flow<List<TvChannel>> = dao.observeCustomChannels().map { customEntities ->
-        CatalogDataSource.curatedChannels + customEntities.map { it.toDomain() }
+    val allChannels: Flow<List<TvChannel>> = combine(
+        dao.observeCustomChannels(),
+        countryLiveChannelsFlow
+    ) { customEntities, countryMap ->
+        val countryChannels = countryMap.values.flatten()
+        (CatalogDataSource.curatedChannels + countryChannels + customEntities.map { it.toDomain() })
+            .distinctBy { it.id }
     }
 
     val userProfile: Flow<CloudUserProfile?> = cloudSync.observeUserProfile(currentUserId)
@@ -153,6 +160,58 @@ class VexoraRepository(
                 archiveSeriesFlow.value = archiveSeriesFlow.value + newItems
             }
             newItems.size
+        }
+    }
+
+    suspend fun loadCountryCatalog(country: CountryRegion, page: Int = 1): Result<Unit> {
+        if (country == CountryRegion.ALL) return Result.success(Unit)
+        val channelsUrl = country.iptvOrgUrl
+        if (channelsUrl != null && !countryLiveChannelsFlow.value.containsKey(country.code)) {
+            fetcher.fetchAndParse(
+                playlistId = "country_${country.code}",
+                url = channelsUrl,
+                maxChannels = 60
+            ).onSuccess { parsed ->
+                val mapped = parsed.mapIndexed { idx, entity ->
+                    val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
+                        .getOrDefault(ChannelCategory.ENTERTAINMENT)
+                    TvChannel(
+                        id = "cty_${country.code}_${idx + 1}",
+                        number = "${country.ordinal + 1}${(idx + 1).toString().padStart(2, '0')}",
+                        name = entity.name,
+                        category = parsedCategory,
+                        country = country.labelEs,
+                        language = country.languageLabel,
+                        streamUrl = entity.streamUrl,
+                        logoUrl = entity.logoUrl,
+                        currentProgram = "Señal en vivo de ${country.labelEs}",
+                        isLive = true,
+                        countryCode = country.code
+                    )
+                }
+                countryLiveChannelsFlow.value = countryLiveChannelsFlow.value + (country.code to mapped)
+            }
+        }
+
+        return archiveFetcher.fetchCountrySeriesPage(
+            country = country,
+            page = page,
+            rows = 40
+        ).map { pageResult ->
+            if (pageResult.totalAvailable > archiveTotalFlow.value) {
+                archiveTotalFlow.value = pageResult.totalAvailable
+            }
+            val fetchedById = pageResult.items.associateBy { it.id }
+            val updatedExisting = archiveSeriesFlow.value.map { existing ->
+                if (existing.id in fetchedById && existing.countryCode == "all") {
+                    existing.copy(countryCode = country.code)
+                } else {
+                    existing
+                }
+            }
+            val existingIds = (curatedSeries.map { it.id } + updatedExisting.map { it.id }).toSet()
+            val newItems = pageResult.items.filter { it.id !in existingIds }
+            archiveSeriesFlow.value = updatedExisting + newItems
         }
     }
 

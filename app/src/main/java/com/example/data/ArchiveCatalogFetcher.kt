@@ -1,6 +1,7 @@
 package com.example.data
 
 import com.example.R
+import com.example.model.CountryRegion
 import com.example.model.Episode
 import com.example.model.SeriesGenre
 import com.example.model.TvSeries
@@ -70,11 +71,50 @@ class ArchiveCatalogFetcher {
         }
     }
 
+    suspend fun fetchCountrySeriesPage(
+        country: CountryRegion,
+        page: Int = 1,
+        rows: Int = 40
+    ): Result<ArchivePageResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (country == CountryRegion.ALL) {
+                return@runCatching ArchivePageResult(emptyList(), 0)
+            }
+            val baseCollections = "collection:(feature_films OR SciFi_Horror OR classic_tv OR more_animation OR silent_films OR comedy_films)"
+            val primaryQuery = "${country.archiveQueryHint} AND $baseCollections AND mediatype:movies AND (format:MPEG4 OR format:h.264)"
+            val primary = executeArchiveSearch(
+                query = primaryQuery,
+                page = page,
+                rows = rows,
+                forcedGenre = SeriesGenre.ALL,
+                countryCode = country.code
+            )
+            if (primary.items.size >= 15 || page > 1) {
+                primary
+            } else {
+                val fallbackQuery = "$baseCollections AND mediatype:movies AND (format:MPEG4 OR format:h.264)"
+                val extra = executeArchiveSearch(
+                    query = fallbackQuery,
+                    page = (country.ordinal % 5) + page,
+                    rows = rows,
+                    forcedGenre = SeriesGenre.ALL,
+                    countryCode = country.code
+                )
+                val combined = (primary.items + extra.items).distinctBy { it.id }
+                ArchivePageResult(
+                    items = combined,
+                    totalAvailable = maxOf(primary.totalAvailable, extra.totalAvailable)
+                )
+            }
+        }
+    }
+
     private fun executeArchiveSearch(
         query: String,
         page: Int,
         rows: Int,
-        forcedGenre: SeriesGenre
+        forcedGenre: SeriesGenre,
+        countryCode: String = "all"
     ): ArchivePageResult {
         val encodedQ = encodeParam(query)
         val url = "https://archive.org/advancedsearch.php?q=$encodedQ" +
@@ -99,13 +139,17 @@ class ArchiveCatalogFetcher {
             val docs = responseObj?.optJSONArray("docs") ?: return ArchivePageResult(emptyList(), totalAvailable)
 
             return ArchivePageResult(
-                items = parseArchiveDocs(docs, forcedGenre),
+                items = parseArchiveDocs(docs, forcedGenre, countryCode),
                 totalAvailable = totalAvailable
             )
         }
     }
 
-    private fun parseArchiveDocs(docs: JSONArray, forcedGenre: SeriesGenre): List<TvSeries> {
+    private fun parseArchiveDocs(
+        docs: JSONArray,
+        forcedGenre: SeriesGenre,
+        countryCode: String = "all"
+    ): List<TvSeries> {
         val results = mutableListOf<TvSeries>()
         for (i in 0 until docs.length()) {
             val doc = docs.optJSONObject(i) ?: continue
@@ -159,6 +203,7 @@ class ArchiveCatalogFetcher {
                     bannerUrl = poster,
                     archiveIdentifier = identifier,
                     episodesLoaded = false,
+                    countryCode = countryCode,
                     episodes = listOf(
                         Episode(
                             id = "${seriesId}_ep_1",

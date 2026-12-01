@@ -11,7 +11,7 @@ object CatalogDataSource {
 
     const val PUBLIC_SPANISH_M3U_URL = "https://iptv-org.github.io/iptv/languages/spa.m3u"
 
-    val curatedChannels: List<TvChannel> = listOf(
+    val curatedChannels: List<TvChannel> = (listOf(
         TvChannel(
             id = "ch_dw_es",
             number = "101",
@@ -122,9 +122,11 @@ object CatalogDataSource {
             fallbackStreamUrl = "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8",
             currentProgram = "Sesiones visuales y transmisiones musicales HD"
         )
-    )
+    ) + CatalogCountryExtensions.extraCountryChannels).map { ch ->
+        ch.copy(countryCode = CatalogCountryExtensions.inferChannelCountryCode(ch))
+    }
 
-    val curatedSeries: List<TvSeries> = listOf(
+    val curatedSeries: List<TvSeries> = (listOf(
         TvSeries(
             id = "ser_horizonte_orbital",
             title = "Horizonte Orbital",
@@ -517,5 +519,12 @@ object CatalogDataSource {
                 )
             )
         )
-    ) + CatalogClassicSeries.extraSeries + CatalogMoreSeries.moreSeries + CatalogMoviesAndHorror.extraItems + CatalogBlockbustersAndSeries.extraItems
+    ) + CatalogClassicSeries.extraSeries +
+        CatalogMoreSeries.moreSeries +
+        CatalogMoviesAndHorror.extraItems +
+        CatalogBlockbustersAndSeries.extraItems +
+        CatalogCountryExtensions.extraCountrySeriesAndMovies
+    ).map { ser ->
+        ser.copy(countryCode = CatalogCountryExtensions.inferSeriesCountryCode(ser))
+    }
 }

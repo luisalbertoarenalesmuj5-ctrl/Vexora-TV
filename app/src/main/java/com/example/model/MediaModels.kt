@@ -45,7 +45,8 @@ data class TvChannel(
     val currentProgram: String,
     val isLive: Boolean = true,
     val isCustom: Boolean = false,
-    val playlistId: String? = null
+    val playlistId: String? = null,
+    val countryCode: String = "all"
 )
 
 data class Episode(
@@ -75,7 +76,8 @@ data class TvSeries(
     val posterUrl: String? = null,
     val bannerUrl: String? = null,
     val archiveIdentifier: String? = null,
-    val episodesLoaded: Boolean = true
+    val episodesLoaded: Boolean = true,
+    val countryCode: String = "all"
 )
 
 data class CustomPlaylist(

@@ -84,6 +84,7 @@ fun MyListScreen(
     onOpenImportM3u: () -> Unit,
     onDeletePlaylist: (CustomPlaylist) -> Unit,
     onExploreChannels: () -> Unit,
+    onCountryClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -99,7 +100,9 @@ fun MyListScreen(
             onSearchClick = onSearchClick,
             onAccountClick = onAccountClick,
             userEmail = userEmail,
-            userPhotoUrl = userPhotoUrl
+            userPhotoUrl = userPhotoUrl,
+            selectedCountry = uiState.selectedCountry,
+            onCountryClick = onCountryClick
         )
 
         SingleChoiceSegmentedButtonRow(

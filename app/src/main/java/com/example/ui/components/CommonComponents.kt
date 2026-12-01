@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.CatalogDataSource
+import com.example.model.CountryRegion
 import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.ui.ImportPlaylistUiState
@@ -94,6 +96,8 @@ fun VexoraTopBar(
     onAccountClick: () -> Unit,
     userEmail: String? = null,
     userPhotoUrl: String? = null,
+    selectedCountry: CountryRegion = CountryRegion.ALL,
+    onCountryClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -106,7 +110,8 @@ fun VexoraTopBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
         ) {
             VexoraBrandMark(modifier = Modifier.size(34.dp))
             Column {
@@ -133,17 +138,61 @@ fun VexoraTopBar(
                     }
                 }
                 Text(
-                    text = "Canales en vivo y series abiertas",
+                    text = if (selectedCountry == CountryRegion.ALL) {
+                        "Canales en vivo y series abiertas"
+                    } else {
+                        "${selectedCountry.labelEs} • TV, cine y series"
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
+                    color = if (selectedCountry == CountryRegion.ALL) TextSecondary else VexoraCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (onCountryClick != null) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (selectedCountry == CountryRegion.ALL) {
+                        ObsidianSurfaceElevated.copy(alpha = 0.9f)
+                    } else {
+                        VexoraCyan.copy(alpha = 0.18f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (selectedCountry == CountryRegion.ALL) DividerSubtle else VexoraCyan
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(onClick = onCountryClick)
+                        .minimumInteractiveComponentSize()
+                        .testTag("top_country_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = "Cambiar país",
+                            tint = VexoraCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = selectedCountry.badge,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
+
             Surface(
                 shape = CircleShape,
                 color = ObsidianSurfaceElevated.copy(alpha = 0.9f),

@@ -99,6 +99,7 @@ fun HomeScreen(
     onSeeAllSeries: (SeriesGenre?) -> Unit,
     onOpenImportM3u: () -> Unit,
     onLoadMoreSeries: () -> Unit,
+    onCountryClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val highlights = uiState.featuredHighlights
@@ -116,21 +117,24 @@ fun HomeScreen(
         }
     }
 
-    val horrorCinema = uiState.series.filter { it.genre == SeriesGenre.HORROR }
-    val goodMovies = uiState.series.filter { it.genre == SeriesGenre.MOVIES }
-    val classicsAndMystery = uiState.series.filter {
+    val activeSeries = uiState.countrySeries
+    val activeChannels = uiState.countryChannels
+
+    val horrorCinema = activeSeries.filter { it.genre == SeriesGenre.HORROR }
+    val goodMovies = activeSeries.filter { it.genre == SeriesGenre.MOVIES }
+    val classicsAndMystery = activeSeries.filter {
         it.genre == SeriesGenre.CLASSICS || it.genre == SeriesGenre.MYSTERY
     }
-    val sciFiAndAction = uiState.series.filter {
+    val sciFiAndAction = activeSeries.filter {
         it.genre == SeriesGenre.SCI_FI || it.genre == SeriesGenre.ACTION
     }
-    val animationComedyDoc = uiState.series.filter {
+    val animationComedyDoc = activeSeries.filter {
         it.genre == SeriesGenre.ANIMATION ||
             it.genre == SeriesGenre.COMEDY ||
             it.genre == SeriesGenre.DOCUMENTARY ||
             it.genre == SeriesGenre.NATURE
     }
-    val archiveDiscoveries = uiState.series.filter { it.id.startsWith("ia_") }
+    val archiveDiscoveries = activeSeries.filter { it.id.startsWith("ia_") }
 
     LazyColumn(
         modifier = modifier
@@ -293,6 +297,8 @@ fun HomeScreen(
                     onAccountClick = onAccountClick,
                     userEmail = userEmail,
                     userPhotoUrl = userPhotoUrl,
+                    selectedCountry = uiState.selectedCountry,
+                    onCountryClick = onCountryClick,
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
 
@@ -349,7 +355,7 @@ fun HomeScreen(
                 )
                 QuickHubTile(
                     label = "Series",
-                    sublabel = "${uiState.series.size}+",
+                    sublabel = "${activeSeries.size}+",
                     icon = Icons.Filled.Tv,
                     accent = VexoraViolet,
                     onClick = { onSeeAllSeries(SeriesGenre.ALL) },
@@ -359,7 +365,7 @@ fun HomeScreen(
                 )
                 QuickHubTile(
                     label = "TV Vivo",
-                    sublabel = "${uiState.channels.size} canales",
+                    sublabel = "${activeChannels.size} canales",
                     icon = Icons.Filled.LiveTv,
                     accent = VexoraAmber,
                     onClick = onSeeAllChannels,
@@ -421,31 +427,37 @@ fun HomeScreen(
         }
 
         // Top Trending Series (Ranked #1..#10)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(
-                    title = "Top 10 Series Gratis",
-                    actionLabel = "Ver las ${uiState.series.size}",
-                    onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
-                    actionTestTag = "see_top_series_button"
-                )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(uiState.series.take(10), key = { _, s -> "top_${s.id}" }) { idx, series ->
-                        TopTrendingSeriesCard(
-                            rank = idx + 1,
-                            series = series,
-                            onClick = { onOpenSeries(series) }
-                        )
+        if (activeSeries.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = if (uiState.selectedCountry.code == "all") {
+                            "Top 10 Series Gratis"
+                        } else {
+                            "Destacado en ${uiState.selectedCountry.labelEs}"
+                        },
+                        actionLabel = "Ver las ${activeSeries.size}",
+                        onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                        actionTestTag = "see_top_series_button"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        itemsIndexed(activeSeries.take(10), key = { _, s -> "top_${s.id}" }) { idx, series ->
+                            TopTrendingSeriesCard(
+                                rank = idx + 1,
+                                series = series,
+                                onClick = { onOpenSeries(series) }
+                            )
+                        }
                     }
                 }
             }
         }
 
         // Binge-worthy Marathon Series (+5 episodes)
-        val marathonSeries = uiState.series.filter { it.episodes.size >= 5 }
+        val marathonSeries = activeSeries.filter { it.episodes.size >= 5 }
         if (marathonSeries.isNotEmpty()) {
             item {
                 SeriesRailSection(
@@ -494,7 +506,11 @@ fun HomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
-                    title = "Canales en vivo gratis",
+                    title = if (uiState.selectedCountry.code == "all") {
+                        "Canales en vivo gratis"
+                    } else {
+                        "Canales de ${uiState.selectedCountry.labelEs}"
+                    },
                     actionLabel = "Ver todos",
                     onActionClick = onSeeAllChannels,
                     actionTestTag = "see_all_channels_button"
@@ -503,7 +519,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(uiState.channels.take(10), key = { it.id }) { channel ->
+                    items(activeChannels.take(14), key = { it.id }) { channel ->
                         CompactLiveChannelTile(
                             channel = channel,
                             onClick = { onPlayChannel(channel) }
