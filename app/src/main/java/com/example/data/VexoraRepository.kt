@@ -4,6 +4,7 @@ import com.example.data.local.CustomChannelEntity
 import com.example.data.local.CustomPlaylistEntity
 import com.example.data.local.FavoriteEntity
 import com.example.data.local.VexoraDao
+import com.example.data.local.WatchHistoryEntity
 import com.example.data.remote.FirebaseSyncRepository
 import com.example.model.ChannelCategory
 import com.example.model.CloudUserProfile
@@ -17,13 +18,14 @@ import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 class VexoraRepository(
     private val dao: VexoraDao,
-    private val cloudSync: FirebaseSyncRepository,
-    private val currentUserId: String,
+    private val cloudSync: FirebaseSyncRepository?,
+    private val currentUserId: String?,
     private val fetcher: M3uPlaylistFetcher = M3uPlaylistFetcher(),
     private val archiveFetcher: ArchiveCatalogFetcher = ArchiveCatalogFetcher()
 ) {
@@ -32,6 +34,7 @@ class VexoraRepository(
     private val archiveSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
     private val resolvedCuratedFlow = MutableStateFlow<Map<String, List<com.example.model.Episode>>>(emptyMap())
     private val countryLiveChannelsFlow = MutableStateFlow<Map<String, List<TvChannel>>>(emptyMap())
+    private val preloadedPublicChannelsFlow = MutableStateFlow<List<TvChannel>>(emptyList())
     private val archiveTotalFlow = MutableStateFlow(20_000)
 
     val allSeries: Flow<List<TvSeries>> = combine(
@@ -57,66 +60,116 @@ class VexoraRepository(
 
     val allChannels: Flow<List<TvChannel>> = combine(
         dao.observeCustomChannels(),
-        countryLiveChannelsFlow
-    ) { customEntities, countryMap ->
+        countryLiveChannelsFlow,
+        preloadedPublicChannelsFlow
+    ) { customEntities, countryMap, publicChannels ->
         val countryChannels = countryMap.values.flatten()
-        (CatalogDataSource.curatedChannels + countryChannels + customEntities.map { it.toDomain() })
+        (CatalogDataSource.curatedChannels + countryChannels + publicChannels + customEntities.map { it.toDomain() })
             .distinctBy { it.id }
+            .distinctBy { it.streamUrl }
     }
 
-    val userProfile: Flow<CloudUserProfile?> = cloudSync.observeUserProfile(currentUserId)
+    val userProfile: Flow<CloudUserProfile?> =
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.observeUserProfile(currentUserId)
+        } else {
+            flowOf(null)
+        }
 
-    val favorites: Flow<List<FavoriteEntity>> = cloudSync.observeFavorites(currentUserId)
-        .map { cloudFavs ->
-            cloudFavs.sortedByDescending { it.updatedAt?.seconds ?: 0L }.map { cf ->
-                FavoriteEntity(
-                    itemId = cf.id,
-                    itemType = cf.itemType,
-                    title = cf.title,
-                    subtitle = cf.subtitle,
-                    addedAt = (cf.updatedAt?.seconds ?: 0L) * 1000L
-                )
-            }
+    val favorites: Flow<List<FavoriteEntity>> =
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.observeFavorites(currentUserId)
+                .map { cloudFavs ->
+                    cloudFavs.sortedByDescending { it.updatedAt?.seconds ?: 0L }.map { cf ->
+                        FavoriteEntity(
+                            itemId = cf.id,
+                            itemType = cf.itemType,
+                            title = cf.title,
+                            subtitle = cf.subtitle,
+                            addedAt = (cf.updatedAt?.seconds ?: 0L) * 1000L
+                        )
+                    }
+                }
+        } else {
+            dao.observeFavorites()
         }
 
     val favoriteIds: Flow<Set<String>> = favorites.map { list ->
         list.map { it.itemId }.toSet()
     }
 
-    val watchHistory: Flow<List<WatchProgress>> = cloudSync.observeWatchHistory(currentUserId)
-        .map { list ->
-            list.sortedByDescending { it.updatedAt?.seconds ?: 0L }.map { ch ->
-                WatchProgress(
-                    itemId = ch.id,
-                    itemType = ch.itemType,
-                    seriesId = ch.seriesId,
-                    title = ch.title,
-                    subtitle = ch.subtitle,
-                    streamUrl = ch.streamUrl,
-                    positionMs = ch.positionMs,
-                    durationMs = ch.durationMs,
-                    lastWatchedAt = (ch.updatedAt?.seconds ?: 0L) * 1000L
-                )
+    val watchHistory: Flow<List<WatchProgress>> =
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.observeWatchHistory(currentUserId)
+                .map { list ->
+                    list.sortedByDescending { it.updatedAt?.seconds ?: 0L }.map { ch ->
+                        WatchProgress(
+                            itemId = ch.id,
+                            itemType = ch.itemType,
+                            seriesId = ch.seriesId,
+                            title = ch.title,
+                            subtitle = ch.subtitle,
+                            streamUrl = ch.streamUrl,
+                            positionMs = ch.positionMs,
+                            durationMs = ch.durationMs,
+                            lastWatchedAt = (ch.updatedAt?.seconds ?: 0L) * 1000L
+                        )
+                    }
+                }
+        } else {
+            dao.observeWatchHistory().map { list ->
+                list.map { wh ->
+                    WatchProgress(
+                        itemId = wh.itemId,
+                        itemType = wh.itemType,
+                        seriesId = wh.seriesId,
+                        title = wh.title,
+                        subtitle = wh.subtitle,
+                        streamUrl = wh.streamUrl,
+                        positionMs = wh.positionMs,
+                        durationMs = wh.durationMs,
+                        lastWatchedAt = wh.lastWatchedAt
+                    )
+                }
             }
         }
 
-    val customPlaylists: Flow<List<CustomPlaylist>> = combine(
-        cloudSync.observePlaylists(currentUserId),
-        dao.observeCustomPlaylists()
-    ) { cloudList, _ ->
-        cloudList.sortedByDescending { it.updatedAt?.seconds ?: 0L }.map { cp ->
-            CustomPlaylist(
-                id = cp.id,
-                name = cp.name,
-                sourceUrl = cp.sourceUrl,
-                channelCount = cp.channelCount.toInt(),
-                addedAt = (cp.updatedAt?.seconds ?: 0L) * 1000L
-            )
+    val customPlaylists: Flow<List<CustomPlaylist>> =
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            combine(
+                cloudSync.observePlaylists(currentUserId),
+                dao.observeCustomPlaylists()
+            ) { cloudList, _ ->
+                cloudList.sortedByDescending { it.updatedAt?.seconds ?: 0L }.map { cp ->
+                    CustomPlaylist(
+                        id = cp.id,
+                        name = cp.name,
+                        sourceUrl = cp.sourceUrl,
+                        channelCount = cp.channelCount.toInt(),
+                        addedAt = (cp.updatedAt?.seconds ?: 0L) * 1000L
+                    )
+                }
+            }
+        } else {
+            dao.observeCustomPlaylists().map { localList ->
+                localList.map { lp ->
+                    CustomPlaylist(
+                        id = lp.id,
+                        name = lp.name,
+                        sourceUrl = lp.sourceUrl,
+                        channelCount = lp.channelCount,
+                        addedAt = lp.addedAt
+                    )
+                }
+            }
         }
-    }
 
-    suspend fun syncUserProfile(user: FirebaseUser): Result<Unit> =
-        cloudSync.ensureUserProfile(user)
+    suspend fun syncUserProfile(user: FirebaseUser?): Result<Unit> =
+        if (user != null && cloudSync != null) {
+            cloudSync.ensureUserProfile(user)
+        } else {
+            Result.success(Unit)
+        }
 
     fun getSeriesById(seriesId: String): TvSeries? {
         val curated = curatedSeries.find { it.id == seriesId }
@@ -163,6 +216,53 @@ class VexoraRepository(
         }
     }
 
+    suspend fun loadPublicChannelFeed(
+        feedKey: String,
+        url: String,
+        defaultCategory: ChannelCategory,
+        languageLabel: String = "Español / Internacional",
+        maxChannels: Int = 120
+    ): Result<Int> {
+        return fetcher.fetchAndParse(
+            playlistId = "pub_$feedKey",
+            url = url,
+            maxChannels = maxChannels,
+            skipGeoBlocked = true
+        ).map { parsed ->
+            val existingUrls = preloadedPublicChannelsFlow.value.map { it.streamUrl }.toSet()
+            val mapped = parsed.mapIndexedNotNull { idx, entity ->
+                if (entity.streamUrl in existingUrls) return@mapIndexedNotNull null
+                val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
+                    .getOrDefault(defaultCategory)
+                val finalCategory = if (parsedCategory == ChannelCategory.CUSTOM) {
+                    defaultCategory
+                } else {
+                    parsedCategory
+                }
+                val baseChannel = TvChannel(
+                    id = "pub_${feedKey}_${idx + 1}",
+                    number = (700 + preloadedPublicChannelsFlow.value.size + idx + 1).toString(),
+                    name = entity.name,
+                    category = finalCategory,
+                    country = entity.country,
+                    language = languageLabel,
+                    streamUrl = entity.streamUrl,
+                    logoUrl = entity.logoUrl,
+                    currentProgram = "Señal en vivo • ${finalCategory.labelEs}",
+                    isLive = true
+                )
+                baseChannel.copy(
+                    countryCode = CatalogCountryExtensions.inferChannelCountryCode(baseChannel)
+                )
+            }
+            if (mapped.isNotEmpty()) {
+                preloadedPublicChannelsFlow.value =
+                    (preloadedPublicChannelsFlow.value + mapped).distinctBy { it.streamUrl }
+            }
+            mapped.size
+        }
+    }
+
     suspend fun loadCountryCatalog(country: CountryRegion, page: Int = 1): Result<Unit> {
         if (country == CountryRegion.ALL) return Result.success(Unit)
         val channelsUrl = country.iptvOrgUrl
@@ -170,7 +270,8 @@ class VexoraRepository(
             fetcher.fetchAndParse(
                 playlistId = "country_${country.code}",
                 url = channelsUrl,
-                maxChannels = 60
+                maxChannels = 150,
+                skipGeoBlocked = true
             ).onSuccess { parsed ->
                 val mapped = parsed.mapIndexed { idx, entity ->
                     val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
@@ -251,14 +352,31 @@ class VexoraRepository(
         subtitle: String,
         currentlyFavorite: Boolean
     ): Result<Unit> {
-        return cloudSync.setFavorite(
-            userId = currentUserId,
-            itemId = itemId,
-            itemType = itemType,
-            title = title,
-            subtitle = subtitle,
-            add = !currentlyFavorite
-        )
+        return if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.setFavorite(
+                userId = currentUserId,
+                itemId = itemId,
+                itemType = itemType,
+                title = title,
+                subtitle = subtitle,
+                add = !currentlyFavorite
+            )
+        } else {
+            runCatching {
+                if (currentlyFavorite) {
+                    dao.deleteFavorite(itemId)
+                } else {
+                    dao.insertFavorite(
+                        FavoriteEntity(
+                            itemId = itemId,
+                            itemType = itemType,
+                            title = title,
+                            subtitle = subtitle
+                        )
+                    )
+                }
+            }
+        }
     }
 
     suspend fun saveWatchProgress(
@@ -271,28 +389,50 @@ class VexoraRepository(
         positionMs: Long,
         durationMs: Long
     ): Result<Unit> {
-        return cloudSync.upsertWatchHistory(
-            userId = currentUserId,
-            itemId = itemId,
-            itemType = itemType,
-            seriesId = seriesId,
-            title = title,
-            subtitle = subtitle,
-            streamUrl = streamUrl,
-            positionMs = positionMs,
-            durationMs = durationMs
-        )
+        return if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.upsertWatchHistory(
+                userId = currentUserId,
+                itemId = itemId,
+                itemType = itemType,
+                seriesId = seriesId,
+                title = title,
+                subtitle = subtitle,
+                streamUrl = streamUrl,
+                positionMs = positionMs,
+                durationMs = durationMs
+            )
+        } else {
+            runCatching {
+                dao.upsertWatchHistory(
+                    WatchHistoryEntity(
+                        itemId = itemId,
+                        itemType = itemType,
+                        seriesId = seriesId,
+                        title = title,
+                        subtitle = subtitle,
+                        streamUrl = streamUrl,
+                        positionMs = positionMs,
+                        durationMs = durationMs
+                    )
+                )
+            }
+        }
     }
 
     suspend fun clearHistory(): Result<Unit> {
-        return cloudSync.clearHistory(currentUserId)
+        return if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.clearHistory(currentUserId)
+        } else {
+            runCatching { dao.clearWatchHistory() }
+        }
     }
 
     suspend fun importM3uPlaylist(name: String, url: String): Result<Int> {
         val playlistId = if (url.trim() == CatalogDataSource.PUBLIC_SPANISH_M3U_URL) {
             "iptv_org_es"
         } else {
-            cloudSync.sanitizeDocId("pl_${UUID.randomUUID().toString().take(10)}")
+            val cleaned = "pl_${UUID.randomUUID().toString().take(10)}"
+            cloudSync?.sanitizeDocId(cleaned) ?: cleaned
         }
 
         return fetcher.fetchAndParse(playlistId = playlistId, url = url).map { parsedChannels ->
@@ -306,13 +446,15 @@ class VexoraRepository(
                 )
             )
             dao.insertCustomChannels(parsedChannels)
-            cloudSync.upsertPlaylist(
-                userId = currentUserId,
-                playlistId = playlistId,
-                name = name.ifBlank { "Lista IPTV" },
-                sourceUrl = url.trim(),
-                channelCount = parsedChannels.size
-            )
+            if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+                cloudSync.upsertPlaylist(
+                    userId = currentUserId,
+                    playlistId = playlistId,
+                    name = name.ifBlank { "Lista IPTV" },
+                    sourceUrl = url.trim(),
+                    channelCount = parsedChannels.size
+                )
+            }
             parsedChannels.size
         }
     }
@@ -320,7 +462,11 @@ class VexoraRepository(
     suspend fun deletePlaylist(playlistId: String): Result<Unit> {
         dao.deleteChannelsForPlaylist(playlistId)
         dao.deletePlaylist(playlistId)
-        return cloudSync.deletePlaylist(currentUserId, playlistId)
+        return if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.deletePlaylist(currentUserId, playlistId)
+        } else {
+            Result.success(Unit)
+        }
     }
 
     private fun CustomChannelEntity.toDomain(): TvChannel {

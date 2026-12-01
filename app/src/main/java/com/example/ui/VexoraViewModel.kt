@@ -132,7 +132,7 @@ data class VexoraUiState(
 
 class VexoraViewModel(
     private val repository: VexoraRepository,
-    currentUser: FirebaseUser
+    currentUser: FirebaseUser?
 ) : ViewModel() {
 
     private val selectedCategory = MutableStateFlow(ChannelCategory.ALL)
@@ -149,13 +149,42 @@ class VexoraViewModel(
     private var archiveSearchJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            repository.syncUserProfile(currentUser).onFailure { err ->
-                cloudErrorState.value = err.localizedMessage ?: "No se pudo sincronizar el perfil"
+        if (currentUser != null) {
+            viewModelScope.launch {
+                repository.syncUserProfile(currentUser).onFailure { err ->
+                    cloudErrorState.value = err.localizedMessage ?: "No se pudo sincronizar el perfil"
+                }
             }
         }
-        // Preload massive public-domain series catalog across multiple categories in parallel
+        // Preload massive public-domain series and live TV channels in parallel
         preloadInitialCatalog()
+        preloadPublicChannels()
+    }
+
+    private fun preloadPublicChannels() {
+        val feeds = listOf(
+            PublicFeedSpec("spa", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 180),
+            PublicFeedSpec("movies", "https://iptv-org.github.io/iptv/categories/movies.m3u", ChannelCategory.MOVIES, "Multilingüe", 120),
+            PublicFeedSpec("sports", "https://iptv-org.github.io/iptv/categories/sports.m3u", ChannelCategory.SPORTS, "Internacional", 100),
+            PublicFeedSpec("music", "https://iptv-org.github.io/iptv/categories/music.m3u", ChannelCategory.MUSIC, "Internacional", 100),
+            PublicFeedSpec("news", "https://iptv-org.github.io/iptv/categories/news.m3u", ChannelCategory.NEWS, "Español / Internacional", 100),
+            PublicFeedSpec("entertainment", "https://iptv-org.github.io/iptv/categories/entertainment.m3u", ChannelCategory.ENTERTAINMENT, "Internacional", 120),
+            PublicFeedSpec("documentary", "https://iptv-org.github.io/iptv/categories/documentary.m3u", ChannelCategory.DOCUMENTARY, "Internacional", 80),
+            PublicFeedSpec("animation", "https://iptv-org.github.io/iptv/categories/animation.m3u", ChannelCategory.ENTERTAINMENT, "Internacional", 80),
+            PublicFeedSpec("kids", "https://iptv-org.github.io/iptv/categories/kids.m3u", ChannelCategory.ENTERTAINMENT, "Internacional", 80),
+            PublicFeedSpec("comedy", "https://iptv-org.github.io/iptv/categories/comedy.m3u", ChannelCategory.ENTERTAINMENT, "Internacional", 80)
+        )
+        feeds.forEach { spec ->
+            viewModelScope.launch {
+                repository.loadPublicChannelFeed(
+                    feedKey = spec.key,
+                    url = spec.url,
+                    defaultCategory = spec.category,
+                    languageLabel = spec.languageLabel,
+                    maxChannels = spec.maxChannels
+                )
+            }
+        }
     }
 
     private fun preloadInitialCatalog() {
@@ -494,10 +523,35 @@ class VexoraViewModel(
     }
 
     fun loadPublicSpanishChannels() {
-        importPlaylist(
-            name = "Canales Públicos Español (IPTV-org)",
-            url = CatalogDataSource.PUBLIC_SPANISH_M3U_URL
-        )
+        viewModelScope.launch {
+            importState.value = ImportPlaylistUiState.Loading
+            var addedTotal = 0
+            val extraFeeds = listOf(
+                PublicFeedSpec("spa_all", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 250),
+                PublicFeedSpec("classic", "https://iptv-org.github.io/iptv/categories/classic.m3u", ChannelCategory.MOVIES, "Internacional", 100),
+                PublicFeedSpec("mx_more", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.ENTERTAINMENT, "Español", 120),
+                PublicFeedSpec("es_more", "https://iptv-org.github.io/iptv/countries/es.m3u", ChannelCategory.ENTERTAINMENT, "Español", 120),
+                PublicFeedSpec("ar_more", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.ENTERTAINMENT, "Español", 120),
+                PublicFeedSpec("co_more", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.ENTERTAINMENT, "Español", 120),
+                PublicFeedSpec("us_more", "https://iptv-org.github.io/iptv/countries/us.m3u", ChannelCategory.MOVIES, "Inglés", 120)
+            )
+            extraFeeds.forEach { spec ->
+                repository.loadPublicChannelFeed(
+                    feedKey = spec.key,
+                    url = spec.url,
+                    defaultCategory = spec.category,
+                    languageLabel = spec.languageLabel,
+                    maxChannels = spec.maxChannels
+                ).onSuccess { count ->
+                    addedTotal += count
+                }
+            }
+            importState.value = if (addedTotal > 0) {
+                ImportPlaylistUiState.Success("Se agregaron $addedTotal canales en vivo gratuitos")
+            } else {
+                ImportPlaylistUiState.Success("Catálogo completo de canales en vivo actualizado")
+            }
+        }
     }
 
     fun importPlaylist(name: String, url: String) {
@@ -591,5 +645,13 @@ class VexoraViewModel(
         val isLoadingEpisodes: Boolean = false,
         val isSearchingArchive: Boolean = false,
         val statusMessage: String? = null
+    )
+
+    private data class PublicFeedSpec(
+        val key: String,
+        val url: String,
+        val category: ChannelCategory,
+        val languageLabel: String,
+        val maxChannels: Int
     )
 }

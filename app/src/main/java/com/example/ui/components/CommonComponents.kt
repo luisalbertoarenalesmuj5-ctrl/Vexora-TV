@@ -257,6 +257,8 @@ fun AccountProfileDialog(
     favoritesCount: Int,
     historyCount: Int,
     playlistsCount: Int,
+    isGuestMode: Boolean = false,
+    onConnectGoogleClick: () -> Unit = {},
     onDismiss: () -> Unit,
     onSignOutClick: () -> Unit
 ) {
@@ -282,6 +284,12 @@ fun AccountProfileDialog(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
+                        } else if (isGuestMode) {
+                            Icon(
+                                imageVector = Icons.Filled.Person,
+                                contentDescription = "Modo Invitado",
+                                tint = VexoraCyan
+                            )
                         } else {
                             Text(
                                 text = email.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
@@ -293,7 +301,11 @@ fun AccountProfileDialog(
                 }
                 Column {
                     Text(
-                        text = displayName.ifBlank { "Cuenta Vexora TV" },
+                        text = if (isGuestMode) {
+                            "Modo Invitado"
+                        } else {
+                            displayName.ifBlank { "Cuenta Vexora TV" }
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         color = TextPrimary,
                         maxLines = 1,
@@ -304,13 +316,17 @@ fun AccountProfileDialog(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CloudDone,
+                            imageVector = if (isGuestMode) Icons.Filled.Person else Icons.Filled.CloudDone,
                             contentDescription = null,
                             tint = VexoraCyan,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Sincronizado con Firebase",
+                            text = if (isGuestMode) {
+                                "Guardado en este dispositivo"
+                            } else {
+                                "Sincronizado con Firebase"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = VexoraCyan
                         )
@@ -338,7 +354,11 @@ fun AccountProfileDialog(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = email,
+                            text = if (isGuestMode) {
+                                "Acceso libre sin cuenta Google"
+                            } else {
+                                email
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary,
                             maxLines = 1,
@@ -358,19 +378,29 @@ fun AccountProfileDialog(
             }
         },
         confirmButton = {
-            OutlinedButton(
-                onClick = onSignOutClick,
-                border = BorderStroke(1.dp, VexoraLiveRed),
-                modifier = Modifier.testTag("account_sign_out_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = null,
-                    tint = VexoraLiveRed,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Cerrar sesión", color = VexoraLiveRed)
+            if (isGuestMode) {
+                Button(
+                    onClick = onConnectGoogleClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                    modifier = Modifier.testTag("account_google_connect_button")
+                ) {
+                    Text("Conectar Google", color = ObsidianBg)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onSignOutClick,
+                    border = BorderStroke(1.dp, VexoraLiveRed),
+                    modifier = Modifier.testTag("account_sign_out_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = null,
+                        tint = VexoraLiveRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cerrar sesión", color = VexoraLiveRed)
+                }
             }
         },
         dismissButton = {

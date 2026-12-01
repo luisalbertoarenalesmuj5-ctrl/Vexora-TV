@@ -20,7 +20,8 @@ class M3uPlaylistFetcher {
     suspend fun fetchAndParse(
         playlistId: String,
         url: String,
-        maxChannels: Int = 120
+        maxChannels: Int = 150,
+        skipGeoBlocked: Boolean = false
     ): Result<List<CustomChannelEntity>> = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
@@ -38,7 +39,8 @@ class M3uPlaylistFetcher {
                 val parsed = parseM3uContent(
                     playlistId = playlistId,
                     content = body,
-                    maxChannels = maxChannels
+                    maxChannels = maxChannels,
+                    skipGeoBlocked = skipGeoBlocked
                 )
                 if (parsed.isEmpty()) {
                     throw IllegalStateException("No se encontraron canales válidos en la lista M3U")
@@ -51,9 +53,11 @@ class M3uPlaylistFetcher {
     internal fun parseM3uContent(
         playlistId: String,
         content: String,
-        maxChannels: Int = 120
+        maxChannels: Int = 150,
+        skipGeoBlocked: Boolean = false
     ): List<CustomChannelEntity> {
         val channels = mutableListOf<CustomChannelEntity>()
+        val seenUrls = HashSet<String>()
         val lines = content.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -63,6 +67,7 @@ class M3uPlaylistFetcher {
         var pendingLogo: String? = null
         var pendingGroup: String? = null
         var pendingCountry: String? = null
+        var pendingTvgId: String? = null
 
         var index = 0
         while (index < lines.size && channels.size < maxChannels) {
@@ -71,6 +76,7 @@ class M3uPlaylistFetcher {
                 pendingLogo = extractAttribute(line, "tvg-logo")
                 pendingGroup = extractAttribute(line, "group-title")
                 pendingCountry = extractAttribute(line, "tvg-country")
+                pendingTvgId = extractAttribute(line, "tvg-id")
                 val commaIdx = line.lastIndexOf(',')
                 val titleFromComma = if (commaIdx >= 0 && commaIdx + 1 < line.length) {
                     line.substring(commaIdx + 1).trim()
@@ -84,26 +90,37 @@ class M3uPlaylistFetcher {
                 if (line.startsWith("http://", ignoreCase = true) ||
                     line.startsWith("https://", ignoreCase = true)
                 ) {
-                    val channelNum = (600 + channels.size + 1).toString()
-                    val category = mapGroupToCategory(pendingGroup)
-                    channels.add(
-                        CustomChannelEntity(
-                            id = "m3u_${playlistId}_${UUID.randomUUID().toString().take(8)}",
-                            playlistId = playlistId,
-                            number = channelNum,
-                            name = pendingName ?: "Canal $channelNum",
-                            categoryName = category.name,
-                            country = pendingCountry?.takeIf { it.isNotBlank() } ?: "Lista M3U",
-                            language = "Español",
-                            streamUrl = line,
-                            logoUrl = pendingLogo?.takeIf { it.startsWith("http") }
+                    val isGeoBlocked = pendingName?.contains("[Geo-blocked]", ignoreCase = true) == true
+                    if ((!skipGeoBlocked || !isGeoBlocked) && seenUrls.add(line)) {
+                        val channelNum = (600 + channels.size + 1).toString()
+                        val category = mapGroupToCategory(pendingGroup)
+                        val cleanName = (pendingName ?: "Canal $channelNum")
+                            .replace("[Not 24/7]", "")
+                            .replace("[Geo-blocked]", "")
+                            .trim()
+                        val resolvedCountry = pendingCountry?.takeIf { it.isNotBlank() }
+                            ?: inferCountryLabelFromTvgId(pendingTvgId)
+                            ?: "Global"
+                        channels.add(
+                            CustomChannelEntity(
+                                id = "m3u_${playlistId}_${UUID.randomUUID().toString().take(8)}",
+                                playlistId = playlistId,
+                                number = channelNum,
+                                name = cleanName.ifBlank { "Canal $channelNum" },
+                                categoryName = category.name,
+                                country = resolvedCountry,
+                                language = "Multilingüe / Español",
+                                streamUrl = line,
+                                logoUrl = pendingLogo?.takeIf { it.startsWith("http") }
+                            )
                         )
-                    )
+                    }
                 }
                 pendingName = null
                 pendingLogo = null
                 pendingGroup = null
                 pendingCountry = null
+                pendingTvgId = null
             }
             index++
         }
@@ -115,15 +132,40 @@ class M3uPlaylistFetcher {
         return regex.find(line)?.groupValues?.getOrNull(1)?.trim()
     }
 
+    private fun inferCountryLabelFromTvgId(tvgId: String?): String? {
+        val code = tvgId
+            ?.substringAfter('.', "")
+            ?.substringBefore('@')
+            ?.lowercase()
+            ?.trim()
+            ?: return null
+        return when (code) {
+            "mx" -> "México"
+            "es" -> "España"
+            "ar" -> "Argentina"
+            "co" -> "Colombia"
+            "cl" -> "Chile"
+            "pe" -> "Perú"
+            "us" -> "Estados Unidos"
+            "uk", "gb" -> "Reino Unido"
+            "fr" -> "Francia"
+            "de" -> "Alemania"
+            "it" -> "Italia"
+            "br" -> "Brasil"
+            else -> null
+        }
+    }
+
     private fun mapGroupToCategory(group: String?): ChannelCategory {
         val g = group?.lowercase().orEmpty()
         return when {
             "news" in g || "notic" in g -> ChannelCategory.NEWS
-            "movie" in g || "cine" in g || "film" in g -> ChannelCategory.MOVIES
-            "doc" in g || "scien" in g || "cultur" in g -> ChannelCategory.DOCUMENTARY
+            "movie" in g || "cine" in g || "film" in g || "classic" in g -> ChannelCategory.MOVIES
+            "doc" in g || "scien" in g || "cultur" in g || "educat" in g -> ChannelCategory.DOCUMENTARY
             "sport" in g || "deport" in g -> ChannelCategory.SPORTS
             "music" in g || "músic" in g -> ChannelCategory.MUSIC
-            "entertain" in g || "entreten" in g || "general" in g -> ChannelCategory.ENTERTAINMENT
+            "entertain" in g || "entreten" in g || "general" in g ||
+                "kid" in g || "anim" in g || "comedy" in g || "family" in g -> ChannelCategory.ENTERTAINMENT
             else -> ChannelCategory.CUSTOM
         }
     }

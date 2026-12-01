@@ -83,5 +83,29 @@ class M3uParserTest {
         assertTrue(seriesCountries.contains("uk"))
         assertTrue(seriesCountries.contains("de"))
         assertTrue(seriesCountries.contains("us"))
+        assertTrue(
+            "Expected at least 35 curated channels, got ${CatalogDataSource.curatedChannels.size}",
+            CatalogDataSource.curatedChannels.size >= 35
+        )
+    }
+
+    @Test
+    fun parseM3uContent_skipsGeoBlockedAndInfersCountry() {
+        val sampleM3u = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="Blocked.es@SD" group-title="General",Canal Bloqueado [Geo-blocked]
+            https://example.com/blocked.m3u8
+            #EXTINF:-1 tvg-id="Abierto.mx@SD" group-title="Movies",Canal Abierto México [Not 24/7]
+            https://example.com/mexico.m3u8
+            #EXTINF:-1 tvg-id="AbiertoDup.mx@SD" group-title="Movies",Duplicado
+            https://example.com/mexico.m3u8
+        """.trimIndent()
+
+        val fetcher = M3uPlaylistFetcher()
+        val channels = fetcher.parseM3uContent("pub_test", sampleM3u, skipGeoBlocked = true)
+
+        assertEquals(1, channels.size)
+        assertEquals("Canal Abierto México", channels[0].name)
+        assertEquals("México", channels[0].country)
     }
 }

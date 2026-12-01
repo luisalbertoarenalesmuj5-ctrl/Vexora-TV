@@ -23,13 +23,16 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,6 +66,7 @@ import com.example.ui.theme.VexoraViolet
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
+    onContinueWithoutAccount: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -164,21 +168,21 @@ fun AuthScreen(
                     AuthFeatureRow(
                         icon = Icons.Filled.Movie,
                         tint = VexoraViolet,
-                        text = "8 series abiertas con más de 24 episodios"
+                        text = "Miles de series, terror y cine por país"
                     )
                     AuthFeatureRow(
                         icon = Icons.Filled.CloudDone,
                         tint = VexoraCyan,
-                        text = "Sincronización segura en la nube con Firebase"
+                        text = "Sincronización opcional en la nube con Google"
                     )
                 }
             }
 
-            // Sign-In CTA
+            // Sign-In CTA + Instant Guest Mode
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (errorMessage != null) {
                     Surface(
@@ -187,13 +191,28 @@ fun AuthScreen(
                         border = BorderStroke(1.dp, VexoraLiveRed.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = errorMessage ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFFFA5B4),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = errorMessage ?: "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFFFA5B4),
+                                textAlign = TextAlign.Center
+                            )
+                            TextButton(
+                                onClick = onContinueWithoutAccount,
+                                modifier = Modifier.testTag("error_continue_guest_button")
+                            ) {
+                                Text(
+                                    text = "Entrar ahora sin cuenta →",
+                                    color = VexoraCyan,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -251,6 +270,30 @@ fun AuthScreen(
                             color = ObsidianBg
                         )
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onContinueWithoutAccount,
+                    enabled = !isLoading,
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("guest_mode_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = VexoraCyan
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Entrar gratis sin cuenta (Modo local)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = VexoraCyan
+                    )
                 }
 
                 Text(

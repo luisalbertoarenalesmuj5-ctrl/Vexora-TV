@@ -118,7 +118,7 @@ fun LiveTvScreen(
                     text = if (uiState.importState is ImportPlaylistUiState.Loading) {
                         "Cargando…"
                     } else {
-                        "Canales ES (IPTV)"
+                        "Más canales IPTV"
                     },
                     color = ObsidianBg,
                     maxLines = 1
@@ -172,6 +172,12 @@ fun LiveTvScreen(
         }
 
         val channels = uiState.filteredChannels
+        Text(
+            text = "${channels.size} canales en vivo gratis • ${uiState.selectedCountry.labelEs}",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextSecondary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+        )
         if (channels.isEmpty()) {
             Surface(
                 modifier = Modifier

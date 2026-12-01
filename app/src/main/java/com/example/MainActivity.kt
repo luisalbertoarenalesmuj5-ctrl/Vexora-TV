@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -40,6 +41,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -118,16 +120,23 @@ private fun VexoraRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val prefs = remember(context) { context.getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE) }
 
     val authFlow = remember { Firebase.auth.authStateFlow() }
     val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    var guestModeEnabled by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("guest_mode_enabled", false))
+    }
 
     LaunchedEffect(Unit) {
-        if (Firebase.auth.currentUser == null) {
+        if (Firebase.auth.currentUser == null && !guestModeEnabled) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
-                onAuthSuccess = {},
+                onAuthSuccess = {
+                    guestModeEnabled = false
+                    prefs.edit().putBoolean("guest_mode_enabled", false).apply()
+                },
                 onUnauthenticated = {},
                 scope = scope
             )
@@ -135,14 +144,30 @@ private fun VexoraRoot() {
     }
 
     val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+    if (user == null && !guestModeEnabled) {
+        AuthScreen(
+            onAuthSuccess = {
+                guestModeEnabled = false
+                prefs.edit().putBoolean("guest_mode_enabled", false).apply()
+            },
+            onContinueWithoutAccount = {
+                guestModeEnabled = true
+                prefs.edit().putBoolean("guest_mode_enabled", true).apply()
+            }
+        )
     } else {
-        key(user.uid) {
+        val sessionKey = user?.uid ?: "local_guest"
+        key(sessionKey) {
             VexoraTvApp(
                 currentUser = user,
                 onSignOut = {
+                    guestModeEnabled = false
+                    prefs.edit().putBoolean("guest_mode_enabled", false).apply()
                     signOut(credentialManager = credentialManager, scope = scope)
+                },
+                onConnectGoogle = {
+                    guestModeEnabled = false
+                    prefs.edit().putBoolean("guest_mode_enabled", false).apply()
                 }
             )
         }
@@ -159,22 +184,28 @@ private data class TopLevelDestination(
 
 @Composable
 fun VexoraTvApp(
-    currentUser: FirebaseUser,
-    onSignOut: () -> Unit
+    currentUser: FirebaseUser?,
+    onSignOut: () -> Unit,
+    onConnectGoogle: () -> Unit = {}
 ) {
+    val sessionKey = currentUser?.uid ?: "local_guest"
     val viewModel: VexoraViewModel = viewModel(
-        key = currentUser.uid,
+        key = sessionKey,
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                val db = FirebaseFirestore.getInstance(
-                    app.getString(R.string.firestore_database_id)
-                )
-                val syncRepo = FirebaseSyncRepository(db)
+                val syncRepo = if (currentUser != null) {
+                    val db = FirebaseFirestore.getInstance(
+                        app.getString(R.string.firestore_database_id)
+                    )
+                    FirebaseSyncRepository(db)
+                } else {
+                    null
+                }
                 val repo = VexoraRepository(
                     dao = VexoraDatabase.getInstance(app).vexoraDao(),
                     cloudSync = syncRepo,
-                    currentUserId = currentUser.uid
+                    currentUserId = currentUser?.uid
                 )
                 VexoraViewModel(repo, currentUser)
             }
@@ -191,9 +222,9 @@ fun VexoraTvApp(
     var showCountrySheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val userEmail = uiState.userProfile?.email ?: currentUser.email
-    val userPhotoUrl = uiState.userProfile?.photoUrl ?: currentUser.photoUrl?.toString()
-    val userDisplayName = uiState.userProfile?.displayName ?: currentUser.displayName.orEmpty()
+    val userEmail = uiState.userProfile?.email ?: currentUser?.email
+    val userPhotoUrl = uiState.userProfile?.photoUrl ?: currentUser?.photoUrl?.toString()
+    val userDisplayName = uiState.userProfile?.displayName ?: currentUser?.displayName.orEmpty()
 
     LaunchedEffect(uiState.importState) {
         when (val state = uiState.importState) {
@@ -600,7 +631,8 @@ fun VexoraTvApp(
                                     }
                                 }
                                 val episode = series.episodes.find { it.id == route.itemId }
-                                    ?: series.episodes.first()
+                                    ?: series.episodes.firstOrNull()
+                                    ?: uiState.series.first().episodes.first()
                                 VideoPlayerScreen(
                                     isChannel = false,
                                     title = "${series.title} • ${episode.title}",
@@ -667,6 +699,11 @@ fun VexoraTvApp(
             favoritesCount = uiState.favorites.size,
             historyCount = uiState.watchHistory.size,
             playlistsCount = uiState.customPlaylists.size,
+            isGuestMode = currentUser == null,
+            onConnectGoogleClick = {
+                showAccountDialog = false
+                onConnectGoogle()
+            },
             onDismiss = { showAccountDialog = false },
             onSignOutClick = {
                 showAccountDialog = false
