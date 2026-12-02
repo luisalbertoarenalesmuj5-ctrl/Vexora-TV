@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
@@ -122,13 +123,14 @@ fun HomeScreen(
     val activeChannels = uiState.countryChannels
 
     val horrorCinema = activeSeries.filter { it.genre == SeriesGenre.HORROR }
+    val actionCinema = activeSeries.filter {
+        it.genre == SeriesGenre.ACTION && it.year >= 1973
+    }
     val goodMovies = activeSeries.filter { it.genre == SeriesGenre.MOVIES }
-    val classicsAndMystery = activeSeries.filter {
-        it.genre == SeriesGenre.CLASSICS || it.genre == SeriesGenre.MYSTERY
+    val thrillerAndMystery = activeSeries.filter {
+        it.genre == SeriesGenre.THRILLER || it.genre == SeriesGenre.MYSTERY
     }
-    val sciFiAndAction = activeSeries.filter {
-        it.genre == SeriesGenre.SCI_FI || it.genre == SeriesGenre.ACTION
-    }
+    val sciFiOnly = activeSeries.filter { it.genre == SeriesGenre.SCI_FI }
     val animationComedyDoc = activeSeries.filter {
         it.genre == SeriesGenre.ANIMATION ||
             it.genre == SeriesGenre.COMEDY ||
@@ -347,7 +349,7 @@ fun HomeScreen(
                 )
                 QuickHubTile(
                     label = "Terror",
-                    sublabel = "Clásicos",
+                    sublabel = "+10,000",
                     icon = Icons.Filled.Whatshot,
                     accent = VexoraLiveRed,
                     onClick = { onSeeAllSeries(SeriesGenre.HORROR) },
@@ -356,14 +358,14 @@ fun HomeScreen(
                         .testTag("home_hub_horror")
                 )
                 QuickHubTile(
-                    label = "Series",
-                    sublabel = "${activeSeries.size}+",
-                    icon = Icons.Filled.Tv,
+                    label = "Acción",
+                    sublabel = "+13,000",
+                    icon = Icons.Filled.Bolt,
                     accent = VexoraViolet,
-                    onClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                    onClick = { onSeeAllSeries(SeriesGenre.ACTION) },
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("home_hub_series")
+                        .testTag("home_hub_action")
                 )
                 QuickHubTile(
                     label = "TV Vivo",
@@ -474,17 +476,32 @@ fun HomeScreen(
             }
         }
 
-        // Cine de Terror Clásico
+        // Cine de Terror (Sin Clásicos)
         if (horrorCinema.isNotEmpty()) {
             item {
                 SeriesRailSection(
-                    title = "Cine de Terror Clásico",
+                    title = "Terror Sin Clásicos",
                     actionLabel = "Ver terror",
                     onActionClick = { onSeeAllSeries(SeriesGenre.HORROR) },
                     seriesList = horrorCinema,
                     keyPrefix = "hor",
                     onOpenSeries = onOpenSeries,
                     actionTestTag = "see_horror_button"
+                )
+            }
+        }
+
+        // Cine de Acción (Sin Clásicos)
+        if (actionCinema.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Acción Sin Clásicos",
+                    actionLabel = "Ver acción",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.ACTION) },
+                    seriesList = actionCinema,
+                    keyPrefix = "act",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_action_button"
                 )
             }
         }
@@ -531,29 +548,29 @@ fun HomeScreen(
             }
         }
 
-        // Spotlight 1: Clásicos TV y Misterio
-        if (classicsAndMystery.isNotEmpty()) {
+        // Spotlight 1: Suspenso, Crimen y Misterio
+        if (thrillerAndMystery.isNotEmpty()) {
             item {
                 SeriesRailSection(
-                    title = "Clásicos de TV y Misterio",
+                    title = "Suspenso y Misterio",
                     actionLabel = "Ver más",
-                    onActionClick = { onSeeAllSeries(SeriesGenre.CLASSICS) },
-                    seriesList = classicsAndMystery,
-                    keyPrefix = "cls",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.THRILLER) },
+                    seriesList = thrillerAndMystery,
+                    keyPrefix = "thr",
                     onOpenSeries = onOpenSeries,
-                    actionTestTag = "see_classics_button"
+                    actionTestTag = "see_thriller_button"
                 )
             }
         }
 
-        // Spotlight 2: Ciencia Ficción y Acción
-        if (sciFiAndAction.isNotEmpty()) {
+        // Spotlight 2: Ciencia Ficción
+        if (sciFiOnly.isNotEmpty()) {
             item {
                 SeriesRailSection(
-                    title = "Ciencia Ficción y Acción",
+                    title = "Ciencia Ficción",
                     actionLabel = "Ver más",
                     onActionClick = { onSeeAllSeries(SeriesGenre.SCI_FI) },
-                    seriesList = sciFiAndAction,
+                    seriesList = sciFiOnly,
                     keyPrefix = "sci",
                     onOpenSeries = onOpenSeries,
                     actionTestTag = "see_scifi_button"
@@ -624,12 +641,12 @@ fun HomeScreen(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Cargar +50 películas, terror y series",
+                            text = "Explorar +23,000 películas de terror y acción",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary
                         )
                         Text(
-                            text = "Más de ${uiState.archiveTotalAvailable} películas y series gratis en Archive.org (${uiState.series.size} cargadas).",
+                            text = "Más de ${uiState.archiveTotalAvailable} películas de terror, acción y series modernas (${uiState.series.size} cargadas).",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )

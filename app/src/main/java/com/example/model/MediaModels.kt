@@ -27,7 +27,7 @@ enum class SeriesGenre(val labelEs: String) {
     MYSTERY("Misterio y Cine"),
     ACTION("Acción"),
     COMEDY("Comedia"),
-    CLASSICS("Clásicos TV"),
+    THRILLER("Suspenso"),
     NATURE("Naturaleza"),
     DOCUMENTARY("Ciencia y Doc")
 }

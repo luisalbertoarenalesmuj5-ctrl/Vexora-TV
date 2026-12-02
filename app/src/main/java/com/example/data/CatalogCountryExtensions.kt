@@ -34,7 +34,7 @@ object CatalogCountryExtensions {
             language = "Español",
             streamUrl = "https://rtvelivestream.rtve.es/rtvesec/la2/la2_main.m3u8",
             fallbackStreamUrl = "https://rtvelivestream.rtve.es/rtvesec/24h/24h_main_dvr.m3u8",
-            currentProgram = "Cine clásico, documentales y cultura española",
+            currentProgram = "Cine contemporáneo, documentales y cultura española",
             countryCode = "es"
         ),
         TvChannel(
@@ -212,7 +212,7 @@ object CatalogCountryExtensions {
             language = "Inglés",
             streamUrl = "https://jmp2.uk/plu-62ba60f059624e000781c436.m3u8",
             fallbackStreamUrl = "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8",
-            currentProgram = "Maratón de películas y éxitos clásicos 24/7",
+            currentProgram = "Maratón de películas y éxitos de los 2000 24/7",
             countryCode = "us"
         ),
 
@@ -272,13 +272,13 @@ object CatalogCountryExtensions {
         TvChannel(
             id = "ch_us_70s_cinema",
             number = "211",
-            name = "70s Cinema Clásico (EE. UU.)",
+            name = "70s Rewind Cine (EE. UU.)",
             category = ChannelCategory.MOVIES,
             country = "Estados Unidos",
             language = "Inglés",
             streamUrl = "https://jmp2.uk/plu-5f4d878d3d19b30007d2e782.m3u8",
             fallbackStreamUrl = "https://jmp2.uk/plu-62ba60f059624e000781c436.m3u8",
-            currentProgram = "Maratón de cine clásico de los años 70",
+            currentProgram = "Maratón de cine retro de los años 70",
             countryCode = "us"
         ),
         TvChannel(
@@ -332,13 +332,13 @@ object CatalogCountryExtensions {
         TvChannel(
             id = "ch_us_30a_movies",
             number = "216",
-            name = "30A Classic Movies",
+            name = "30A Cinema HD",
             category = ChannelCategory.MOVIES,
             country = "Estados Unidos",
             language = "Inglés",
             streamUrl = "https://30a-tv.com/feeds/pzaz/30atvmovies.m3u8",
             fallbackStreamUrl = "https://d1j2u714xk898n.cloudfront.net/scheduler/scheduleMaster/145.m3u8",
-            currentProgram = "Clásicos del cine de culto y suspense",
+            currentProgram = "Películas de acción, misterio y suspense 24/7",
             countryCode = "us"
         ),
         TvChannel(
@@ -683,13 +683,13 @@ object CatalogCountryExtensions {
 
     val extraCountrySeriesAndMovies: List<TvSeries> = listOf(
         TvSeries(
-            id = "mov_mexico_oro",
-            title = "México Clásico: Documental e Historia",
+            id = "mov_mexico_historia",
+            title = "México: Historia y Frontera",
             genre = SeriesGenre.DOCUMENTARY,
-            year = 1955,
+            year = 1975,
             ratingLabel = "4.8 • México",
             creator = "Archivo Histórico • México",
-            synopsis = "Crónicas cinematográficas de la Ciudad de México, paisajes históricos y viajes por el corazón mexicano en dominio público.",
+            synopsis = "Crónicas cinematográficas de la frontera norte, historia regional y tradiciones mexicanas en acceso abierto.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_nature,
             posterUrl = archiveImg("BillytheKidinTexas"),
@@ -698,11 +698,11 @@ object CatalogCountryExtensions {
             episodes = listOf(
                 Episode(
                     id = "ep_mxo_1",
-                    seriesId = "mov_mexico_oro",
+                    seriesId = "mov_mexico_historia",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Aventuras en la Frontera Norte",
-                    description = "Cine clásico ambientado en territorios fronterizos y tradiciones del norte mexicano.",
+                    title = "Crónicas de la Frontera Norte",
+                    description = "Relato histórico ambientado en territorios fronterizos y tradiciones del norte mexicano.",
                     durationLabel = "55 min",
                     durationSeconds = 3300L,
                     streamUrl = "https://archive.org/download/BillytheKidinTexas/BillytheKidinTexas_512kb.mp4",
@@ -712,16 +712,16 @@ object CatalogCountryExtensions {
         ),
         TvSeries(
             id = "ser_espana_sub_terror",
-            title = "Colección Terror Subtitulado (España)",
+            title = "Terror en Español y Subtitulado (España)",
             genre = SeriesGenre.HORROR,
-            year = 1968,
-            ratingLabel = "4.9 • Sub. ES",
+            year = 2016,
+            ratingLabel = "4.9 • Español",
             creator = "Ciclo Español • 2 Películas",
-            synopsis = "Doble programa especial en español con Dementia 13 subtitulada y clásicos nocturnos de culto.",
+            synopsis = "Programa doble en español con La Casa del Mal (2016) y Pánico en el Expreso subtitulada al español.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("Dementia13withSpanishSubtitles"),
-            bannerUrl = archiveImg("Night.Of.The.Living.Dead_1080p"),
+            posterUrl = archiveImg("LACASADELMAL2016"),
+            bannerUrl = archiveImg("HorrorExpresswithSpanishSubtitles"),
             countryCode = "es",
             episodes = listOf(
                 Episode(
@@ -729,136 +729,24 @@ object CatalogCountryExtensions {
                     seriesId = "ser_espana_sub_terror",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Dementia 13 (Subtitulada al Español)",
-                    description = "Terror gótico de Francis Ford Coppola con subtítulos completos en español.",
-                    durationLabel = "1h 15m",
-                    durationSeconds = 4500L,
-                    streamUrl = "https://archive.org/download/Dementia13withSpanishSubtitles/Dementia13_512kb_sub.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_PS3_512kb.mp4"
+                    title = "La Casa del Mal (Audio Español, 2016)",
+                    description = "Terror contemporáneo de vampiros producido en español bajo licencia abierta.",
+                    durationLabel = "11 min",
+                    durationSeconds = 633L,
+                    streamUrl = "https://archive.org/download/LACASADELMAL2016/LA%20CASA%20DEL%20MAL%20%282016%29.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/HorrorExpresswithSpanishSubtitles/horror_express_subs.mp4"
                 ),
                 Episode(
                     id = "ep_est_2",
                     seriesId = "ser_espana_sub_terror",
                     season = 1,
                     episodeNumber = 2,
-                    title = "La Noche de los Muertos Vivientes",
-                    description = "El clásico de George A. Romero en versión completa.",
-                    durationLabel = "1h 36m",
-                    durationSeconds = 5760L,
-                    streamUrl = "https://archive.org/download/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_PS3_512kb.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/CarnivalofSouls/CarnivalOfSouls_512kb.mp4"
-                )
-            )
-        ),
-        TvSeries(
-            id = "mov_bucket_of_blood",
-            title = "Un Cubo de Sangre (Comedia Terror)",
-            genre = SeriesGenre.HORROR,
-            year = 1959,
-            ratingLabel = "4.8 • Culto",
-            creator = "Roger Corman • Completa",
-            synopsis = "Sátira de terror y humor negro donde un torpe camarero se vuelve famoso creando esculturas perturbadoras.",
-            posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("ABucketofBlood"),
-            bannerUrl = archiveImg("ABucketofBlood"),
-            countryCode = "us",
-            episodes = listOf(
-                Episode(
-                    id = "ep_bob_1",
-                    seriesId = "mov_bucket_of_blood",
-                    season = 1,
-                    episodeNumber = 1,
-                    title = "Película Completa (1959)",
-                    description = "Clásico de comedia de terror de Roger Corman.",
-                    durationLabel = "1h 06m",
-                    durationSeconds = 3960L,
-                    streamUrl = "https://archive.org/download/ABucketofBlood/Bucket_1959.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/TheLittleShopOfHorrors1960/The-Little-Shop-of-Horrors.mp4"
-                )
-            )
-        ),
-        TvSeries(
-            id = "mov_nightmare_castle",
-            title = "El Castillo de las Pesadillas",
-            genre = SeriesGenre.HORROR,
-            year = 1965,
-            ratingLabel = "4.8 • Gótico",
-            creator = "Barbara Steele • Completa",
-            synopsis = "Terror gótico italiano lleno de pasadizos secretos, experimentos prohibidos y espíritus vengativos.",
-            posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("nightmare_castle"),
-            bannerUrl = archiveImg("nightmare_castle"),
-            countryCode = "it",
-            episodes = listOf(
-                Episode(
-                    id = "ep_nc_1",
-                    seriesId = "mov_nightmare_castle",
-                    season = 1,
-                    episodeNumber = 1,
-                    title = "Película Completa (1965)",
-                    description = "Cine gótico clásico protagonizado por Barbara Steele.",
-                    durationLabel = "1h 30m",
-                    durationSeconds = 5400L,
-                    streamUrl = "https://archive.org/download/nightmare_castle/M4V10002.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/House_On_Haunted_Hill.avi/The_House_on_Haunted_Hill.mp4"
-                )
-            )
-        ),
-        TvSeries(
-            id = "mov_giant_leeches",
-            title = "El Ataque de las Sanguijuelas Gigantes",
-            genre = SeriesGenre.HORROR,
-            year = 1959,
-            ratingLabel = "4.6 • Terror",
-            creator = "Cine Drive-In • Completa",
-            synopsis = "Extrañas criaturas mutantes emergen de un pantano profundo acechando a todo aquel que se acerca por la noche.",
-            posterResId = R.drawable.img_series_nature,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("AttackOfTheGiantLeeches"),
-            bannerUrl = archiveImg("AttackOfTheGiantLeeches"),
-            countryCode = "us",
-            episodes = listOf(
-                Episode(
-                    id = "ep_agl_1",
-                    seriesId = "mov_giant_leeches",
-                    season = 1,
-                    episodeNumber = 1,
-                    title = "Película Completa (1959)",
-                    description = "Clásico de monstruos y terror clásico de los años 50.",
-                    durationLabel = "1h 02m",
-                    durationSeconds = 3720L,
-                    streamUrl = "https://archive.org/download/AttackOfTheGiantLeeches/AttackOfTheGiantLeeches.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/TheScreamingSkull/TheScreamingSkull.mp4"
-                )
-            )
-        ),
-        TvSeries(
-            id = "mov_screaming_skull",
-            title = "El Cráneo que Grita",
-            genre = SeriesGenre.HORROR,
-            year = 1958,
-            ratingLabel = "4.7 • Suspenso",
-            creator = "Terror Psicológico • Completa",
-            synopsis = "Una recién casada se muda a la mansión de su esposo donde extraños cráneos y alaridos nocturnos amenazan su cordura.",
-            posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("TheScreamingSkull"),
-            bannerUrl = archiveImg("TheScreamingSkull"),
-            countryCode = "us",
-            episodes = listOf(
-                Episode(
-                    id = "ep_ssk_1",
-                    seriesId = "mov_screaming_skull",
-                    season = 1,
-                    episodeNumber = 1,
-                    title = "Película Completa (1958)",
-                    description = "Clásico de terror psicológico y suspenso en dominio público.",
-                    durationLabel = "1h 08m",
-                    durationSeconds = 4080L,
-                    streamUrl = "https://archive.org/download/TheScreamingSkull/TheScreamingSkull.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/House_On_Haunted_Hill.avi/The_House_on_Haunted_Hill.mp4"
+                    title = "Pánico en el Expreso (Sub. Español)",
+                    description = "Suspenso y terror en un tren nocturno con subtítulos completos en español.",
+                    durationLabel = "1h 27m",
+                    durationSeconds = 5224L,
+                    streamUrl = "https://archive.org/download/HorrorExpresswithSpanishSubtitles/horror_express_subs.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_720p.mp4"
                 )
             )
         ),
@@ -883,8 +771,8 @@ object CatalogCountryExtensions {
                     episodeNumber = 1,
                     title = "Película Completa HD (2012)",
                     description = "Terror moderno bajo licencia Creative Commons.",
-                    durationLabel = "1h 15m",
-                    durationSeconds = 4500L,
+                    durationLabel = "1h 16m",
+                    durationSeconds = 4567L,
                     streamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_720p.mp4",
                     fallbackStreamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_Low.mp4"
                 )
@@ -919,116 +807,399 @@ object CatalogCountryExtensions {
             )
         ),
         TvSeries(
-            id = "mov_the_terror_sub_es",
-            title = "El Terror en el Castillo (Sub. Español)",
+            id = "mov_sprite_fright_2021",
+            title = "Sprite Fright: Terror en el Bosque (2021)",
             genre = SeriesGenre.HORROR,
-            year = 1963,
-            ratingLabel = "4.7 • Sub. Español",
-            creator = "Subtitulada al Español",
-            synopsis = "Un oficial atrapado en un castillo junto al mar descubre un secreto sobrenatural con Jack Nicholson y Boris Karloff.",
-            posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("TheTerrorwithSpanishSubtitles"),
-            bannerUrl = archiveImg("TheTerrorwithSpanishSubtitles"),
-            countryCode = "es",
+            year = 2021,
+            ratingLabel = "4.9 • 2021 CC",
+            creator = "Blender Studio • Terror/Comedia",
+            synopsis = "Un grupo de jóvenes excursionistas descubre criaturas salvajes ocultas en un bosque británico aparentemente tranquilo.",
+            posterResId = R.drawable.img_series_cyber,
+            bannerResId = R.drawable.img_series_nature,
+            posterUrl = archiveImg("sprite-fright"),
+            bannerUrl = archiveImg("sprite-fright"),
+            archiveIdentifier = "sprite-fright",
+            countryCode = "uk",
             episodes = listOf(
                 Episode(
-                    id = "ep_tt_es_1",
-                    seriesId = "mov_the_terror_sub_es",
+                    id = "ep_sf_2021_1",
+                    seriesId = "mov_sprite_fright_2021",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Película Completa (Sub. Español)",
-                    description = "Suspenso gótico con subtítulos completos en español.",
-                    durationLabel = "1h 21m",
-                    durationSeconds = 4860L,
-                    streamUrl = "https://archive.org/download/TheTerrorwithSpanishSubtitles/TheTerror_512kb_sub.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/HorrorExpresswithSpanishSubtitles/horror_express_subs.mp4"
+                    title = "Sprite Fright (2021) HD",
+                    description = "Película abierta de terror y comedia de Blender Studio (CC BY 4.0).",
+                    durationLabel = "10 min",
+                    durationSeconds = 630L,
+                    streamUrl = "https://archive.org/download/sprite-fright/Sprite%20Fright%20-%20Open%20Movie%20by%20Blender%20Studio-804p.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/sprite-fright-2021/Sprite%20Fright%20%282021%29.mp4"
                 )
             )
         ),
         TvSeries(
-            id = "mov_scared_to_death_sub_es",
-            title = "Muertos de Miedo (Sub. Español)",
-            genre = SeriesGenre.HORROR,
-            year = 1963,
-            ratingLabel = "4.6 • Sub. Español",
-            creator = "Subtitulada al Español",
-            synopsis = "Una mujer narra desde la morgue los extraños sucesos y conspiraciones que acabaron con su vida.",
+            id = "mov_prision_conciencia",
+            title = "Prisión de la Conciencia (Español, 2010)",
+            genre = SeriesGenre.THRILLER,
+            year = 2010,
+            ratingLabel = "4.8 • Español",
+            creator = "Cine Independiente • Español",
+            synopsis = "Suspenso psicológico en español sobre los límites entre la culpa, el encierro mental y la realidad.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("ScaredToDeathwithSpanishSubtitles"),
-            bannerUrl = archiveImg("ScaredToDeathwithSpanishSubtitles"),
+            posterUrl = archiveImg("PrisionDeLaConciencia"),
+            bannerUrl = archiveImg("PrisionDeLaConciencia"),
+            archiveIdentifier = "PrisionDeLaConciencia",
             countryCode = "es",
             episodes = listOf(
                 Episode(
-                    id = "ep_std_es_1",
-                    seriesId = "mov_scared_to_death_sub_es",
+                    id = "ep_pdc_1",
+                    seriesId = "mov_prision_conciencia",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Película Completa (Sub. Español)",
-                    description = "Terror con Bela Lugosi y subtítulos completos en español.",
-                    durationLabel = "1h 05m",
-                    durationSeconds = 3900L,
-                    streamUrl = "https://archive.org/download/ScaredToDeathwithSpanishSubtitles/Scared_to_Death_512kb_sub.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/TheTerrorwithSpanishSubtitles/TheTerror_512kb_sub.mp4"
+                    title = "Película Completa (Español)",
+                    description = "Suspenso psicológico contemporáneo en idioma español (CC BY-NC).",
+                    durationLabel = "15 min",
+                    durationSeconds = 871L,
+                    streamUrl = "https://archive.org/download/PrisionDeLaConciencia/PrisinDeLaConcienciadirEstebanCorzo_512kb.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/LACASADELMAL2016/LA%20CASA%20DEL%20MAL%20%282016%29.mp4"
                 )
             )
         ),
         TvSeries(
-            id = "mov_little_shop_sub_es",
-            title = "La Tiendita de los Horrores (Sub. Español)",
+            id = "mov_zombilleros_2011",
+            title = "Zombilleros: Noche Mutante (Español, 2011)",
             genre = SeriesGenre.HORROR,
-            year = 1960,
-            ratingLabel = "4.8 • Comedia Terror ES",
-            creator = "Subtitulada al Español",
-            synopsis = "Comedia de terror donde una planta carnívora parlante exige víctimas humanas para seguir creciendo.",
+            year = 2011,
+            ratingLabel = "4.7 • Zombis ES",
+            creator = "Terror Español • Zombis",
+            synopsis = "Acción y terror zombi en español cuando un brote mutante invade un vecindario entero durante la noche.",
             posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("TheLittleShopOfHorrorswithSpanishSubtitles"),
-            bannerUrl = archiveImg("TheLittleShopOfHorrorswithSpanishSubtitles"),
+            bannerResId = R.drawable.img_series_cyber,
+            posterUrl = archiveImg("zombilleros-directors-cut"),
+            bannerUrl = archiveImg("zombilleros-directors-cut"),
+            archiveIdentifier = "zombilleros-directors-cut",
             countryCode = "es",
             episodes = listOf(
                 Episode(
-                    id = "ep_lsh_es_1",
-                    seriesId = "mov_little_shop_sub_es",
+                    id = "ep_zmb_1",
+                    seriesId = "mov_zombilleros_2011",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Película Completa (Sub. Español)",
-                    description = "Comedia de terror completa con subtítulos en español.",
-                    durationLabel = "1h 12m",
-                    durationSeconds = 4320L,
-                    streamUrl = "https://archive.org/download/TheLittleShopOfHorrorswithSpanishSubtitles/The_Little_Shop_of_Horrors_512kb_sub.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/ScaredToDeathwithSpanishSubtitles/Scared_to_Death_512kb_sub.mp4"
+                    title = "Edición Remasterizada (Español)",
+                    description = "Mediometraje de terror zombi en español bajo licencia abierta.",
+                    durationLabel = "30 min",
+                    durationSeconds = 1773L,
+                    streamUrl = "https://archive.org/download/zombilleros-directors-cut/zombilleros%20remasterultimoBIEN.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_720p.mp4"
                 )
             )
         ),
         TvSeries(
-            id = "mov_man_in_attic_sub_es",
-            title = "El Hombre en el Ático (Sub. Español)",
+            id = "mov_tas2_full",
+            title = "The Truth About Shadows 2 (2017)",
             genre = SeriesGenre.HORROR,
-            year = 1953,
-            ratingLabel = "4.7 • Suspenso ES",
-            creator = "Subtitulada al Español",
-            synopsis = "Un misterioso inquilino nocturno desata sospechas mortales cuando comienzan a aparecer crímenes en el barrio.",
+            year = 2017,
+            ratingLabel = "4.7 • 2017 Full HD",
+            creator = "Cine Independiente • 2h 16m",
+            synopsis = "Largometraje de terror y misterio sobrenatural donde antiguas sombras regresan para atormentar a un grupo de sobrevivientes.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("ManInTheAtticwithSpanishSubtitles"),
-            bannerUrl = archiveImg("ManInTheAtticwithSpanishSubtitles"),
-            countryCode = "es",
+            posterUrl = archiveImg("TAS2FULLHD"),
+            bannerUrl = archiveImg("TAS2FULLHD"),
+            archiveIdentifier = "TAS2FULLHD",
+            countryCode = "us",
             episodes = listOf(
                 Episode(
-                    id = "ep_mia_es_1",
-                    seriesId = "mov_man_in_attic_sub_es",
+                    id = "ep_tas2_1",
+                    seriesId = "mov_tas2_full",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Película Completa (Sub. Español)",
-                    description = "Thriller psicológico con subtítulos en español.",
-                    durationLabel = "1h 22m",
-                    durationSeconds = 4920L,
-                    streamUrl = "https://archive.org/download/ManInTheAtticwithSpanishSubtitles/Man_in_the_Attic_512kb_sub.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/TheTerrorwithSpanishSubtitles/TheTerror_512kb_sub.mp4"
+                    title = "Película Completa Full HD (2017)",
+                    description = "Largometraje de terror moderno bajo licencia Creative Commons.",
+                    durationLabel = "2h 16m",
+                    durationSeconds = 8200L,
+                    streamUrl = "https://archive.org/download/TAS2FULLHD/TAS%202%20FULL%20HD.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_720p.mp4"
                 )
             )
+        ),
+        TvSeries(
+            id = "mov_blood_roulette_2011",
+            title = "Blood Roulette (2011)",
+            genre = SeriesGenre.HORROR,
+            year = 2011,
+            ratingLabel = "4.7 • Suspenso",
+            creator = "Terror Indie • 2011",
+            synopsis = "Un juego mortal a puerta cerrada desata paranoia y terror entre sus participantes.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("bloodroulette"),
+            bannerUrl = archiveImg("bloodroulette"),
+            archiveIdentifier = "bloodroulette",
+            countryCode = "us",
+            episodes = listOf(
+                Episode(
+                    id = "ep_blr_1",
+                    seriesId = "mov_blood_roulette_2011",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Corta Completa (2011)",
+                    description = "Thriller de terror independiente (CC BY-NC).",
+                    durationLabel = "13 min",
+                    durationSeconds = 770L,
+                    streamUrl = "https://archive.org/download/bloodroulette/Blood%20Roulette.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/Stairway_Horror/Stairway_Horror.mp4"
+                )
+            )
+        ),
+        TvSeries(
+            id = "mov_zombie_party_2004",
+            title = "Zombie Party (2004)",
+            genre = SeriesGenre.HORROR,
+            year = 2004,
+            ratingLabel = "4.6 • Zombis",
+            creator = "Terror Zombi • 2004",
+            synopsis = "Una fiesta nocturna se transforma en pesadilla cuando invitados infectados siembran el pánico.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("guyjordanszombieparty"),
+            bannerUrl = archiveImg("guyjordanszombieparty"),
+            archiveIdentifier = "guyjordanszombieparty",
+            countryCode = "us",
+            episodes = listOf(
+                Episode(
+                    id = "ep_zbp_1",
+                    seriesId = "mov_zombie_party_2004",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Zombie Party (2004)",
+                    description = "Terror zombi de acceso libre en Archive.org.",
+                    durationLabel = "8 min",
+                    durationSeconds = 485L,
+                    streamUrl = "https://archive.org/download/guyjordanszombieparty/Zombie_Party_512kb.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/What_To_Do_In_A_Zombie_Attack/What_To_Do_In_A_Zombie_Attack_Original_512kb.mp4"
+                )
+            )
+        ),
+        TvSeries(
+            id = "mov_stairway_horror_2013",
+            title = "Stairway Horror (2013)",
+            genre = SeriesGenre.HORROR,
+            year = 2013,
+            ratingLabel = "4.7 • Terror 2013",
+            creator = "Terror CC • 2013",
+            synopsis = "Un descenso solitario por unas escaleras oscuras revela una presencia aterradora en cada piso.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("Stairway_Horror"),
+            bannerUrl = archiveImg("Stairway_Horror"),
+            archiveIdentifier = "Stairway_Horror",
+            countryCode = "us",
+            episodes = listOf(
+                Episode(
+                    id = "ep_sth_1",
+                    seriesId = "mov_stairway_horror_2013",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Stairway Horror (CC BY 3.0)",
+                    description = "Corto de terror contemporáneo (CC BY 3.0).",
+                    durationLabel = "3 min",
+                    durationSeconds = 180L,
+                    streamUrl = "https://archive.org/download/Stairway_Horror/Stairway_Horror.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/bloodroulette/Blood%20Roulette.mp4"
+                )
+            )
+        ),
+        TvSeries(
+            id = "mov_homestead_2022",
+            title = "Homestead (2022)",
+            genre = SeriesGenre.THRILLER,
+            year = 2022,
+            ratingLabel = "4.8 • 2022 CC",
+            creator = "Cine Indie • 2022",
+            synopsis = "Un extraño visitante irrumpe en una finca aislada y desata una tensa confrontación de suspenso.",
+            posterResId = R.drawable.img_series_nature,
+            bannerResId = R.drawable.img_series_nature,
+            posterUrl = archiveImg("homestead_202402"),
+            bannerUrl = archiveImg("homestead_202402"),
+            archiveIdentifier = "homestead_202402",
+            countryCode = "us",
+            episodes = listOf(
+                Episode(
+                    id = "ep_hms_1",
+                    seriesId = "mov_homestead_2022",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Homestead (2022)",
+                    description = "Suspenso contemporáneo bajo licencia Creative Commons.",
+                    durationLabel = "6 min",
+                    durationSeconds = 371L,
+                    streamUrl = "https://archive.org/download/homestead_202402/HOMESTEAD.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/bloodroulette/Blood%20Roulette.mp4"
+                )
+            )
+        ),
+        TvSeries(
+            id = "mov_sauvegarde_2023",
+            title = "Sauvegarde: Respaldo Mortal (2023)",
+            genre = SeriesGenre.SCI_FI,
+            year = 2023,
+            ratingLabel = "4.8 • 2023",
+            creator = "Cine Francés • 2023",
+            synopsis = "En un futuro cercano, la copia digital de la mente humana oculta un oscuro secreto de identidad.",
+            posterResId = R.drawable.img_series_cyber,
+            bannerResId = R.drawable.img_hero_cosmos,
+            posterUrl = archiveImg("sauvegarde_202311"),
+            bannerUrl = archiveImg("sauvegarde_202311"),
+            archiveIdentifier = "sauvegarde_202311",
+            countryCode = "fr",
+            episodes = listOf(
+                Episode(
+                    id = "ep_svg_1",
+                    seriesId = "mov_sauvegarde_2023",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Sauvegarde (2023)",
+                    description = "Thriller futurista francés de acceso abierto.",
+                    durationLabel = "10 min",
+                    durationSeconds = 594L,
+                    streamUrl = "https://archive.org/download/sauvegarde_202311/Sauvegarde.mp4",
+                    fallbackStreamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8"
+                )
+            )
+        ),
+        TvSeries(
+            id = "mov_deckname_jenny_de",
+            title = "Deckname Jenny: Código Oculto (Alemania, 2018)",
+            genre = SeriesGenre.THRILLER,
+            year = 2018,
+            ratingLabel = "4.8 • 1080p DE",
+            creator = "Cine Alemán • 1h 48m",
+            synopsis = "Thriller de espionaje y misterio producido en Alemania sobre identidades secretas y conspiraciones modernas.",
+            posterResId = R.drawable.img_series_cyber,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("code-name-jenny"),
+            bannerUrl = archiveImg("code-name-jenny"),
+            archiveIdentifier = "code-name-jenny",
+            countryCode = "de",
+            episodes = listOf(
+                Episode(
+                    id = "ep_dnj_1",
+                    seriesId = "mov_deckname_jenny_de",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa 1080p (Alemania, 2018)",
+                    description = "Largometraje alemán moderno bajo licencia Creative Commons (CC BY-NC-ND 4.0).",
+                    durationLabel = "1h 48m",
+                    durationSeconds = 6493L,
+                    streamUrl = "https://archive.org/download/code-name-jenny/Deckname_Jenny_1080p_6MBit_F3.mp4",
+                    fallbackStreamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8"
+                )
+            )
+        ),
+        TvSeries(
+            id = "mov_cosmos_laundromat_2015",
+            title = "Cosmos Laundromat: Primer Ciclo (2015)",
+            genre = SeriesGenre.ANIMATION,
+            year = 2015,
+            ratingLabel = "4.9 • 1080p CC",
+            creator = "Blender Institute • 1080p",
+            synopsis = "En una isla desierta, una oveja solitaria recibe la oferta inesperada de vivir miles de vidas distintas.",
+            posterResId = R.drawable.img_hero_cosmos,
+            bannerResId = R.drawable.img_series_cyber,
+            posterUrl = archiveImg("CosmosLaundromatFirstCycle"),
+            bannerUrl = archiveImg("CosmosLaundromatFirstCycle"),
+            archiveIdentifier = "CosmosLaundromatFirstCycle",
+            countryCode = "us",
+            episodes = listOf(
+                Episode(
+                    id = "ep_cl_2015_1",
+                    seriesId = "mov_cosmos_laundromat_2015",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Primer Ciclo (1080p)",
+                    description = "Cortometraje animado de Blender Institute (CC BY 4.0).",
+                    durationLabel = "12 min",
+                    durationSeconds = 731L,
+                    streamUrl = "https://archive.org/download/CosmosLaundromatFirstCycle/Cosmos%20Laundromat%20-%20First%20Cycle%20%281080p%29.mp4",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
+                )
+            )
+        ),
+        TvSeries(
+            id = "ser_terror_moderno_vol2",
+            title = "Antología: Terror Moderno Vol. 2 (2004–2023)",
+            genre = SeriesGenre.HORROR,
+            year = 2021,
+            ratingLabel = "4.8 • 12 Títulos",
+            creator = "Terror Independiente CC • 12 Episodios",
+            synopsis = "Doce relatos modernos de terror, zombis, maldiciones y suspenso producidos entre 2004 y 2023 bajo licencia abierta.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_cyber,
+            posterUrl = archiveImg("sprite-fright"),
+            bannerUrl = archiveImg("bloodroulette"),
+            countryCode = "us",
+            episodes = listOf(
+                Triple("https://archive.org/download/sprite-fright/Sprite%20Fright%20-%20Open%20Movie%20by%20Blender%20Studio-804p.mp4", "El Bosque Maldito (Sprite Fright, 2021)", "10 min"),
+                Triple("https://archive.org/download/How_to_Survive_a_Zombie_Epidemic/How_to_Survive_a_Zombie_Epidemic_512kb.mp4", "Guía de Supervivencia Zombi (2004)", "6 min"),
+                Triple("https://archive.org/download/The_Leg_B_Horror/The_Leg_B_Horror_512kb.mp4", "La Extremidad Maldita (2004)", "11 min"),
+                Triple("https://archive.org/download/PiecesOfFly/PiecesOfFly_512kb.mp4", "Fragmentos en la Sombra (2006)", "14 min"),
+                Triple("https://archive.org/download/Horror_Ball/HorrorBall_512kb.mp4", "Baile de Pesadilla (2006)", "4 min"),
+                Triple("https://archive.org/download/PA16367/PA_1_6367.mp4", "El Fantasma de Del Río (2013)", "3 min"),
+                Triple("https://archive.org/download/PA17210/PA_1_7210.mp4", "Pastel de Cumpleaños (2014)", "4 min"),
+                Triple("https://archive.org/download/rebelles_sam/Sam.mp4", "Sam: Presencia Nocturna (2015)", "3 min"),
+                Triple("https://archive.org/download/FearItself/AARONS_DVD1_512kb.mp4", "El Miedo Mismo (2004)", "7 min"),
+                Triple("https://archive.org/download/Stairway_Horror/Stairway_Horror.mp4", "Escaleras al Abismo (2013)", "3 min"),
+                Triple("https://archive.org/download/bloodroulette/Blood%20Roulette.mp4", "Ruleta Sangrienta (2011)", "13 min"),
+                Triple("https://archive.org/download/guyjordanszombieparty/Zombie_Party_512kb.mp4", "Fiesta Zombi (2004)", "8 min")
+            ).mapIndexed { idx, (url, titleEs, dur) ->
+                Episode(
+                    id = "ep_tmv2_${idx + 1}",
+                    seriesId = "ser_terror_moderno_vol2",
+                    season = 1,
+                    episodeNumber = idx + 1,
+                    title = titleEs,
+                    description = "Terror moderno independiente bajo licencia Creative Commons / dominio público.",
+                    durationLabel = dur,
+                    durationSeconds = 480L,
+                    streamUrl = url,
+                    fallbackStreamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_720p.mp4"
+                )
+            }
+        ),
+        TvSeries(
+            id = "ser_blender_studio_3d",
+            title = "Blender Studio: Colección 3D HD",
+            genre = SeriesGenre.ANIMATION,
+            year = 2021,
+            ratingLabel = "4.9 • 1080p",
+            creator = "Blender Foundation • 6 Episodios",
+            synopsis = "Cortometrajes modernos de animación 3D, comedia, espionaje y acción en Full HD bajo licencia Creative Commons.",
+            posterResId = R.drawable.img_series_cyber,
+            bannerResId = R.drawable.img_hero_cosmos,
+            posterUrl = archiveImg("agent327operationbarbershop"),
+            bannerUrl = archiveImg("CaminandesLlamigos"),
+            countryCode = "us",
+            episodes = listOf(
+                Triple("https://archive.org/download/Caminandes1LlamaDrama/01_llama_drama_1080p.mp4", "Caminandes 1: Llama Drama (2013)", "2 min"),
+                Triple("https://archive.org/download/Caminandes2GranDillama/02_gran_dillama_1080p.mp4", "Caminandes 2: Gran Dillama (2013)", "3 min"),
+                Triple("https://archive.org/download/CaminandesLlamigos/Caminandes_%20Llamigos-1080p.mp4", "Caminandes 3: Llamigos (2016)", "3 min"),
+                Triple("https://archive.org/download/agent327operationbarbershop/agent327-1080.mp4", "Agente 327: Operación Barbería (2017)", "4 min"),
+                Triple("https://archive.org/download/CosmosLaundromatFirstCycle/Cosmos%20Laundromat%20-%20First%20Cycle%20%281080p%29.mp4", "Cosmos Laundromat: Primer Ciclo (2015)", "12 min"),
+                Triple("https://archive.org/download/sprite-fright/Sprite%20Fright%20-%20Open%20Movie%20by%20Blender%20Studio-804p.mp4", "Sprite Fright: Bosque Oscuro (2021)", "10 min")
+            ).mapIndexed { idx, (url, titleEs, dur) ->
+                Episode(
+                    id = "ep_bld_${idx + 1}",
+                    seriesId = "ser_blender_studio_3d",
+                    season = 1,
+                    episodeNumber = idx + 1,
+                    title = titleEs,
+                    description = "Animación moderna Full HD de Blender Studio (Creative Commons).",
+                    durationLabel = dur,
+                    durationSeconds = 360L,
+                    streamUrl = url,
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
+                )
+            }
         )
     )
 
@@ -1073,7 +1244,8 @@ object CatalogCountryExtensions {
         if (series.countryCode != "all" && series.countryCode.isNotBlank()) return series.countryCode
         val text = "${series.id} ${series.title} ${series.creator}".lowercase()
         return when {
-            "dementia_13" in text || "sub. español" in text || "español" in text -> "es"
+            "dementia_13" in text || "sub. español" in text || "español" in text || "star_wreck" in text -> "es"
+            "monstroid" in text -> "co"
             "sherlock" in text || "39_steps" in text || "hitchcock" in text ||
                 "robin_hood" in text || "chaplin" in text || "jungle_book" in text ||
                 "royal_wedding" in text -> "uk"

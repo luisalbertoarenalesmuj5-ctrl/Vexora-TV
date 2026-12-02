@@ -32,7 +32,12 @@ class ArchiveCatalogFetcher {
         "molester", "child", "bloody", "fetish", "strip", "playboy", "hentai",
         "reefer", "marihuana", "cocaine", "drug", "goofyrip", "prostitut",
         "virgin", "lust", "slaughter", "massacre", "torture", "cannibal",
-        "rape", "incest", "suicide", "gore", "hbo", "nazi"
+        "rape", "incest", "suicide", "gore", "hbo", "nazi",
+        "18+", "adults only", "rated x", "succubus",
+        "yify", "brrip", "bdrip", "webrip", "web-dl", "hdrip", "dvdrip",
+        "rarbg", "cinecalidad", "x265", "x264", "hevc", "tiktok", "alex jones",
+        "yts.", "bluray", "hindi.aac", "pelismegahd", "burlesque", "titten",
+        "stahlgewitter", "desade", "sensual", "365 days", "jurassic"
     )
 
     suspend fun fetchPublicDomainSeriesPage(
@@ -42,15 +47,15 @@ class ArchiveCatalogFetcher {
     ): Result<ArchivePageResult> = withContext(Dispatchers.IO) {
         runCatching {
             val collectionQuery = when (genreFilter) {
-                SeriesGenre.MOVIES -> "(collection:(feature_films OR opensource_movies) AND (language:Spanish OR language:spa OR title:(Spanish OR subtitulada OR castellano) OR (licenseurl:http* AND year:[1970 TO 2026]))) OR collection:(feature_films OR comedy_films)"
-                SeriesGenre.HORROR -> "(collection:(SciFi_Horror OR feature_films OR opensource_movies) AND (subject:horror OR subject:zombie OR subject:vampire OR title:horror OR title:terror OR title:ghost OR title:zombie) AND (year:[1970 TO 2026] OR language:Spanish OR title:(Spanish OR subtitulada)) AND licenseurl:http*) OR (collection:SciFi_Horror OR (collection:feature_films AND (subject:horror OR subject:vampire OR subject:zombie OR title:horror OR title:terror OR title:ghost)))"
-                SeriesGenre.ANIMATION -> "collection:(more_animation OR animationandcartoons)"
-                SeriesGenre.COMEDY -> "collection:(comedy_films OR more_animation)"
-                SeriesGenre.DOCUMENTARY, SeriesGenre.NATURE -> "collection:(nasa OR science)"
-                SeriesGenre.MYSTERY -> "collection:(SciFi_Horror OR feature_films)"
-                SeriesGenre.CLASSICS, SeriesGenre.ACTION -> "collection:(classic_tv OR feature_films OR silent_films)"
-                SeriesGenre.SCI_FI -> "collection:(SciFi_Horror OR nasa OR classic_tv)"
-                SeriesGenre.ALL -> "collection:(feature_films OR SciFi_Horror OR opensource_movies OR classic_tv OR more_animation OR animationandcartoons OR nasa OR comedy_films)"
+                SeriesGenre.MOVIES -> "(subject:(thriller OR action OR sci-fi OR mystery OR horror OR adventure OR drama) OR title:(horror OR terror OR thriller OR mystery OR sci-fi OR spanish OR subtitulada)) AND year:[1975 TO 2026] AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*) -identifier:TikTok* -identifier:youtube*"
+                SeriesGenre.HORROR -> MODERN_HORROR_QUERY
+                SeriesGenre.ANIMATION -> "collection:(more_animation OR animationandcartoons OR opensource_movies) AND year:[1975 TO 2026] -identifier:TikTok* -identifier:youtube*"
+                SeriesGenre.COMEDY -> "(collection:(comedy_films OR opensource_movies) AND year:[1975 TO 2026] AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)) -identifier:TikTok* -identifier:youtube*"
+                SeriesGenre.DOCUMENTARY, SeriesGenre.NATURE -> "collection:(nasa OR science OR opensource_movies) AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*) -identifier:TikTok*"
+                SeriesGenre.MYSTERY, SeriesGenre.THRILLER -> "(subject:(thriller OR suspense OR mystery OR crime OR horror) OR title:(thriller OR suspense OR mystery OR nightmare OR ghost)) AND year:[1975 TO 2026] AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*) -identifier:TikTok* -identifier:youtube*"
+                SeriesGenre.ACTION -> MODERN_ACTION_QUERY
+                SeriesGenre.SCI_FI -> "(subject:(sci-fi OR space OR cyber OR future OR horror) AND year:[1975 TO 2026] AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)) -identifier:TikTok* -identifier:youtube*"
+                SeriesGenre.ALL -> MODERN_HORROR_QUERY
             }
             val fullQuery = "$collectionQuery AND mediatype:movies AND (format:MPEG4 OR format:h.264)"
             executeArchiveSearch(query = fullQuery, page = page, rows = rows, forcedGenre = genreFilter)
@@ -66,7 +71,7 @@ class ArchiveCatalogFetcher {
                 .replace(Regex("[\"'():]"), " ")
                 .trim()
             if (sanitized.length < 2) return@runCatching ArchivePageResult(emptyList(), 0)
-            val fullQuery = "title:(\"$sanitized\") AND collection:(feature_films OR SciFi_Horror OR classic_tv OR more_animation OR animationandcartoons OR nasa OR silent_films OR comedy_films) AND mediatype:movies AND (format:MPEG4 OR format:h.264)"
+            val fullQuery = "title:(\"$sanitized\") AND year:[1975 TO 2026] AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*) AND mediatype:movies AND (format:MPEG4 OR format:h.264) -identifier:TikTok* -identifier:youtube*"
             executeArchiveSearch(query = fullQuery, page = 1, rows = rows, forcedGenre = SeriesGenre.ALL)
         }
     }
@@ -80,7 +85,7 @@ class ArchiveCatalogFetcher {
             if (country == CountryRegion.ALL) {
                 return@runCatching ArchivePageResult(emptyList(), 0)
             }
-            val baseCollections = "collection:(feature_films OR SciFi_Horror OR classic_tv OR more_animation OR silent_films OR comedy_films)"
+            val baseCollections = "(licenseurl:*creativecommons* OR licenseurl:*publicdomain*) AND year:[1975 TO 2026] -identifier:TikTok* -identifier:youtube*"
             val primaryQuery = "${country.archiveQueryHint} AND $baseCollections AND mediatype:movies AND (format:MPEG4 OR format:h.264)"
             val primary = executeArchiveSearch(
                 query = primaryQuery,
@@ -92,12 +97,12 @@ class ArchiveCatalogFetcher {
             if (primary.items.size >= 15 || page > 1) {
                 primary
             } else {
-                val fallbackQuery = "$baseCollections AND mediatype:movies AND (format:MPEG4 OR format:h.264)"
+                val fallbackQuery = "$MODERN_HORROR_QUERY AND mediatype:movies AND (format:MPEG4 OR format:h.264)"
                 val extra = executeArchiveSearch(
                     query = fallbackQuery,
-                    page = (country.ordinal % 5) + page,
+                    page = (country.ordinal % 8) + page,
                     rows = rows,
-                    forcedGenre = SeriesGenre.ALL,
+                    forcedGenre = SeriesGenre.HORROR,
                     countryCode = country.code
                 )
                 val combined = (primary.items + extra.items).distinctBy { it.id }
@@ -164,13 +169,16 @@ class ArchiveCatalogFetcher {
 
             val lowerCheck = "$identifier $title ${rawDesc.take(120)}".lowercase()
             if (blockedKeywords.any { it in lowerCheck }) continue
+            if ("clásico" in lowerCheck || "clasico" in lowerCheck || "silent film" in lowerCheck) continue
+
+            val year = doc.optString("year", "2008")
+                .take(4)
+                .toIntOrNull() ?: 2008
+            if (year < 1973) continue
 
             val synopsis = rawDesc.take(220).ifBlank {
-                "Película o serie de dominio público disponible gratis en Archive.org."
+                "Película de acceso abierto disponible gratis en Archive.org."
             }
-            val year = doc.optString("year", "1960")
-                .take(4)
-                .toIntOrNull() ?: 1960
 
             val genre = if (forcedGenre != SeriesGenre.ALL) {
                 forcedGenre
@@ -195,7 +203,7 @@ class ArchiveCatalogFetcher {
                     genre = genre,
                     year = year,
                     ratingLabel = if (genre == SeriesGenre.HORROR) "Terror • Gratis" else "Gratis • Archivo",
-                    creator = "Archive.org • Dominio Público",
+                    creator = "Archive.org • Licencia Abierta",
                     synopsis = synopsis,
                     posterResId = fallbackArt,
                     bannerResId = fallbackArt,
@@ -306,15 +314,17 @@ class ArchiveCatalogFetcher {
         return when {
             "scifi_horror" in text || "zombie" in text || "haunted" in text ||
                 "dracula" in text || "frankenstein" in text || "phantom" in text ||
-                "nosferatu" in text || "terror" in text || "ghost" in text -> SeriesGenre.HORROR
+                "horror" in text || "terror" in text || "ghost" in text ||
+                "vampire" in text || "demon" in text || "halloween" in text -> SeriesGenre.HORROR
             "nasa" in text || "space" in text || "science" in text || "apollo" in text -> SeriesGenre.DOCUMENTARY
-            "animation" in text || "cartoon" in text || "popeye" in text || "bosko" in text -> SeriesGenre.ANIMATION
-            "comedy" in text || "chaplin" in text || "keaton" in text || "stooges" in text -> SeriesGenre.COMEDY
+            "animation" in text || "cartoon" in text -> SeriesGenre.ANIMATION
+            "comedy" in text -> SeriesGenre.COMEDY
             "feature_films" in text -> SeriesGenre.MOVIES
-            "scifi" in text || "sci-fi" in text || "planet" in text || "flash" in text -> SeriesGenre.SCI_FI
-            "noir" in text || "mystery" in text || "sherlock" in text || "dragnet" in text -> SeriesGenre.MYSTERY
-            "ranger" in text || "action" in text || "western" in text || "cisco" in text -> SeriesGenre.ACTION
-            else -> SeriesGenre.CLASSICS
+            "scifi" in text || "sci-fi" in text || "planet" in text -> SeriesGenre.SCI_FI
+            "mystery" in text || "sherlock" in text || "dragnet" in text -> SeriesGenre.MYSTERY
+            "thriller" in text || "suspense" in text -> SeriesGenre.THRILLER
+            "ranger" in text || "action" in text || "western" in text -> SeriesGenre.ACTION
+            else -> SeriesGenre.THRILLER
         }
     }
 
@@ -326,5 +336,11 @@ class ArchiveCatalogFetcher {
     companion object {
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+
+        const val MODERN_HORROR_QUERY =
+            "(subject:(horror OR terror OR thriller OR suspense OR zombie OR vampire OR ghost OR supernatural OR slasher OR demon OR paranormal OR scary OR occult OR monster OR werewolf OR halloween OR \"horror film\") OR title:(horror OR terror OR zombie OR dead OR demon OR ghost OR haunt OR nightmare OR halloween OR vampire OR thriller OR witch OR exorcist OR scream OR evil OR devil OR phantom OR dracula OR curse OR creature OR mummy OR frankenstein)) AND year:[1975 TO 2026] AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*) -identifier:TikTok* -identifier:youtube*"
+
+        const val MODERN_ACTION_QUERY =
+            "(subject:(action OR \"martial arts\" OR kung fu OR spy OR espionage OR thriller OR sci-fi OR adventure OR superhero OR zombie) OR title:(action OR ninja OR kung fu OR commando OR assassin OR mercenary OR agent OR strike OR mission OR vengeance OR warrior OR hunter OR fury)) AND year:[1975 TO 2026] AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*) -identifier:TikTok* -identifier:youtube*"
     }
 }

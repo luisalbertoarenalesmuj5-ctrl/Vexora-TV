@@ -35,7 +35,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = num,
                     title = "Capítulo $num: Misión en Mongo",
-                    description = "Capítulo completo del serial clásico de aventuras espaciales Flash Gordon.",
+                    description = "Capítulo completo del serial de aventuras espaciales Flash Gordon.",
                     durationLabel = "20 min",
                     durationSeconds = 1200L,
                     streamUrl = "https://archive.org/download/FlashGordonS01e07/FlashGordon-s01e$padded.mp4",
@@ -44,21 +44,21 @@ object CatalogMoreSeries {
             }
         ),
 
-        // 2. Superman Clásico 1941 (Fleischer Studios - 5 episodes)
+        // 2. Superman Animado (Fleischer Studios - 5 episodes)
         TvSeries(
             id = "ser_superman_1941",
-            title = "Superman Clásico (1941)",
+            title = "Superman: Colección Animada",
             genre = SeriesGenre.ANIMATION,
             year = 1941,
             ratingLabel = "4.9 • Animación",
             creator = "Fleischer Studios • 5 Episodios",
-            synopsis = "La legendaria serie animada original de los años 40 con el Hombre de Acero protegiendo Metrópolis de amenazas científicas.",
+            synopsis = "Serie animada original con el Hombre de Acero protegiendo Metrópolis de amenazas científicas y robots gigantes.",
             posterResId = R.drawable.img_series_cyber,
             bannerResId = R.drawable.img_hero_cosmos,
             posterUrl = archiveImg("superman_1941"),
             bannerUrl = archiveImg("superman_the_mechanical_monsters"),
             episodes = listOf(
-                Triple("https://archive.org/download/superman_1941/superman_1941_512kb.mp4", "El Primer Vuelo (1941)", "10 min"),
+                Triple("https://archive.org/download/superman_1941/superman_1941_512kb.mp4", "El Primer Vuelo", "10 min"),
                 Triple("https://archive.org/download/superman_the_mechanical_monsters/superman_the_mechanical_monsters_512kb.mp4", "Los Monstruos Mecánicos", "10 min"),
                 Triple("https://archive.org/download/superman_electric_earthquake/superman_electric_earthquake_512kb.mp4", "Terremoto Eléctrico", "9 min"),
                 Triple("https://archive.org/download/superman_eleventh_hour/superman_eleventh_hour_512kb.mp4", "La Hora Undécima", "8 min"),
@@ -70,7 +70,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Episodio animado clásico de Superman restaurado en dominio público.",
+                    description = "Episodio animado de Superman disponible gratis.",
                     durationLabel = dur,
                     durationSeconds = 580L,
                     streamUrl = url,
@@ -116,7 +116,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Episodio completo de la clásica serie policial Dragnet.",
+                    description = "Episodio completo de la serie policial Dragnet.",
                     durationLabel = "25 min",
                     durationSeconds = 1500L,
                     streamUrl = "https://archive.org/download/dragnet_202101/${encodePathSegment(file)}",
@@ -147,7 +147,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = "Aventura en la Frontera #$num",
-                    description = "Episodio clásico completo de The Cisco Kid en dominio público.",
+                    description = "Episodio completo de The Cisco Kid disponible gratis.",
                     durationLabel = "26 min",
                     durationSeconds = 1560L,
                     streamUrl = "https://archive.org/download/TheCiscoKidpublicdomain/The_Cisco_Kid_s01e$padded.mp4",
@@ -160,9 +160,9 @@ object CatalogMoreSeries {
         TvSeries(
             id = "ser_roy_rogers",
             title = "El Show de Roy Rogers",
-            genre = SeriesGenre.CLASSICS,
+            genre = SeriesGenre.ACTION,
             year = 1952,
-            ratingLabel = "4.8 • Clásico TV",
+            ratingLabel = "4.8 • Acción TV",
             creator = "Dominio Público • 15 Episodios",
             synopsis = "Roy Rogers, Dale Evans y su fiel caballo Trigger protegen Mineral City frente a bandidos y misterios del Oeste.",
             posterResId = R.drawable.img_series_retro,
@@ -193,7 +193,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Episodio completo de la clásica serie de aventuras Roy Rogers.",
+                    description = "Episodio completo de la serie de aventuras Roy Rogers.",
                     durationLabel = "25 min",
                     durationSeconds = 1500L,
                     streamUrl = "https://archive.org/download/theroyrogersshow/${encodePathSegment(file)}",
@@ -205,7 +205,7 @@ object CatalogMoreSeries {
         // 6. La Pequeña Lulú (15 curated episodes)
         TvSeries(
             id = "ser_little_lulu",
-            title = "La Pequeña Lulú Clásica",
+            title = "La Pequeña Lulú",
             genre = SeriesGenre.ANIMATION,
             year = 1945,
             ratingLabel = "4.8 • Familiar",
@@ -239,7 +239,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Episodio animado clásico de La Pequeña Lulú.",
+                    description = "Episodio animado de La Pequeña Lulú.",
                     durationLabel = "8 min",
                     durationSeconds = 480L,
                     streamUrl = "https://archive.org/download/little-lulu-the-complete-collection-1943-48/${encodePathSegment(file)}",
@@ -277,7 +277,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Episodio animado clásico de Los Tres Chiflados.",
+                    description = "Episodio animado de Los Tres Chiflados.",
                     durationLabel = "6 min",
                     durationSeconds = 360L,
                     streamUrl = "https://archive.org/download/thenew3stoogestv/$file",
@@ -286,15 +286,15 @@ object CatalogMoreSeries {
             }
         ),
 
-        // 8. Los Tres Chiflados: Cortos Clásicos (4 episodes)
+        // 8. Los Tres Chiflados: Cortos (4 episodes)
         TvSeries(
             id = "ser_3stooges_cortos",
-            title = "Los Tres Chiflados: Clásicos",
+            title = "Los Tres Chiflados: Comedia",
             genre = SeriesGenre.COMEDY,
             year = 1938,
             ratingLabel = "4.9 • Comedia",
-            creator = "Cine Clásico • 4 Episodios",
-            synopsis = "Cuatro comedias clásicas inolvidables en blanco y negro con los enredos más divertidos del trío cómico.",
+            creator = "Comedia TV • 4 Episodios",
+            synopsis = "Cuatro comedias inolvidables con los enredos más divertidos del trío cómico.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
             posterUrl = archiveImg("3stooges"),
@@ -311,7 +311,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Cortometraje cómico clásico de dominio público.",
+                    description = "Cortometraje cómico completo de dominio público.",
                     durationLabel = "17 min",
                     durationSeconds = 1020L,
                     streamUrl = "https://archive.org/download/3stooges/$file",
@@ -328,7 +328,7 @@ object CatalogMoreSeries {
             year = 1936,
             ratingLabel = "4.8 • Retro",
             creator = "Fleischer Studios • 5 Episodios",
-            synopsis = "Música jazz, animación clásica en blanco y negro y el carisma inconfundible de Betty Boop.",
+            synopsis = "Música jazz, animación retro en blanco y negro y el carisma inconfundible de Betty Boop.",
             posterResId = R.drawable.img_series_cyber,
             bannerResId = R.drawable.img_series_retro,
             posterUrl = archiveImg("BettyBoopCartoons"),
@@ -346,7 +346,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Corto animado clásico de Betty Boop en dominio público.",
+                    description = "Corto animado de Betty Boop disponible gratis.",
                     durationLabel = "7 min",
                     durationSeconds = 420L,
                     streamUrl = "https://archive.org/download/BettyBoopCartoons/$file",
@@ -384,7 +384,7 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Episodio completo de la clásica serie de aventuras Robin Hood.",
+                    description = "Episodio completo de la serie de aventuras Robin Hood.",
                     durationLabel = dur,
                     durationSeconds = 1500L,
                     streamUrl = url,
@@ -393,15 +393,15 @@ object CatalogMoreSeries {
             }
         ),
 
-        // 11. Félix el Gato: Clásicos (5 episodes)
+        // 11. Félix el Gato: Colección Animada (5 episodes)
         TvSeries(
             id = "ser_felix_cat",
             title = "Félix el Gato: Colección",
             genre = SeriesGenre.ANIMATION,
             year = 1923,
-            ratingLabel = "4.7 • Clásico",
+            ratingLabel = "4.7 • Animación",
             creator = "Animación Pionera • 5 Episodios",
-            synopsis = "Cinco aventuras clásicas del gato más ingenioso y mágico de los inicios de la animación.",
+            synopsis = "Cinco aventuras animadas del gato más ingenioso y mágico de la animación.",
             posterResId = R.drawable.img_series_cyber,
             bannerResId = R.drawable.img_series_retro,
             posterUrl = archiveImg("Felix_BoldKingCole"),
@@ -419,44 +419,11 @@ object CatalogMoreSeries {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Cortometraje animado clásico de Félix el Gato.",
+                    description = "Cortometraje animado de Félix el Gato.",
                     durationLabel = dur,
                     durationSeconds = 450L,
                     streamUrl = url,
                     fallbackStreamUrl = "https://archive.org/download/Popeye_forPresident/Popeye_forPresident_512kb.mp4"
-                )
-            }
-        ),
-
-        // 12. Buster Keaton: Genio del Cine Mudo (3 classics)
-        TvSeries(
-            id = "ser_buster_keaton",
-            title = "Buster Keaton: Comedia Inmortal",
-            genre = SeriesGenre.COMEDY,
-            year = 1926,
-            ratingLabel = "4.9 • Obra Maestra",
-            creator = "Cine Mudo • 3 Clásicos",
-            synopsis = "Acrobacias asombrosas, locomotoras a toda máquina y humor visual perfecto con el legendario Buster Keaton.",
-            posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("TheGeneral_201312"),
-            bannerUrl = archiveImg("STEAMBOATBILLJR.1928BusterKeaton"),
-            episodes = listOf(
-                Triple("https://archive.org/download/TheGeneral_201312/The-General-v2.mp4", "El Maquinista de La General (1926)", "1h 18m"),
-                Triple("https://archive.org/download/STEAMBOATBILLJR.1928BusterKeaton/STEAMBOAT%20BILL%2C%20JR.%20%281928%29%20--%20Buster%20Keaton.mp4", "El Héroe del Río (1928)", "1h 10m"),
-                Triple("https://archive.org/download/CopsbusterKeaton/cops_512kb.mp4", "La Gran Persecución (1922)", "18 min")
-            ).mapIndexed { idx, (url, titleEs, dur) ->
-                Episode(
-                    id = "ep_bk_${idx + 1}",
-                    seriesId = "ser_buster_keaton",
-                    season = 1,
-                    episodeNumber = idx + 1,
-                    title = titleEs,
-                    description = "Clásico de comedia física de Buster Keaton en dominio público.",
-                    durationLabel = dur,
-                    durationSeconds = 4200L,
-                    streamUrl = url,
-                    fallbackStreamUrl = "https://archive.org/download/CC_1916_12_04_TheRink/CC_1916_12_04_TheRink_512kb.mp4"
                 )
             }
         ),
@@ -496,39 +463,6 @@ object CatalogMoreSeries {
                     durationSeconds = 360L,
                     streamUrl = "https://archive.org/download/nasa_eclips_022709/$file",
                     fallbackStreamUrl = "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8"
-                )
-            }
-        ),
-
-        // 14. Dick Tracy: Detective (3 classics)
-        TvSeries(
-            id = "ser_dick_tracy",
-            title = "Dick Tracy: Detective",
-            genre = SeriesGenre.MYSTERY,
-            year = 1946,
-            ratingLabel = "4.7 • Policiaco",
-            creator = "Cine Noir • 3 Casos",
-            synopsis = "El implacable detective Dick Tracy enfrenta a los villanos más astutos en tres películas clásicas completas.",
-            posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("DickTracyVsCueball720p1946"),
-            bannerUrl = archiveImg("Dick_Tracy_Meets_Gruesome_1947"),
-            episodes = listOf(
-                Triple("https://archive.org/download/dick_tracy_detctive/dick_tracy_detective_512kb.mp4", "Dick Tracy Detective (1945)", "1h 02m"),
-                Triple("https://archive.org/download/DickTracyVsCueball720p1946/DickTracyVsCueball720p.mp4", "Dick Tracy contra Cueball (1946)", "1h 02m"),
-                Triple("https://archive.org/download/Dick_Tracy_Meets_Gruesome_1947/Dick_Tracy_Meets_Gruesome_512kb.mp4", "El Caso Gruesome (1947)", "1h 05m")
-            ).mapIndexed { idx, (url, titleEs, dur) ->
-                Episode(
-                    id = "ep_dt_${idx + 1}",
-                    seriesId = "ser_dick_tracy",
-                    season = 1,
-                    episodeNumber = idx + 1,
-                    title = titleEs,
-                    description = "Película policial clásica de Dick Tracy en dominio público.",
-                    durationLabel = dur,
-                    durationSeconds = 3720L,
-                    streamUrl = url,
-                    fallbackStreamUrl = "https://archive.org/download/the_39_steps_1935/the_39_steps_1935.mp4"
                 )
             }
         )

@@ -340,12 +340,12 @@ private fun LoadMoreArchiveSeriesCard(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Catálogo abierto (${totalSeriesCount} de +${totalSeriesCount.coerceAtLeast(20_000)} títulos)",
+                text = "Catálogo de terror y acción (${totalSeriesCount} de +${totalSeriesCount.coerceAtLeast(23_600)} títulos)",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary
             )
             Text(
-                text = "Desliza hacia abajo o pulsa el botón para añadir 100 películas buenas, terror clásico y series gratis más.",
+                text = "Desliza hacia abajo o pulsa el botón para cargar +100 películas de terror y acción modernas (sin clásicos) gratis.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
@@ -366,7 +366,7 @@ private fun LoadMoreArchiveSeriesCard(
                         color = ObsidianBg
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Cargando más películas y series…", color = ObsidianBg)
+                    Text("Cargando más terror y acción…", color = ObsidianBg)
                 } else {
                     Icon(
                         imageVector = Icons.Filled.CloudDownload,
@@ -375,7 +375,7 @@ private fun LoadMoreArchiveSeriesCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Cargar +100 películas y series gratis", color = ObsidianBg)
+                    Text("Cargar +100 de terror y acción gratis", color = ObsidianBg)
                 }
             }
         }

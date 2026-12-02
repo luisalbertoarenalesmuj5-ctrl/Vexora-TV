@@ -280,8 +280,8 @@ object CatalogDataSource {
             genre = SeriesGenre.MYSTERY,
             year = 2024,
             ratingLabel = "4.7 • HD",
-            creator = "Archivo Noir • Clásicos",
-            synopsis = "Relatos de misterio, suspenso y cine clásico bajo las marquesinas iluminadas de un antiguo teatro de medianoche.",
+            creator = "Archivo Noir • Misterio",
+            synopsis = "Relatos de misterio, suspenso e intriga bajo las marquesinas iluminadas de un antiguo teatro de medianoche.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
             episodes = listOf(
@@ -379,7 +379,7 @@ object CatalogDataSource {
             year = 2024,
             ratingLabel = "4.6 • HD",
             creator = "Selección Familiar",
-            synopsis = "Colección ligera de humor visual, clásicos animados de dominio público y cortos divertidos pensados para toda la familia.",
+            synopsis = "Colección ligera de humor visual, animación de acceso abierto y cortos divertidos pensados para toda la familia.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
             episodes = listOf(
@@ -401,7 +401,7 @@ object CatalogDataSource {
                     season = 1,
                     episodeNumber = 2,
                     title = "Popeye Presidente",
-                    description = "Clásico de animación retro repleto de gags y humor atemporal.",
+                    description = "Cortometraje animado repleto de gags y humor familiar.",
                     durationLabel = "7 min",
                     durationSeconds = 420L,
                     streamUrl = "https://archive.org/download/Popeye_forPresident/Popeye_forPresident_512kb.mp4",
@@ -519,11 +519,12 @@ object CatalogDataSource {
                 )
             )
         )
-    ) + CatalogClassicSeries.extraSeries +
-        CatalogMoreSeries.moreSeries +
-        CatalogMoviesAndHorror.extraItems +
+    ) + CatalogMoviesAndHorror.extraItems +
+        CatalogActionMovies.extraItems +
+        CatalogCountryExtensions.extraCountrySeriesAndMovies +
         CatalogBlockbustersAndSeries.extraItems +
-        CatalogCountryExtensions.extraCountrySeriesAndMovies
+        CatalogClassicSeries.extraSeries +
+        CatalogMoreSeries.moreSeries
     ).map { ser ->
         ser.copy(countryCode = CatalogCountryExtensions.inferSeriesCountryCode(ser))
     }

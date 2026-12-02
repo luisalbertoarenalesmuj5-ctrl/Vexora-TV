@@ -10,26 +10,26 @@ object CatalogMoviesAndHorror {
     private fun archiveImg(id: String) = "https://archive.org/services/img/$id"
 
     val extraItems: List<TvSeries> = listOf(
-        // 1. Maratón Terror Clásico (6 películas completas verificadas)
+        // 1. Maratón Terror Moderno y Zombis (6 películas completas verificadas post-1973)
         TvSeries(
             id = "mov_terror_maraton",
-            title = "Maratón Terror Clásico",
+            title = "Maratón Terror y Zombis",
             genre = SeriesGenre.HORROR,
-            year = 1968,
+            year = 2016,
             ratingLabel = "4.9 • Terror",
-            creator = "Cine de Culto • 6 Películas",
-            synopsis = "Seis obras maestras imprescindibles del cine de terror clásico: zombis, mansiones embrujadas y suspenso sobrenatural.",
+            creator = "Cine Abierto • 6 Películas",
+            synopsis = "Seis películas completas de terror contemporáneo y suspenso: brotes zombis, casas malditas, vampiros y pesadillas nocturnas.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("Night.Of.The.Living.Dead_1080p"),
-            bannerUrl = archiveImg("house_on_haunted_hill_ipod"),
+            posterUrl = archiveImg("Decay2012-TheLhcZombieFilmfullFilm"),
+            bannerUrl = archiveImg("Dominique_638"),
             episodes = listOf(
-                Triple("https://archive.org/download/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_PS3_512kb.mp4", "La Noche de los Muertos Vivientes (1968)", "1h 36m"),
-                Triple("https://archive.org/download/the-last-man-on-earth-1964/The%20last%20man%20on%20earth%20%281964%29.mp4", "El Último Hombre sobre la Tierra (1964)", "1h 26m"),
-                Triple("https://archive.org/download/House_On_Haunted_Hill.avi/The_House_on_Haunted_Hill_512kb.mp4", "La Mansión de los Horrores (1959)", "1h 15m"),
-                Triple("https://archive.org/download/CarnivalofSouls/CarnivalOfSouls_512kb.mp4", "El Carnaval de las Almas (1962)", "1h 18m"),
-                Triple("https://archive.org/download/TheTerror/TheTerror_512kb.mp4", "El Terror (Boris Karloff, 1963)", "1h 21m"),
-                Triple("https://archive.org/download/white_zombie/white_zombie_512kb.mp4", "Zombi Blanco (Bela Lugosi, 1932)", "1h 07m")
+                Triple("https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_720p.mp4", "Decay: Infección Zombi (2012)", "1h 16m"),
+                Triple("https://archive.org/download/LACASADELMAL2016/LA%20CASA%20DEL%20MAL%20%282016%29.mp4", "La Casa del Mal (Español, 2016)", "11 min"),
+                Triple("https://archive.org/download/Dominique_638/DominiqueIsDead1978.mp4", "Dominique: Apariciones (1978)", "1h 35m"),
+                Triple("https://archive.org/download/HorrorExpresswithSpanishSubtitles/horror_express_subs.mp4", "Pánico en el Expreso (Sub. ES)", "1h 27m"),
+                Triple("https://archive.org/download/EndoftheWorld/EndoftheWorld.mp4", "El Fin del Mundo (Terror Sci-Fi)", "1h 26m"),
+                Triple("https://archive.org/download/TrackoftheMoonBeast/Track_of_the_Moon_Beast.mp4", "La Bestia Lunar (1976)", "1h 21m")
             ).mapIndexed { idx, (url, titleEs, dur) ->
                 Episode(
                     id = "ep_tmr_${idx + 1}",
@@ -37,342 +37,573 @@ object CatalogMoviesAndHorror {
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Película completa de terror clásico en dominio público.",
+                    description = "Película completa de terror y suspenso en licencia abierta.",
                     durationLabel = dur,
-                    durationSeconds = 5100L,
+                    durationSeconds = 4800L,
                     streamUrl = url,
-                    fallbackStreamUrl = "https://archive.org/download/house_on_haunted_hill_ipod/house_on_haunted_hill.mp4"
+                    fallbackStreamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_Low.mp4"
                 )
             }
         ),
 
-        // 2. La Noche de los Muertos Vivientes (1968)
+        // 2. La Casa del Mal (2016 - Español)
         TvSeries(
-            id = "mov_night_living_dead",
-            title = "La Noche de los Muertos Vivientes",
+            id = "mov_la_casa_del_mal",
+            title = "La Casa del Mal (Español, 2016)",
             genre = SeriesGenre.HORROR,
-            year = 1968,
-            ratingLabel = "4.9 • Romero",
-            creator = "George A. Romero • Completa",
-            synopsis = "Un grupo de desconocidos queda atrapado en una granja de Pensilvania mientras el país entero sufre un brote inexplicable.",
+            year = 2016,
+            ratingLabel = "4.9 • Español",
+            creator = "Cine Terror Español • CC",
+            synopsis = "Una noche de pesadilla dentro de una vivienda aislada donde presencias vampíricas acechan desde la oscuridad. Audio en español.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("Night.Of.The.Living.Dead_1080p"),
-            bannerUrl = archiveImg("Night.Of.The.Living.Dead_1080p"),
+            posterUrl = archiveImg("LACASADELMAL2016"),
+            bannerUrl = archiveImg("LACASADELMAL2016"),
             episodes = listOf(
                 Episode(
-                    id = "ep_nld_1",
-                    seriesId = "mov_night_living_dead",
+                    id = "ep_cdm_1",
+                    seriesId = "mov_la_casa_del_mal",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Película Completa (1968)",
-                    description = "El clásico fundador del cine moderno de zombis dirigido por George A. Romero.",
+                    title = "La Casa del Mal (Audio Español)",
+                    description = "Cortometraje de terror y vampiros producido en español bajo licencia Creative Commons.",
+                    durationLabel = "11 min",
+                    durationSeconds = 633L,
+                    streamUrl = "https://archive.org/download/LACASADELMAL2016/LA%20CASA%20DEL%20MAL%20%282016%29.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_720p.mp4"
+                )
+            )
+        ),
+
+        // 3. Dominique (1978) - Mansión Embrujada y Suspenso
+        TvSeries(
+            id = "mov_dominique_terror",
+            title = "Dominique: Mansión Maldita",
+            genre = SeriesGenre.HORROR,
+            year = 1978,
+            ratingLabel = "4.8 • Sobrenatural",
+            creator = "Terror Psicológico • Completa",
+            synopsis = "Un hombre atormenta a su esposa hasta llevarla al límite, pero tras su muerte comienza a escuchar su voz y pasos por toda la mansión.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("Dominique_638"),
+            bannerUrl = archiveImg("Dominique_638"),
+            episodes = listOf(
+                Episode(
+                    id = "ep_dom_1",
+                    seriesId = "mov_dominique_terror",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (1978)",
+                    description = "Thriller sobrenatural de casas embrujadas y terror psicológico.",
+                    durationLabel = "1h 35m",
+                    durationSeconds = 5701L,
+                    streamUrl = "https://archive.org/download/Dominique_638/DominiqueIsDead1978.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/Dominique_638/DominiqueIsDead1978_512kb.mp4"
+                )
+            )
+        ),
+
+        // 4. Asesinato en el Vuelo 502 (1975)
+        TvSeries(
+            id = "mov_murder_flight_502",
+            title = "Pánico en el Vuelo 502",
+            genre = SeriesGenre.THRILLER,
+            year = 1975,
+            ratingLabel = "4.8 • Suspenso",
+            creator = "Thriller Aéreo • CC-BY",
+            synopsis = "A bordo de un avión rumbo a Londres aparece una nota que anuncia múltiples asesinatos antes del aterrizaje.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("MurderOnFlight502"),
+            bannerUrl = archiveImg("MurderOnFlight502"),
+            episodes = listOf(
+                Episode(
+                    id = "ep_mf502_1",
+                    seriesId = "mov_murder_flight_502",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (HD)",
+                    description = "Película completa de suspenso e intriga aérea con licencia abierta.",
                     durationLabel = "1h 36m",
-                    durationSeconds = 5760L,
-                    streamUrl = "https://archive.org/download/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_PS3_512kb.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/CarnivalofSouls/CarnivalOfSouls_512kb.mp4"
+                    durationSeconds = 5797L,
+                    streamUrl = "https://archive.org/download/MurderOnFlight502/MurderOnFlight502.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/MurderOnFlight502/MurderOnFlight502_512kb.mp4"
                 )
             )
         ),
 
-        // 3. El Último Hombre sobre la Tierra (1964)
+        // 5. El Fin del Mundo (1977) - Terror Sci-Fi
         TvSeries(
-            id = "mov_last_man_earth",
-            title = "El Último Hombre sobre la Tierra",
+            id = "mov_end_of_the_world",
+            title = "El Fin del Mundo: Amenaza Oculta",
             genre = SeriesGenre.HORROR,
-            year = 1964,
-            ratingLabel = "4.8 • Vincent Price",
-            creator = "Clásico Apocalíptico • Completa",
-            synopsis = "El Dr. Robert Morgan es el único sobreviviente inmune a una plaga mundial y lucha por resistir cada noche.",
-            posterResId = R.drawable.img_hero_cosmos,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("the-last-man-on-earth-1964"),
-            bannerUrl = archiveImg("the-last-man-on-earth-1964"),
-            episodes = listOf(
-                Episode(
-                    id = "ep_lme_1",
-                    seriesId = "mov_last_man_earth",
-                    season = 1,
-                    episodeNumber = 1,
-                    title = "Película Completa (1964)",
-                    description = "Primera adaptación de la novela Soy Leyenda protagonizada por Vincent Price.",
-                    durationLabel = "1h 26m",
-                    durationSeconds = 5160L,
-                    streamUrl = "https://archive.org/download/the-last-man-on-earth-1964/The%20last%20man%20on%20earth%20%281964%29.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/House_On_Haunted_Hill.avi/The_House_on_Haunted_Hill_512kb.mp4"
-                )
-            )
-        ),
-
-        // 4. La Mansión de los Horrores (1959)
-        TvSeries(
-            id = "mov_haunted_hill",
-            title = "La Mansión de los Horrores",
-            genre = SeriesGenre.HORROR,
-            year = 1959,
-            ratingLabel = "4.8 • Terror",
-            creator = "William Castle & Vincent Price",
-            synopsis = "Un excéntrico millonario ofrece diez mil dólares a quien logre sobrevivir una noche encerrado en una mansión embrujada.",
-            posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("House_On_Haunted_Hill.avi"),
-            bannerUrl = archiveImg("house_on_haunted_hill_ipod"),
-            episodes = listOf(
-                Episode(
-                    id = "ep_hhh_1",
-                    seriesId = "mov_haunted_hill",
-                    season = 1,
-                    episodeNumber = 1,
-                    title = "Película Completa (1959)",
-                    description = "Clásico de terror y misterio protagonizado por Vincent Price.",
-                    durationLabel = "1h 15m",
-                    durationSeconds = 4500L,
-                    streamUrl = "https://archive.org/download/House_On_Haunted_Hill.avi/The_House_on_Haunted_Hill_512kb.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/house_on_haunted_hill_ipod/house_on_haunted_hill.mp4"
-                )
-            )
-        ),
-
-        // 5. La Tiendita de los Horrores (1960)
-        TvSeries(
-            id = "mov_little_shop",
-            title = "La Tiendita de los Horrores",
-            genre = SeriesGenre.HORROR,
-            year = 1960,
-            ratingLabel = "4.7 • Comedia Terror",
-            creator = "Roger Corman • Completa",
-            synopsis = "Un torpe florista cultiva una extraña planta exótica que crece sin parar y exige atenciones cada vez más insólitas.",
-            posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("the-little-shop-of-horrors-1960"),
-            bannerUrl = archiveImg("the-little-shop-of-horrors-1960"),
-            episodes = listOf(
-                Episode(
-                    id = "ep_lsh_1",
-                    seriesId = "mov_little_shop",
-                    season = 1,
-                    episodeNumber = 1,
-                    title = "Película Completa (1960)",
-                    description = "Comedia de terror de culto dirigida por Roger Corman con Jack Nicholson.",
-                    durationLabel = "1h 12m",
-                    durationSeconds = 4320L,
-                    streamUrl = "https://archive.org/download/the-little-shop-of-horrors-1960/The%20Little%20Shop%20of%20Horrors%20%281960%29.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/TheTerror/TheTerror_512kb.mp4"
-                )
-            )
-        ),
-
-        // 6. Terror Sci-Fi Retro de los 50 (3 películas)
-        TvSeries(
-            id = "mov_terror_scifi_50s",
-            title = "Monstruos e Invasiones Retro",
-            genre = SeriesGenre.HORROR,
-            year = 1959,
-            ratingLabel = "4.6 • Culto",
-            creator = "Cine Drive-In • 3 Películas",
-            synopsis = "Triple función de terror juvenil y monstruos gigantes de la época dorada del autocinema.",
+            year = 1977,
+            ratingLabel = "4.7 • Sci-Fi Terror",
+            creator = "Christopher Lee • Completa",
+            synopsis = "Un científico intercepta señales extrañas del espacio y descubre un convento aislado que esconde una conspiración mortal.",
             posterResId = R.drawable.img_hero_cosmos,
             bannerResId = R.drawable.img_hero_cosmos,
-            posterUrl = archiveImg("TheGiantGilaMonster"),
-            bannerUrl = archiveImg("TeenagersFromOuterSpace"),
-            episodes = listOf(
-                Triple("https://archive.org/download/TheGiantGilaMonster/The_Giant_Gila_Monster.mp4", "El Monstruo Gigante (1959)", "1h 14m"),
-                Triple("https://archive.org/download/TeenagersFromOuterSpace/TeenagersFromOuterSpace_512kb.mp4", "Visitantes del Espacio Exterior (1959)", "1h 25m"),
-                Triple("https://archive.org/download/TheTerror/TheTerror_512kb.mp4", "El Castillo del Terror (1963)", "1h 21m")
-            ).mapIndexed { idx, (url, titleEs, dur) ->
-                Episode(
-                    id = "ep_tsf_${idx + 1}",
-                    seriesId = "mov_terror_scifi_50s",
-                    season = 1,
-                    episodeNumber = idx + 1,
-                    title = titleEs,
-                    description = "Película retro de monstruos y terror clásico en dominio público.",
-                    durationLabel = dur,
-                    durationSeconds = 4600L,
-                    streamUrl = url,
-                    fallbackStreamUrl = "https://archive.org/download/CarnivalofSouls/CarnivalOfSouls_512kb.mp4"
-                )
-            }
-        ),
-
-        // 7. Zombi Blanco (1932) & Gótico
-        TvSeries(
-            id = "mov_white_zombie",
-            title = "Zombi Blanco (Bela Lugosi)",
-            genre = SeriesGenre.HORROR,
-            year = 1932,
-            ratingLabel = "4.7 • Clásico",
-            creator = "Bela Lugosi • Completa",
-            synopsis = "Considerado el primer largometraje de zombis de la historia, protagonizado por el icónico Bela Lugosi.",
-            posterResId = R.drawable.img_series_retro,
-            bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("white_zombie"),
-            bannerUrl = archiveImg("white_zombie"),
+            posterUrl = archiveImg("EndoftheWorld"),
+            bannerUrl = archiveImg("EndoftheWorld"),
             episodes = listOf(
                 Episode(
-                    id = "ep_wz_1",
-                    seriesId = "mov_white_zombie",
+                    id = "ep_eotw_1",
+                    seriesId = "mov_end_of_the_world",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Película Completa (1932)",
-                    description = "Clásico del terror gótico de los años 30 con Bela Lugosi.",
-                    durationLabel = "1h 07m",
-                    durationSeconds = 4020L,
-                    streamUrl = "https://archive.org/download/white_zombie/white_zombie_512kb.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/Nosferatu_most_complete_version_93_mins./Nosferatu_1922_Symphony_of_Horror_512kb.mp4"
+                    title = "Película Completa",
+                    description = "Terror y ciencia ficción protagonizado por Christopher Lee.",
+                    durationLabel = "1h 26m",
+                    durationSeconds = 5174L,
+                    streamUrl = "https://archive.org/download/EndoftheWorld/EndoftheWorld.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/EndoftheWorld/EndoftheWorld_512kb.mp4"
                 )
             )
         ),
 
-        // 8. Cine Noir: Crimen y Suspenso (4 películas buenas)
+        // 6. El Síndrome Lázaro (1978) - Thriller Médico
         TvSeries(
-            id = "mov_cine_noir_collection",
-            title = "Cine Noir: Obras Maestras",
-            genre = SeriesGenre.MOVIES,
-            year = 1946,
-            ratingLabel = "4.9 • Cine Oro",
-            creator = "Orson Welles & Fritz Lang • 4 Películas",
-            synopsis = "Cuatro joyas imperdibles del cine negro clásico con Orson Welles, Frank Sinatra, Edward G. Robinson y Fritz Lang.",
+            id = "mov_lazarus_syndrome",
+            title = "El Síndrome Lázaro",
+            genre = SeriesGenre.THRILLER,
+            year = 1978,
+            ratingLabel = "4.7 • Suspenso",
+            creator = "Thriller Médico • Completa",
+            synopsis = "Un cardiólogo sufre un atentado y queda hospitalizado en la clínica que dirige, descubriendo una red oculta de crímenes.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("the_stranger_1946"),
-            bannerUrl = archiveImg("ScarletStreet"),
+            posterUrl = archiveImg("TheLazarusSyndrome"),
+            bannerUrl = archiveImg("TheLazarusSyndrome"),
             episodes = listOf(
-                Triple("https://archive.org/download/the_stranger_1946/the_stranger_1946.mp4", "El Extranjero (Orson Welles, 1946)", "1h 35m"),
-                Triple("https://archive.org/download/Suddenly_1954/Suddenly_1954.mp4", "De Repente (Frank Sinatra, 1954)", "1h 15m"),
-                Triple("https://archive.org/download/ScarletStreet/Scarlet_Street_512kb.mp4", "Calle Escarlata (Fritz Lang, 1945)", "1h 43m"),
-                Triple("https://archive.org/download/Detour/Detour_512kb.mp4", "Desvío / Detour (1945)", "1h 08m")
-            ).mapIndexed { idx, (url, titleEs, dur) ->
                 Episode(
-                    id = "ep_noir_${idx + 1}",
-                    seriesId = "mov_cine_noir_collection",
+                    id = "ep_laz_1",
+                    seriesId = "mov_lazarus_syndrome",
                     season = 1,
-                    episodeNumber = idx + 1,
-                    title = titleEs,
-                    description = "Largometraje clásico de suspenso y cine negro en dominio público.",
-                    durationLabel = dur,
-                    durationSeconds = 5400L,
-                    streamUrl = url,
-                    fallbackStreamUrl = "https://archive.org/download/the_39_steps_1935/the_39_steps_1935.mp4"
+                    episodeNumber = 1,
+                    title = "Película Completa",
+                    description = "Largometraje de suspenso médico y conspiración en licencia abierta.",
+                    durationLabel = "1h 12m",
+                    durationSeconds = 4336L,
+                    streamUrl = "https://archive.org/download/TheLazarusSyndrome/TheLazarusSyndrome.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/TheLazarusSyndrome/TheLazarusSyndrome_512kb.mp4"
                 )
-            }
+            )
         ),
 
-        // 9. El Libro de la Selva (1942)
+        // 7. Furia Mortal (Death Rage, 1976)
         TvSeries(
-            id = "mov_jungle_book",
-            title = "El Libro de la Selva (1942)",
-            genre = SeriesGenre.MOVIES,
-            year = 1942,
-            ratingLabel = "4.8 • Aventura",
-            creator = "Zoltan Korda • Technicolor",
-            synopsis = "Mowgli crece entre lobos en la selva india y regresa a la aldea humana enfrentando peligros y tesoros ocultos.",
+            id = "mov_death_rage",
+            title = "Furia Mortal (Death Rage)",
+            genre = SeriesGenre.THRILLER,
+            year = 1976,
+            ratingLabel = "4.7 • Acción Thriller",
+            creator = "Yul Brynner • Completa",
+            synopsis = "Un exagente retirado recibe un encargo arriesgado en Nápoles sin saber que se trata de una trampa mortal.",
             posterResId = R.drawable.img_series_nature,
-            bannerResId = R.drawable.img_series_nature,
-            posterUrl = archiveImg("JungleBook"),
-            bannerUrl = archiveImg("JungleBook"),
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("DeathRage"),
+            bannerUrl = archiveImg("DeathRage"),
             episodes = listOf(
                 Episode(
-                    id = "ep_jb_1",
-                    seriesId = "mov_jungle_book",
+                    id = "ep_drg_1",
+                    seriesId = "mov_death_rage",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Película Completa (1942)",
-                    description = "Adaptación clásica a color de la obra de Rudyard Kipling.",
-                    durationLabel = "1h 46m",
-                    durationSeconds = 6360L,
-                    streamUrl = "https://archive.org/download/JungleBook/Jungle_Book_512kb.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/GulliversTravels/gullivers_travels1939.mp4"
+                    title = "Película Completa",
+                    description = "Thriller de acción y suspenso en licencia abierta.",
+                    durationLabel = "1h 25m",
+                    durationSeconds = 5099L,
+                    streamUrl = "https://archive.org/download/DeathRage/DeathRage.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/DeathRage/DeathRage_512kb.mp4"
                 )
             )
         ),
 
-        // 10. Ayuno de Amor / His Girl Friday (1940)
+        // 8. La Bestia Lunar (Track of the Moon Beast, 1976)
         TvSeries(
-            id = "mov_his_girl_friday",
-            title = "Ayuno de Amor (Cary Grant)",
+            id = "mov_moon_beast",
+            title = "La Bestia Lunar",
+            genre = SeriesGenre.HORROR,
+            year = 1976,
+            ratingLabel = "4.6 • Criaturas",
+            creator = "Terror Sci-Fi • Completa",
+            synopsis = "Tras una lluvia de meteoritos en el desierto, un investigador se transforma cada luna llena en una criatura reptiliana imparable.",
+            posterResId = R.drawable.img_hero_cosmos,
+            bannerResId = R.drawable.img_hero_cosmos,
+            posterUrl = archiveImg("TrackoftheMoonBeast"),
+            bannerUrl = archiveImg("TrackoftheMoonBeast"),
+            episodes = listOf(
+                Episode(
+                    id = "ep_mb_1",
+                    seriesId = "mov_moon_beast",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa",
+                    description = "Terror de monstruos y mutaciones de acceso abierto.",
+                    durationLabel = "1h 21m",
+                    durationSeconds = 4853L,
+                    streamUrl = "https://archive.org/download/TrackoftheMoonBeast/Track_of_the_Moon_Beast.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/TrackoftheMoonBeast/Track_of_the_Moon_Beast_512kb.mp4"
+                )
+            )
+        ),
+
+        // 9. Antología Terror Indie Moderno (5 títulos 1991–2016)
+        TvSeries(
+            id = "mov_indie_terror_moderno",
+            title = "Antología Terror Moderno (CC)",
+            genre = SeriesGenre.HORROR,
+            year = 2016,
+            ratingLabel = "4.8 • Terror Indie",
+            creator = "Creative Commons • 5 Historias",
+            synopsis = "Cinco historias modernas de terror y humor oscuro: zombis, fantasmas de feria, apariciones nocturnas y rituales inquietantes.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_cyber,
+            posterUrl = archiveImg("phantomjuggler50"),
+            bannerUrl = archiveImg("What_To_Do_In_A_Zombie_Attack"),
+            episodes = listOf(
+                Triple("https://archive.org/download/phantomjuggler50/phantomjuggler50.mp4", "El Malabarista Fantasma del Muelle (2016)", "9 min"),
+                Triple("https://archive.org/download/What_To_Do_In_A_Zombie_Attack/What_To_Do_In_A_Zombie_Attack_Original_512kb.mp4", "Manual de Supervivencia Zombi (2006)", "15 min"),
+                Triple("https://archive.org/download/TheStainRimminenRoche/TheStainNtsc.mp4", "La Mancha Maldita (1991)", "11 min"),
+                Triple("https://archive.org/download/TMR/TMR_512kb.mp4", "El Ritual de la Mañana (2001)", "8 min"),
+                Triple("https://archive.org/download/Draculas_Prisoner/DraculasPrisoner_512kb.mp4", "El Prisionero de Drácula (2006)", "8 min")
+            ).mapIndexed { idx, (url, titleEs, dur) ->
+                Episode(
+                    id = "ep_itm_${idx + 1}",
+                    seriesId = "mov_indie_terror_moderno",
+                    season = 1,
+                    episodeNumber = idx + 1,
+                    title = titleEs,
+                    description = "Historia moderna de terror bajo licencia Creative Commons.",
+                    durationLabel = dur,
+                    durationSeconds = 600L,
+                    streamUrl = url,
+                    fallbackStreamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_720p.mp4"
+                )
+            }
+        ),
+
+        // 10. Dead Man Drinking (2008) - Comedia Negra & Horror
+        TvSeries(
+            id = "mov_dead_man_drinking",
+            title = "Dead Man Drinking (2008)",
             genre = SeriesGenre.MOVIES,
-            year = 1940,
-            ratingLabel = "4.9 • Comedia",
-            creator = "Howard Hawks • Completa",
-            synopsis = "Un editor de periódicos intenta impedir que su exesposa y mejor reportera se case de nuevo cubriendo un caso explosivo.",
+            year = 2008,
+            ratingLabel = "4.7 • Cine Indie HD",
+            creator = "Cine Independiente • CC",
+            synopsis = "Tras una noche de excesos y retos extremos, un grupo de amigos enfrenta consecuencias sobrenaturales en un pueblo apartado.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("his_girl_friday"),
-            bannerUrl = archiveImg("his_girl_friday"),
+            posterUrl = archiveImg("DeadManDrinking"),
+            bannerUrl = archiveImg("DeadManDrinking"),
             episodes = listOf(
                 Episode(
-                    id = "ep_hgf_1",
-                    seriesId = "mov_his_girl_friday",
+                    id = "ep_dmd_1",
+                    seriesId = "mov_dead_man_drinking",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Película Completa (1940)",
-                    description = "Una de las comedias más rápidas y brillantes de la historia de Hollywood.",
-                    durationLabel = "1h 32m",
-                    durationSeconds = 5520L,
-                    streamUrl = "https://archive.org/download/his_girl_friday/his_girl_friday_512kb.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/charlie_chaplin_film_fest/charlie_chaplin_film_fest_512kb.mp4"
+                    title = "Película Completa HD (2008)",
+                    description = "Largometraje independiente contemporáneo bajo licencia Creative Commons.",
+                    durationLabel = "1h 28m",
+                    durationSeconds = 5306L,
+                    streamUrl = "https://archive.org/download/DeadManDrinking/DeadManDrinking-720p.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/DeadManDrinking/DeadManDrinking.mp4"
                 )
             )
         ),
 
-        // 11. Los Viajes de Gulliver (1939) & Sita
+        // 11. Sita Canta el Blues (2008) - Cine Animado Abierto
         TvSeries(
-            id = "mov_gulliver_anim",
-            title = "Los Viajes de Gulliver (Animada)",
+            id = "mov_sita_blues_2008",
+            title = "Sita Canta el Blues (2008)",
             genre = SeriesGenre.MOVIES,
-            year = 1939,
-            ratingLabel = "4.8 • Familiar",
-            creator = "Fleischer Studios • 2 Películas",
-            synopsis = "Dos largometrajes animados completos: la clásica odisea de Gulliver en Liliput y la premiada joya musical Sita.",
+            year = 2008,
+            ratingLabel = "4.9 • Animación HD",
+            creator = "Nina Paley • CC-BY-SA",
+            synopsis = "Premiado largometraje animado que entrelaza relatos mitológicos, animación moderna y música jazz en una historia inolvidable.",
             posterResId = R.drawable.img_series_cyber,
             bannerResId = R.drawable.img_series_nature,
-            posterUrl = archiveImg("GulliversTravels"),
+            posterUrl = archiveImg("Sita_Sings_the_Blues"),
             bannerUrl = archiveImg("Sita_Sings_the_Blues"),
             episodes = listOf(
-                Triple("https://archive.org/download/GulliversTravels/gullivers_travels1939.mp4", "Los Viajes de Gulliver (1939)", "1h 16m"),
-                Triple("https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues.mp4", "Sita Canta el Blues (2008)", "1h 22m")
+                Episode(
+                    id = "ep_sita_1",
+                    seriesId = "mov_sita_blues_2008",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (2008)",
+                    description = "Largometraje animado completo bajo licencia abierta Creative Commons.",
+                    durationLabel = "1h 22m",
+                    durationSeconds = 4920L,
+                    streamUrl = "https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues.mp4",
+                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
+                )
+            )
+        ),
+
+        // 12. Drácula: Despertar Nocturno (3 cortos 2006)
+        TvSeries(
+            id = "mov_dracula_trilogia_2006",
+            title = "Crónicas de Drácula (2006)",
+            genre = SeriesGenre.HORROR,
+            year = 2006,
+            ratingLabel = "4.7 • Vampiros",
+            creator = "Cine Abierto • 3 Capítulos",
+            synopsis = "Tres capítulos modernos de horror vampírico basados en los relatos más oscuros alrededor del Castillo de Drácula.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("Draculas_Guest"),
+            bannerUrl = archiveImg("Draculas_Prisoner"),
+            episodes = listOf(
+                Triple("https://archive.org/download/Draculas_Guest/DraculasGuest_512kb.mp4", "El Huésped de Drácula (2006)", "8 min"),
+                Triple("https://archive.org/download/Draculas_Prisoner/DraculasPrisoner_512kb.mp4", "El Prisionero de Drácula (2006)", "8 min"),
+                Triple("https://archive.org/download/Draculas_Message/DraculasMessage_512kb.mp4", "El Mensaje de Drácula (2006)", "3 min")
             ).mapIndexed { idx, (url, titleEs, dur) ->
                 Episode(
-                    id = "ep_ga_${idx + 1}",
-                    seriesId = "mov_gulliver_anim",
+                    id = "ep_drc_${idx + 1}",
+                    seriesId = "mov_dracula_trilogia_2006",
                     season = 1,
                     episodeNumber = idx + 1,
                     title = titleEs,
-                    description = "Largometraje animado completo de acceso abierto.",
+                    description = "Producción independiente de horror vampírico bajo licencia abierta.",
                     durationLabel = dur,
-                    durationSeconds = 4700L,
+                    durationSeconds = 450L,
                     streamUrl = url,
-                    fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8"
+                    fallbackStreamUrl = "https://archive.org/download/LACASADELMAL2016/LA%20CASA%20DEL%20MAL%20%282016%29.mp4"
                 )
             }
         ),
 
-        // 12. Festival Charlie Chaplin (Largometraje)
+        // 13. El Mal Eterno (Eternal Evil, 1985)
         TvSeries(
-            id = "mov_chaplin_festival",
-            title = "Festival Charlie Chaplin (Película)",
-            genre = SeriesGenre.MOVIES,
-            year = 1920,
-            ratingLabel = "4.9 • Clásico",
-            creator = "Charles Chaplin • Completa",
-            synopsis = "Largometraje recopilatorio restaurado con los mejores momentos cómicos de Charlot en pantalla grande.",
+            id = "mov_eternal_evil_1985",
+            title = "El Mal Eterno (Eternal Evil, 1985)",
+            genre = SeriesGenre.HORROR,
+            year = 1985,
+            ratingLabel = "4.8 • Sobrenatural",
+            creator = "Terror Años 80 • Completa",
+            synopsis = "Un director de comerciales descubre el viaje astral, pero una entidad maligna aprovecha sus sueños para cometer crímenes en su nombre.",
             posterResId = R.drawable.img_series_retro,
             bannerResId = R.drawable.img_series_retro,
-            posterUrl = archiveImg("charlie_chaplin_film_fest"),
-            bannerUrl = archiveImg("charlie_chaplin_film_fest"),
+            posterUrl = archiveImg("EternalEvil"),
+            bannerUrl = archiveImg("EternalEvil"),
             episodes = listOf(
                 Episode(
-                    id = "ep_ccf_1",
-                    seriesId = "mov_chaplin_festival",
+                    id = "ep_ee85_1",
+                    seriesId = "mov_eternal_evil_1985",
                     season = 1,
                     episodeNumber = 1,
-                    title = "Festival Completo",
-                    description = "Película completa de comedia clásica protagonizada por Charlie Chaplin.",
-                    durationLabel = "1h 15m",
-                    durationSeconds = 4500L,
-                    streamUrl = "https://archive.org/download/charlie_chaplin_film_fest/charlie_chaplin_film_fest_512kb.mp4",
-                    fallbackStreamUrl = "https://archive.org/download/TheGeneral_201312/The-General-v2.mp4"
+                    title = "Película Completa (1985)",
+                    description = "Terror sobrenatural de los años 80 en acceso abierto.",
+                    durationLabel = "1h 25m",
+                    durationSeconds = 5087L,
+                    streamUrl = "https://archive.org/download/EternalEvil/EternalEvil.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/EternalEvil/EternalEvil_512kb.mp4"
+                )
+            )
+        ),
+
+        // 14. Virus: Día de la Resurrección (1980)
+        TvSeries(
+            id = "mov_virus_1980",
+            title = "Virus: Día de la Resurrección (1980)",
+            genre = SeriesGenre.HORROR,
+            year = 1980,
+            ratingLabel = "4.8 • Pandemia",
+            creator = "Terror & Suspenso • 1h 43m",
+            synopsis = "Un virus letal escapa de un laboratorio militar y solo un equipo científico en la Antártida intenta sobrevivir al colapso mundial.",
+            posterResId = R.drawable.img_hero_cosmos,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("cco_virus"),
+            bannerUrl = archiveImg("cco_virus"),
+            episodes = listOf(
+                Episode(
+                    id = "ep_vir80_1",
+                    seriesId = "mov_virus_1980",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (1980)",
+                    description = "Thriller de terror biológico y supervivencia global.",
+                    durationLabel = "1h 43m",
+                    durationSeconds = 6183L,
+                    streamUrl = "https://archive.org/download/cco_virus/ccoPublicDomainVirus.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/cco_virus/ccoPublicDomainVirus_512kb.mp4"
+                )
+            )
+        ),
+
+        // 15. Hermanas de la Muerte (Sisters of Death, 1977)
+        TvSeries(
+            id = "mov_sisters_death_1977",
+            title = "Hermanas de la Muerte (1977)",
+            genre = SeriesGenre.HORROR,
+            year = 1977,
+            ratingLabel = "4.7 • Slasher",
+            creator = "Terror & Misterio • Completa",
+            synopsis = "Siete años después de una trágica novatada universitaria, las antiguas compañeras reciben una invitación a una mansión aislada.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("SistersofDeath"),
+            bannerUrl = archiveImg("SistersofDeath"),
+            episodes = listOf(
+                Episode(
+                    id = "ep_sd77_1",
+                    seriesId = "mov_sisters_death_1977",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (1977)",
+                    description = "Slasher y misterio de venganza en acceso abierto.",
+                    durationLabel = "1h 27m",
+                    durationSeconds = 5233L,
+                    streamUrl = "https://archive.org/download/SistersofDeath/SistersofDeath.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/SistersofDeath/SistersofDeath_512kb.mp4"
+                )
+            )
+        ),
+
+        // 16. El Demonio (The Demon, 1981)
+        TvSeries(
+            id = "mov_the_demon_1981",
+            title = "El Demonio: Acecho Nocturno (1981)",
+            genre = SeriesGenre.HORROR,
+            year = 1981,
+            ratingLabel = "4.7 • Posesión",
+            creator = "Cameron Mitchell • Completa",
+            synopsis = "Un investigador con dones psíquicos ayuda a la policía a rastrear a una figura demoníaca que acecha tras el secuestro de una joven.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_cyber,
+            posterUrl = archiveImg("TheDemon_201609"),
+            bannerUrl = archiveImg("TheDemon_201609"),
+            episodes = listOf(
+                Episode(
+                    id = "ep_td81_1",
+                    seriesId = "mov_the_demon_1981",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (1981)",
+                    description = "Terror sobrenatural y suspenso policíaco de los años 80.",
+                    durationLabel = "1h 33m",
+                    durationSeconds = 5592L,
+                    streamUrl = "https://archive.org/download/TheDemon_201609/The%20Demon.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/Decay2012-TheLhcZombieFilmfullFilm/Decay_2012_720p.mp4"
+                )
+            )
+        ),
+
+        // 17. Monstroid: Terror en Colombia (1980)
+        TvSeries(
+            id = "mov_monstroid_1980",
+            title = "Monstroid: Bestia del Lago (1980)",
+            genre = SeriesGenre.HORROR,
+            year = 1980,
+            ratingLabel = "4.6 • Monstruos",
+            creator = "Criaturas • Colombia",
+            synopsis = "Una gigantesca criatura emerge desde las profundidades de un lago en Colombia sembrando el pánico en toda la región.",
+            posterResId = R.drawable.img_series_nature,
+            bannerResId = R.drawable.img_series_nature,
+            posterUrl = archiveImg("Monstroid"),
+            bannerUrl = archiveImg("Monstroid"),
+            countryCode = "co",
+            episodes = listOf(
+                Episode(
+                    id = "ep_mns80_1",
+                    seriesId = "mov_monstroid_1980",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (1980)",
+                    description = "Cine de monstruos y terror ambientado en Colombia.",
+                    durationLabel = "1h 21m",
+                    durationSeconds = 4868L,
+                    streamUrl = "https://archive.org/download/Monstroid/Monstroid.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/TrackoftheMoonBeast/Track_of_the_Moon_Beast.mp4"
+                )
+            )
+        ),
+
+        // 18. El Reino de los Caídos (Reign of the Fallen, 2006)
+        TvSeries(
+            id = "mov_reign_of_fallen_2006",
+            title = "El Reino de los Caídos (Zombis, 2006)",
+            genre = SeriesGenre.HORROR,
+            year = 2006,
+            ratingLabel = "4.7 • Zombis CC",
+            creator = "Cine Zombi 2006 • CC-BY",
+            synopsis = "Un pequeño grupo de sobrevivientes busca refugio en una ciudad devastada mientras los muertos vivientes toman las calles.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_cyber,
+            posterUrl = archiveImg("Reign_of_the_Fallen"),
+            bannerUrl = archiveImg("Reign_of_the_Fallen"),
+            episodes = listOf(
+                Episode(
+                    id = "ep_rof_1",
+                    seriesId = "mov_reign_of_fallen_2006",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (2006)",
+                    description = "Terror zombi contemporáneo bajo licencia Creative Commons.",
+                    durationLabel = "55 min",
+                    durationSeconds = 3318L,
+                    streamUrl = "https://archive.org/download/Reign_of_the_Fallen/Reign_of_the_Fallen_h264.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/Reign_of_the_Fallen/Reign_of_the_Fallen_h264_512kb.mp4"
+                )
+            )
+        ),
+
+        // 19. Mantén Mi Tumba Abierta (1976)
+        TvSeries(
+            id = "mov_keep_grave_open_1976",
+            title = "Mantén Mi Tumba Abierta (1976)",
+            genre = SeriesGenre.HORROR,
+            year = 1976,
+            ratingLabel = "4.6 • Psicológico",
+            creator = "Terror Nocturno • Completa",
+            synopsis = "Una mujer atormentada recibe en su mansión aislada a visitantes inesperados sin saber el terrible secreto que esconde el bosque.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("KeepMyGraveOpen_1976"),
+            bannerUrl = archiveImg("KeepMyGraveOpen_1976"),
+            episodes = listOf(
+                Episode(
+                    id = "ep_kmgo_1",
+                    seriesId = "mov_keep_grave_open_1976",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (1976)",
+                    description = "Terror psicológico independiente disponible gratis.",
+                    durationLabel = "1h 18m",
+                    durationSeconds = 4713L,
+                    streamUrl = "https://archive.org/download/KeepMyGraveOpen_1976/Keep%20My%20Grave%20Open.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/Dominique_638/DominiqueIsDead1978.mp4"
+                )
+            )
+        ),
+
+        // 20. Miércoles Sangriento (Bloody Wednesday, 1987)
+        TvSeries(
+            id = "mov_bloody_wednesday_1987",
+            title = "Miércoles Sangriento (1987)",
+            genre = SeriesGenre.HORROR,
+            year = 1987,
+            ratingLabel = "4.7 • Slasher 80s",
+            creator = "Terror Años 80 • Completa",
+            synopsis = "Aislado como vigilante en un hotel abandonado, un hombre comienza a perder la noción entre alucinaciones y pesadillas reales.",
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_series_retro,
+            posterUrl = archiveImg("BloodyWednesday"),
+            bannerUrl = archiveImg("BloodyWednesday"),
+            episodes = listOf(
+                Episode(
+                    id = "ep_bw87_1",
+                    seriesId = "mov_bloody_wednesday_1987",
+                    season = 1,
+                    episodeNumber = 1,
+                    title = "Película Completa (1987)",
+                    description = "Terror psicológico y slasher de los años 80.",
+                    durationLabel = "1h 36m",
+                    durationSeconds = 5768L,
+                    streamUrl = "https://archive.org/download/BloodyWednesday/BloodyWednesday.mp4",
+                    fallbackStreamUrl = "https://archive.org/download/BloodyWednesday/BloodyWednesday_512kb.mp4"
                 )
             )
         )

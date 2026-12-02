@@ -38,7 +38,7 @@ class VexoraRepository(
     private val resolvedCuratedFlow = MutableStateFlow<Map<String, List<com.example.model.Episode>>>(emptyMap())
     private val countryLiveChannelsFlow = MutableStateFlow<Map<String, List<TvChannel>>>(emptyMap())
     private val preloadedPublicChannelsFlow = MutableStateFlow<List<TvChannel>>(emptyList())
-    private val archiveTotalFlow = MutableStateFlow(20_000)
+    private val archiveTotalFlow = MutableStateFlow(23_600)
 
     val customMedia: Flow<List<TvSeries>> = dao.observeCustomMedia().map { list ->
         list.map { it.toDomainSeries() }

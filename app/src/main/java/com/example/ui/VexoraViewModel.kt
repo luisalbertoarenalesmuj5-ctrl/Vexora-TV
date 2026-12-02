@@ -55,7 +55,7 @@ data class VexoraUiState(
     val importState: ImportPlaylistUiState = ImportPlaylistUiState.Idle,
     val isLoadingArchiveSeries: Boolean = false,
     val archivePageLoaded: Int = 0,
-    val archiveTotalAvailable: Int = 20_000,
+    val archiveTotalAvailable: Int = 23_600,
     val isLoadingSeriesEpisodes: Boolean = false,
     val isSearchingArchive: Boolean = false,
     val archiveStatusMessage: String? = null,
@@ -81,11 +81,11 @@ data class VexoraUiState(
         get() {
             val pool = countrySeries.ifEmpty { series }
             val preferredIds = listOf(
-                "ser_horizonte_orbital",
-                "mov_dementia_13",
-                "mov_meet_john_doe",
-                "ser_beverly_hillbillies",
-                "mov_night_living_dead"
+                "mov_la_casa_del_mal",
+                "mov_high_risk_1981",
+                "mov_terror_maraton",
+                "mov_star_wreck_es_2005",
+                "mov_decay_2012"
             )
             val picked = preferredIds.mapNotNull { id -> pool.find { it.id == id } }
             return (picked + pool).distinctBy { it.id }.take(5)
@@ -197,24 +197,53 @@ class VexoraViewModel(
     }
 
     private fun preloadInitialCatalog() {
-        val genrePagesToLoad = mapOf(
-            SeriesGenre.HORROR to 13,
+        // Preload modern non-classic horror (~1,500 ready) and modern action (~1,000 ready) in parallel
+        val horrorPageChunks = listOf(1..5, 6..10, 11..15)
+        horrorPageChunks.forEach { range ->
+            viewModelScope.launch {
+                for (page in range) {
+                    repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.HORROR)
+                        .onSuccess {
+                            val currentMax = genrePageMap[SeriesGenre.HORROR] ?: 0
+                            if (page > currentMax) genrePageMap[SeriesGenre.HORROR] = page
+                            archiveUiState.update { state ->
+                                state.copy(pagesLoaded = genrePageMap.values.sum())
+                            }
+                        }
+                }
+            }
+        }
+        val actionPageChunks = listOf(1..5, 6..10)
+        actionPageChunks.forEach { range ->
+            viewModelScope.launch {
+                for (page in range) {
+                    repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.ACTION)
+                        .onSuccess {
+                            val currentMax = genrePageMap[SeriesGenre.ACTION] ?: 0
+                            if (page > currentMax) genrePageMap[SeriesGenre.ACTION] = page
+                            archiveUiState.update { state ->
+                                state.copy(pagesLoaded = genrePageMap.values.sum())
+                            }
+                        }
+                }
+            }
+        }
+        val otherGenresToLoad = mapOf(
             SeriesGenre.MOVIES to 3,
-            SeriesGenre.ALL to 3,
-            SeriesGenre.CLASSICS to 2,
+            SeriesGenre.THRILLER to 3,
+            SeriesGenre.SCI_FI to 2,
             SeriesGenre.COMEDY to 2,
             SeriesGenre.ANIMATION to 2,
-            SeriesGenre.DOCUMENTARY to 2,
-            SeriesGenre.MYSTERY to 2,
-            SeriesGenre.ACTION to 2
+            SeriesGenre.DOCUMENTARY to 2
         )
-        genrePagesToLoad.forEach { (genre, pageCount) ->
+        otherGenresToLoad.forEach { (genre, pageCount) ->
             viewModelScope.launch {
                 for (offset in 1..pageCount) {
                     val page = (genrePageMap[genre] ?: 0) + 1
                     repository.loadArchiveSeriesPage(page = page, genre = genre)
                         .onSuccess {
-                            genrePageMap[genre] = page
+                            val currentMax = genrePageMap[genre] ?: 0
+                            if (page > currentMax) genrePageMap[genre] = page
                             archiveUiState.update { state ->
                                 state.copy(pagesLoaded = genrePageMap.values.sum())
                             }
@@ -444,10 +473,17 @@ class VexoraViewModel(
                 repository.loadCountryCatalog(country = activeCountry, page = nextCountryPage)
                     .onSuccess { countryPageMap[activeCountry] = nextCountryPage }
             }
-            val nextPage = (genrePageMap[genre] ?: 0) + 1
-            repository.loadArchiveSeriesPage(page = nextPage, genre = genre)
+            val targetGenre = if (genre == SeriesGenre.ALL) {
+                val hPage = genrePageMap[SeriesGenre.HORROR] ?: 0
+                val aPage = genrePageMap[SeriesGenre.ACTION] ?: 0
+                if (aPage <= hPage) SeriesGenre.ACTION else SeriesGenre.HORROR
+            } else {
+                genre
+            }
+            val nextPage = (genrePageMap[targetGenre] ?: 0) + 1
+            repository.loadArchiveSeriesPage(page = nextPage, genre = targetGenre)
                 .onSuccess { addedCount ->
-                    genrePageMap[genre] = nextPage
+                    genrePageMap[targetGenre] = nextPage
                     val totalPages = genrePageMap.values.sum()
                     val msg = if (!silentOnFailure) {
                         if (addedCount > 0) {
@@ -544,7 +580,7 @@ class VexoraViewModel(
             val extraFeeds = listOf(
                 PublicFeedSpec("spa_all", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 300),
                 PublicFeedSpec("gt_more", "https://iptv-org.github.io/iptv/countries/gt.m3u", ChannelCategory.ENTERTAINMENT, "Español", 100),
-                PublicFeedSpec("classic", "https://iptv-org.github.io/iptv/categories/classic.m3u", ChannelCategory.MOVIES, "Internacional", 120),
+                PublicFeedSpec("movies_more", "https://iptv-org.github.io/iptv/categories/movies.m3u", ChannelCategory.MOVIES, "Internacional", 150),
                 PublicFeedSpec("mx_more", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150),
                 PublicFeedSpec("es_more", "https://iptv-org.github.io/iptv/countries/es.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150),
                 PublicFeedSpec("ar_more", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150),
