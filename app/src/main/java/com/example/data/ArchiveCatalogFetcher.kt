@@ -38,19 +38,19 @@ class ArchiveCatalogFetcher {
     suspend fun fetchPublicDomainSeriesPage(
         page: Int,
         genreFilter: SeriesGenre = SeriesGenre.ALL,
-        rows: Int = 50
+        rows: Int = 100
     ): Result<ArchivePageResult> = withContext(Dispatchers.IO) {
         runCatching {
             val collectionQuery = when (genreFilter) {
-                SeriesGenre.MOVIES -> "collection:(feature_films OR comedy_films OR silent_films)"
-                SeriesGenre.HORROR -> "collection:(SciFi_Horror)"
+                SeriesGenre.MOVIES -> "(collection:(feature_films OR opensource_movies) AND (language:Spanish OR language:spa OR title:(Spanish OR subtitulada OR castellano) OR (licenseurl:http* AND year:[1970 TO 2026]))) OR collection:(feature_films OR comedy_films)"
+                SeriesGenre.HORROR -> "(collection:(SciFi_Horror OR feature_films OR opensource_movies) AND (subject:horror OR subject:zombie OR subject:vampire OR title:horror OR title:terror OR title:ghost OR title:zombie) AND (year:[1970 TO 2026] OR language:Spanish OR title:(Spanish OR subtitulada)) AND licenseurl:http*) OR (collection:SciFi_Horror OR (collection:feature_films AND (subject:horror OR subject:vampire OR subject:zombie OR title:horror OR title:terror OR title:ghost)))"
                 SeriesGenre.ANIMATION -> "collection:(more_animation OR animationandcartoons)"
                 SeriesGenre.COMEDY -> "collection:(comedy_films OR more_animation)"
                 SeriesGenre.DOCUMENTARY, SeriesGenre.NATURE -> "collection:(nasa OR science)"
                 SeriesGenre.MYSTERY -> "collection:(SciFi_Horror OR feature_films)"
                 SeriesGenre.CLASSICS, SeriesGenre.ACTION -> "collection:(classic_tv OR feature_films OR silent_films)"
                 SeriesGenre.SCI_FI -> "collection:(SciFi_Horror OR nasa OR classic_tv)"
-                SeriesGenre.ALL -> "collection:(feature_films OR SciFi_Horror OR classic_tv OR more_animation OR animationandcartoons OR nasa OR silent_films OR comedy_films)"
+                SeriesGenre.ALL -> "collection:(feature_films OR SciFi_Horror OR opensource_movies OR classic_tv OR more_animation OR animationandcartoons OR nasa OR comedy_films)"
             }
             val fullQuery = "$collectionQuery AND mediatype:movies AND (format:MPEG4 OR format:h.264)"
             executeArchiveSearch(query = fullQuery, page = page, rows = rows, forcedGenre = genreFilter)

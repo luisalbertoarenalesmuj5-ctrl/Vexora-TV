@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -85,10 +86,14 @@ fun MyListScreen(
     onDeletePlaylist: (CustomPlaylist) -> Unit,
     onExploreChannels: () -> Unit,
     onCountryClick: () -> Unit = {},
+    onOpenAddPersonalMedia: () -> Unit = {},
+    onPlayPersonalMedia: (TvSeries) -> Unit = {},
+    onDeletePersonalMedia: (String) -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Favoritos", "Historial", "Listas M3U")
+    val tabs = listOf("Favoritos", "Historial", "Listas", "Propia")
 
     Column(
         modifier = modifier
@@ -102,7 +107,8 @@ fun MyListScreen(
             userEmail = userEmail,
             userPhotoUrl = userPhotoUrl,
             selectedCountry = uiState.selectedCountry,
-            onCountryClick = onCountryClick
+            onCountryClick = onCountryClick,
+            onSettingsClick = onSettingsClick
         )
 
         SingleChoiceSegmentedButtonRow(
@@ -144,10 +150,16 @@ fun MyListScreen(
                 onClearHistory = onClearHistory,
                 onExploreChannels = onExploreChannels
             )
-            else -> PlaylistsTabContent(
+            2 -> PlaylistsTabContent(
                 playlists = uiState.customPlaylists,
                 onOpenImportM3u = onOpenImportM3u,
                 onDeletePlaylist = onDeletePlaylist
+            )
+            else -> OwnMediaTabContent(
+                personalMedia = uiState.personalMedia,
+                onAddPersonalMedia = onOpenAddPersonalMedia,
+                onPlayPersonalMedia = onPlayPersonalMedia,
+                onDeletePersonalMedia = onDeletePersonalMedia
             )
         }
     }
@@ -395,6 +407,111 @@ private fun PlaylistsTabContent(
                                 Icon(
                                     imageVector = Icons.Filled.DeleteOutline,
                                     contentDescription = "Eliminar lista",
+                                    tint = VexoraLiveRed
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnMediaTabContent(
+    personalMedia: List<TvSeries>,
+    onAddPersonalMedia: () -> Unit,
+    onPlayPersonalMedia: (TvSeries) -> Unit,
+    onDeletePersonalMedia: (String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Button(
+            onClick = onAddPersonalMedia,
+            colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("mylist_add_own_media_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.VideoFile,
+                contentDescription = null,
+                tint = ObsidianBg
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Agregar película o video propio", color = ObsidianBg)
+        }
+
+        if (personalMedia.isEmpty()) {
+            EmptyStateCard(
+                icon = Icons.Filled.VideoFile,
+                title = "Tu biblioteca propia está vacía",
+                subtitle = "Carga tus propias copias personales guardadas en tu dispositivo o enlaces .mp4 / .m3u8 propios.",
+                actionLabel = "Agregar video propio",
+                onActionClick = onAddPersonalMedia
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(personalMedia, key = { it.id }) { media ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onPlayPersonalMedia(media) }
+                            .testTag("own_media_item_${media.id}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = ObsidianSurface,
+                        border = BorderStroke(1.dp, DividerSubtle)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ObsidianSurfaceElevated,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.PlayArrow,
+                                        contentDescription = null,
+                                        tint = VexoraCyan
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = media.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${media.genre.labelEs} • ${media.synopsis}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDeletePersonalMedia(media.id) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("delete_own_media_${media.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DeleteOutline,
+                                    contentDescription = "Eliminar video propio",
                                     tint = VexoraLiveRed
                                 )
                             }

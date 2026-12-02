@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -98,6 +99,7 @@ fun VexoraTopBar(
     userPhotoUrl: String? = null,
     selectedCountry: CountryRegion = CountryRegion.ALL,
     onCountryClick: (() -> Unit)? = null,
+    onSettingsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -209,6 +211,27 @@ fun VexoraTopBar(
                         contentDescription = "Buscar canales y series",
                         tint = TextPrimary
                     )
+                }
+            }
+
+            if (onSettingsClick != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, DividerSubtle)
+                ) {
+                    IconButton(
+                        onClick = onSettingsClick,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("top_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Configuración",
+                            tint = VexoraCyan
+                        )
+                    }
                 }
             }
 

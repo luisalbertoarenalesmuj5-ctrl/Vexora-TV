@@ -1,6 +1,8 @@
 package com.example.data
 
+import com.example.R
 import com.example.data.local.CustomChannelEntity
+import com.example.data.local.CustomMediaEntity
 import com.example.data.local.CustomPlaylistEntity
 import com.example.data.local.FavoriteEntity
 import com.example.data.local.VexoraDao
@@ -10,6 +12,7 @@ import com.example.model.ChannelCategory
 import com.example.model.CloudUserProfile
 import com.example.model.CountryRegion
 import com.example.model.CustomPlaylist
+import com.example.model.Episode
 import com.example.model.SeriesGenre
 import com.example.model.TvChannel
 import com.example.model.TvSeries
@@ -37,10 +40,15 @@ class VexoraRepository(
     private val preloadedPublicChannelsFlow = MutableStateFlow<List<TvChannel>>(emptyList())
     private val archiveTotalFlow = MutableStateFlow(20_000)
 
+    val customMedia: Flow<List<TvSeries>> = dao.observeCustomMedia().map { list ->
+        list.map { it.toDomainSeries() }
+    }
+
     val allSeries: Flow<List<TvSeries>> = combine(
         archiveSeriesFlow,
-        resolvedCuratedFlow
-    ) { dynamicSeries, resolvedCurated ->
+        resolvedCuratedFlow,
+        customMedia
+    ) { dynamicSeries, resolvedCurated, ownMedia ->
         val updatedCurated = CatalogDataSource.curatedSeries.map { series ->
             val resolved = resolvedCurated[series.id]
             if (resolved != null) {
@@ -53,7 +61,7 @@ class VexoraRepository(
                 series
             }
         }
-        (updatedCurated + dynamicSeries).distinctBy { it.id }
+        (ownMedia + updatedCurated + dynamicSeries).distinctBy { it.id }
     }
 
     val archiveTotalAvailable: Flow<Int> = archiveTotalFlow
@@ -184,11 +192,37 @@ class VexoraRepository(
         return archiveSeriesFlow.value.find { it.id == seriesId }
     }
 
+    suspend fun addPersonalMedia(
+        title: String,
+        genre: SeriesGenre,
+        mediaUrl: String,
+        notes: String
+    ): Result<Unit> = runCatching {
+        val cleanTitle = title.trim()
+        val cleanUrl = mediaUrl.trim()
+        require(cleanTitle.isNotEmpty()) { "Ingresa un título para tu película o video" }
+        require(cleanUrl.isNotEmpty()) { "Selecciona un archivo o ingresa un enlace válido" }
+        val id = "own_${UUID.randomUUID().toString().take(10)}"
+        dao.insertCustomMedia(
+            CustomMediaEntity(
+                id = id,
+                title = cleanTitle,
+                genreName = genre.name,
+                mediaUrl = cleanUrl,
+                notes = notes.trim().ifBlank { "Copia propia agregada por el usuario" }
+            )
+        )
+    }
+
+    suspend fun deletePersonalMedia(mediaId: String): Result<Unit> = runCatching {
+        dao.deleteCustomMedia(mediaId)
+    }
+
     suspend fun loadArchiveSeriesPage(page: Int, genre: SeriesGenre): Result<Int> {
         return archiveFetcher.fetchPublicDomainSeriesPage(
             page = page,
             genreFilter = genre,
-            rows = 50
+            rows = 100
         ).map { pageResult ->
             if (pageResult.totalAvailable > archiveTotalFlow.value) {
                 archiveTotalFlow.value = pageResult.totalAvailable
@@ -485,6 +519,37 @@ class VexoraRepository(
             isLive = true,
             isCustom = true,
             playlistId = playlistId
+        )
+    }
+
+    private fun CustomMediaEntity.toDomainSeries(): TvSeries {
+        val parsedGenre = runCatching { SeriesGenre.valueOf(genreName) }
+            .getOrDefault(SeriesGenre.MOVIES)
+        return TvSeries(
+            id = id,
+            title = title,
+            genre = parsedGenre,
+            year = 2026,
+            ratingLabel = "Propia",
+            creator = "Mi copia propia",
+            synopsis = notes,
+            posterResId = R.drawable.img_series_retro,
+            bannerResId = R.drawable.img_hero_cosmos,
+            episodesLoaded = true,
+            countryCode = "all",
+            episodes = listOf(
+                Episode(
+                    id = "${id}_ep_1",
+                    seriesId = id,
+                    season = 1,
+                    episodeNumber = 1,
+                    title = title,
+                    description = notes,
+                    durationLabel = "Propia",
+                    durationSeconds = 3600L,
+                    streamUrl = mediaUrl
+                )
+            )
         )
     }
 }

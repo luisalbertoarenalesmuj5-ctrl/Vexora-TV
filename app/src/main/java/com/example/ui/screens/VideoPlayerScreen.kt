@@ -81,6 +81,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,6 +97,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -145,9 +147,11 @@ fun VideoPlayerScreen(
     onSelectChannel: (TvChannel) -> Unit,
     onSelectEpisode: (Episode) -> Unit,
     onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit,
+    keepScreenOnEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val activity = remember(context) { context.findActivity() }
 
     var activeUrl by remember(streamUrl) { mutableStateOf(streamUrl) }
@@ -187,8 +191,10 @@ fun VideoPlayerScreen(
             .setReadTimeoutMs(15_000)
             .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
 
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+
         ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .build()
             .apply {
                 playWhenReady = true
@@ -209,25 +215,58 @@ fun VideoPlayerScreen(
 
     // Apply playback speed & per-language voice pitch in real time
     val activeVoicePreset = voiceSettings.activeVoicePreset()
-    LaunchedEffect(playbackSpeed, isChannel, activeVoicePreset) {
+    val currentPitch by rememberUpdatedState(activeVoicePreset.pitch)
+    val currentSpeedValue by rememberUpdatedState(if (isChannel) 1.0f else playbackSpeed)
+    val currentTargetLanguage by rememberUpdatedState(voiceSettings.selectedLanguage.code)
+
+    LaunchedEffect(playbackSpeed, isChannel, activeVoicePreset, activeUrl) {
         val speed = if (isChannel) 1.0f else playbackSpeed
         exoPlayer.playbackParameters = PlaybackParameters(speed, activeVoicePreset.pitch)
     }
 
-    // Apply preferred audio language across multi-audio streams
-    LaunchedEffect(voiceSettings.selectedLanguage) {
+    // Apply preferred audio & subtitle language across multi-audio / captioned streams
+    LaunchedEffect(voiceSettings.selectedLanguage, activeUrl) {
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
             .buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setPreferredAudioLanguage(voiceSettings.selectedLanguage.code)
+            .setPreferredTextLanguage(voiceSettings.selectedLanguage.code)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .build()
+    }
+
+    // Keep screen active during video playback
+    DisposableEffect(hostView, keepScreenOnEnabled, isPlaying, isBuffering) {
+        val previous = hostView.keepScreenOn
+        hostView.keepScreenOn = keepScreenOnEnabled || isPlaying || isBuffering
+        onDispose {
+            hostView.keepScreenOn = previous
+        }
     }
 
     // Listen to Player events
     DisposableEffect(exoPlayer, fallbackStreamUrl) {
         val listener = object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
-                audioTracks = extractAudioTracks(tracks)
+                val parsed = extractAudioTracks(tracks)
+                audioTracks = parsed
+                val desiredTrack = parsed.firstOrNull {
+                    it.languageCode?.lowercase()?.startsWith(currentTargetLanguage) == true
+                }
+                if (desiredTrack != null && !desiredTrack.isSelected) {
+                    val audioGroup = tracks.groups
+                        .filter { it.type == C.TRACK_TYPE_AUDIO }
+                        .getOrNull(desiredTrack.groupIndex)
+                    if (audioGroup != null) {
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                            .buildUpon()
+                            .setOverrideForType(
+                                TrackSelectionOverride(audioGroup.mediaTrackGroup, desiredTrack.trackIndex)
+                            )
+                            .build()
+                    }
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -235,6 +274,7 @@ fun VideoPlayerScreen(
                 if (playbackState == Player.STATE_READY) {
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
                     errorMessage = null
+                    exoPlayer.playbackParameters = PlaybackParameters(currentSpeedValue, currentPitch)
                 } else if (playbackState == Player.STATE_ENDED) {
                     val next = currentNextEpisode
                     if (!isChannel && currentAutoPlayNext && next != null) {
@@ -343,6 +383,8 @@ fun VideoPlayerScreen(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         useController = false
+                        keepScreenOn = true
+                        subtitleView?.visibility = android.view.View.VISIBLE
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -355,6 +397,7 @@ fun VideoPlayerScreen(
                     if (view.player !== exoPlayer) {
                         view.player = exoPlayer
                     }
+                    view.keepScreenOn = keepScreenOnEnabled || isPlaying || isBuffering
                     view.resizeMode = if (zoomToFill) {
                         AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     } else {

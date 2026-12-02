@@ -21,7 +21,7 @@ enum class ChannelCategory(val labelEs: String) {
 enum class SeriesGenre(val labelEs: String) {
     ALL("Todas"),
     MOVIES("Películas"),
-    HORROR("Terror Clásico"),
+    HORROR("Terror"),
     SCI_FI("Ciencia Ficción"),
     ANIMATION("Animación"),
     MYSTERY("Misterio y Cine"),

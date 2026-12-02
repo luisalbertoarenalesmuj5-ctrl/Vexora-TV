@@ -50,4 +50,13 @@ interface VexoraDao {
 
     @Query("DELETE FROM custom_channels WHERE playlistId = :playlistId")
     suspend fun deleteChannelsForPlaylist(playlistId: String)
+
+    @Query("SELECT * FROM custom_media ORDER BY addedAt DESC")
+    fun observeCustomMedia(): Flow<List<CustomMediaEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCustomMedia(media: CustomMediaEntity)
+
+    @Query("DELETE FROM custom_media WHERE id = :mediaId")
+    suspend fun deleteCustomMedia(mediaId: String)
 }

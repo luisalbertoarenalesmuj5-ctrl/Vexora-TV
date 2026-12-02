@@ -74,6 +74,7 @@ fun SeriesScreen(
     onOpenSeries: (TvSeries) -> Unit,
     onLoadMoreSeries: () -> Unit,
     onCountryClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var groupByGenreMode by remember { mutableStateOf(false) }
@@ -115,7 +116,8 @@ fun SeriesScreen(
             userEmail = userEmail,
             userPhotoUrl = userPhotoUrl,
             selectedCountry = uiState.selectedCountry,
-            onCountryClick = onCountryClick
+            onCountryClick = onCountryClick,
+            onSettingsClick = onSettingsClick
         )
 
         if (uiState.isLoadingCountry) {
@@ -343,7 +345,7 @@ private fun LoadMoreArchiveSeriesCard(
                 color = TextPrimary
             )
             Text(
-                text = "Desliza hacia abajo o pulsa el botón para añadir 50 películas buenas, terror clásico y series gratis más.",
+                text = "Desliza hacia abajo o pulsa el botón para añadir 100 películas buenas, terror clásico y series gratis más.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
@@ -373,7 +375,7 @@ private fun LoadMoreArchiveSeriesCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Cargar +50 películas y series gratis", color = ObsidianBg)
+                    Text("Cargar +100 películas y series gratis", color = ObsidianBg)
                 }
             }
         }

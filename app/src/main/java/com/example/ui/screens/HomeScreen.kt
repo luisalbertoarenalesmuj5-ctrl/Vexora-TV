@@ -100,6 +100,7 @@ fun HomeScreen(
     onOpenImportM3u: () -> Unit,
     onLoadMoreSeries: () -> Unit,
     onCountryClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val highlights = uiState.featuredHighlights
@@ -299,6 +300,7 @@ fun HomeScreen(
                     userPhotoUrl = userPhotoUrl,
                     selectedCountry = uiState.selectedCountry,
                     onCountryClick = onCountryClick,
+                    onSettingsClick = onSettingsClick,
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
 

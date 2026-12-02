@@ -168,6 +168,43 @@ fun VoiceLanguageSheet(
                 }
             }
 
+            item {
+                val hasMatchingTrack = audioTracks.any {
+                    it.languageCode?.lowercase()?.startsWith(selectedLang.code) == true
+                }
+                val detectedSummary = audioTracks
+                    .map { it.label }
+                    .distinct()
+                    .take(2)
+                    .joinToString(", ")
+                    .ifBlank { "Única pista original" }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (hasMatchingTrack) {
+                        VexoraCyan.copy(alpha = 0.14f)
+                    } else {
+                        VexoraAmber.copy(alpha = 0.12f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasMatchingTrack) VexoraCyan.copy(alpha = 0.6f) else VexoraAmber.copy(alpha = 0.55f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (hasMatchingTrack) {
+                            "Pista en ${selectedLang.labelEs} detectada y priorizada automáticamente ✓"
+                        } else {
+                            "Audio del archivo: $detectedSummary. El cambiador modifica el tono de voz (${activePreset.labelEs}) y prioriza subtítulos en ${selectedLang.labelEs} si el video los incluye."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             // 1. Language selector
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -379,7 +416,7 @@ fun VoiceLanguageSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Probar voz en ${selectedLang.labelEs} (${activePreset.labelEs})",
+                                text = "Escuchar narración en ${selectedLang.labelEs} (${activePreset.labelEs})",
                                 color = ObsidianBg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

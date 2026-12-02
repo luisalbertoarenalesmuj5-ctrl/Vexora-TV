@@ -65,6 +65,7 @@ fun LiveTvScreen(
     onLoadPublicChannels: () -> Unit,
     onOpenImportM3u: () -> Unit,
     onCountryClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -79,7 +80,8 @@ fun LiveTvScreen(
             userEmail = userEmail,
             userPhotoUrl = userPhotoUrl,
             selectedCountry = uiState.selectedCountry,
-            onCountryClick = onCountryClick
+            onCountryClick = onCountryClick,
+            onSettingsClick = onSettingsClick
         )
 
         if (uiState.isLoadingCountry) {

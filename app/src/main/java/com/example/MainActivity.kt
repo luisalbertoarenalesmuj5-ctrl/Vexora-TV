@@ -35,6 +35,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
@@ -72,8 +74,11 @@ import com.example.ui.auth.attemptAutoSignIn
 import com.example.ui.auth.authStateFlow
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountProfileDialog
+import com.example.ui.components.AddPersonalMediaDialog
 import com.example.ui.components.CountryPickerSheet
 import com.example.ui.components.ImportM3uDialog
+import com.example.ui.components.SettingsSheet
+import com.example.ui.components.VoiceLanguageSheet
 import com.example.ui.navigation.HomeRoute
 import com.example.ui.navigation.LiveTvRoute
 import com.example.ui.navigation.MyListRoute
@@ -217,9 +222,27 @@ fun VexoraTvApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
 
+    val context = LocalContext.current
+    val hostView = LocalView.current
+    val prefs = remember(context) { context.getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE) }
+    var keepScreenOn by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("keep_screen_on", true))
+    }
+
+    DisposableEffect(hostView, keepScreenOn) {
+        val prev = hostView.keepScreenOn
+        hostView.keepScreenOn = keepScreenOn
+        onDispose {
+            hostView.keepScreenOn = prev
+        }
+    }
+
     var showImportDialog by remember { mutableStateOf(false) }
+    var showPersonalMediaDialog by remember { mutableStateOf(false) }
     var showAccountDialog by remember { mutableStateOf(false) }
     var showCountrySheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showGlobalVoiceSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val userEmail = uiState.userProfile?.email ?: currentUser?.email
@@ -452,7 +475,8 @@ fun VexoraTvApp(
                                 },
                                 onOpenImportM3u = { showImportDialog = true },
                                 onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() },
-                                onCountryClick = { showCountrySheet = true }
+                                onCountryClick = { showCountrySheet = true },
+                                onSettingsClick = { showSettingsSheet = true }
                             )
                         }
 
@@ -473,7 +497,8 @@ fun VexoraTvApp(
                                 onToggleFavorite = viewModel::toggleChannelFavorite,
                                 onLoadPublicChannels = viewModel::loadPublicSpanishChannels,
                                 onOpenImportM3u = { showImportDialog = true },
-                                onCountryClick = { showCountrySheet = true }
+                                onCountryClick = { showCountrySheet = true },
+                                onSettingsClick = { showSettingsSheet = true }
                             )
                         }
 
@@ -489,7 +514,8 @@ fun VexoraTvApp(
                                     navController.navigate(SeriesDetailRoute(seriesId = series.id))
                                 },
                                 onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() },
-                                onCountryClick = { showCountrySheet = true }
+                                onCountryClick = { showCountrySheet = true },
+                                onSettingsClick = { showSettingsSheet = true }
                             )
                         }
 
@@ -527,7 +553,24 @@ fun VexoraTvApp(
                                     viewModel.deletePlaylist(playlist.id)
                                 },
                                 onExploreChannels = { navigateTopLevel(LiveTvRoute) },
-                                onCountryClick = { showCountrySheet = true }
+                                onCountryClick = { showCountrySheet = true },
+                                onOpenAddPersonalMedia = { showPersonalMediaDialog = true },
+                                onPlayPersonalMedia = { media ->
+                                    val firstEp = media.episodes.firstOrNull()
+                                    if (firstEp != null) {
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "EPISODE",
+                                                itemId = firstEp.id,
+                                                seriesId = media.id
+                                            )
+                                        )
+                                    }
+                                },
+                                onDeletePersonalMedia = { mediaId ->
+                                    viewModel.deletePersonalMedia(mediaId)
+                                },
+                                onSettingsClick = { showSettingsSheet = true }
                             )
                         }
 
@@ -619,7 +662,8 @@ fun VexoraTvApp(
                                         }
                                     },
                                     onSelectEpisode = {},
-                                    onSaveProgress = { _, _ -> }
+                                    onSaveProgress = { _, _ -> },
+                                    keepScreenOnEnabled = keepScreenOn
                                 )
                             } else {
                                 val series = route.seriesId?.let { id ->
@@ -665,7 +709,8 @@ fun VexoraTvApp(
                                     },
                                     onSaveProgress = { pos, dur ->
                                         viewModel.saveEpisodeProgress(series, episode, pos, dur)
-                                    }
+                                    },
+                                    keepScreenOnEnabled = keepScreenOn
                                 )
                             }
                         }
@@ -717,6 +762,54 @@ fun VexoraTvApp(
             selectedCountry = uiState.selectedCountry,
             onSelectCountry = viewModel::selectCountry,
             onDismiss = { showCountrySheet = false }
+        )
+    }
+
+    if (showPersonalMediaDialog) {
+        AddPersonalMediaDialog(
+            onDismiss = { showPersonalMediaDialog = false },
+            onSave = { title, genre, mediaUrl, notes ->
+                viewModel.addPersonalMedia(
+                    title = title,
+                    genre = genre,
+                    mediaUrl = mediaUrl,
+                    notes = notes
+                )
+                showPersonalMediaDialog = false
+            }
+        )
+    }
+
+    if (showSettingsSheet) {
+        SettingsSheet(
+            keepScreenOn = keepScreenOn,
+            selectedCountry = uiState.selectedCountry,
+            voiceSettings = uiState.voiceSettings,
+            onToggleKeepScreenOn = { enabled ->
+                keepScreenOn = enabled
+                prefs.edit().putBoolean("keep_screen_on", enabled).apply()
+            },
+            onSelectCountry = viewModel::selectCountry,
+            onOpenVoiceChanger = {
+                showSettingsSheet = false
+                showGlobalVoiceSheet = true
+            },
+            onDismiss = { showSettingsSheet = false }
+        )
+    }
+
+    if (showGlobalVoiceSheet) {
+        VoiceLanguageSheet(
+            videoTitle = "Vexora TV",
+            videoSubtitle = "Configuración global de idioma y voz",
+            audioTracks = emptyList(),
+            settings = uiState.voiceSettings,
+            onDismiss = { showGlobalVoiceSheet = false },
+            onSelectLanguage = viewModel::selectAudioLanguage,
+            onSelectVoicePreset = viewModel::selectVoicePresetForLanguage,
+            onSelectTtsVoice = viewModel::selectTtsVoiceForLanguage,
+            onSelectAudioTrack = {},
+            onResetAll = viewModel::resetVoiceSettings
         )
     }
 }

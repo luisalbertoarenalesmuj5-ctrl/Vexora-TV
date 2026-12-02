@@ -46,3 +46,13 @@ data class CustomChannelEntity(
     val streamUrl: String,
     val logoUrl: String?
 )
+
+@Entity(tableName = "custom_media")
+data class CustomMediaEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val genreName: String,
+    val mediaUrl: String,
+    val notes: String,
+    val addedAt: Long = System.currentTimeMillis()
+)
