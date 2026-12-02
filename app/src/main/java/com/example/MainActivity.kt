@@ -785,10 +785,13 @@ fun VexoraTvApp(
             keepScreenOn = keepScreenOn,
             selectedCountry = uiState.selectedCountry,
             voiceSettings = uiState.voiceSettings,
+            appUpdateState = uiState.appUpdateState,
             onToggleKeepScreenOn = { enabled ->
                 keepScreenOn = enabled
                 prefs.edit().putBoolean("keep_screen_on", enabled).apply()
             },
+            onCheckForUpdates = { viewModel.checkForAppUpdates(context) },
+            onSyncCatalog = { viewModel.syncCatalogFromSettings() },
             onSelectCountry = viewModel::selectCountry,
             onOpenVoiceChanger = {
                 showSettingsSheet = false

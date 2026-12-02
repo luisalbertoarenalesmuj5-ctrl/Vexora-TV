@@ -1,11 +1,14 @@
 package com.example.ui
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CatalogDataSource
 import com.example.data.VexoraRepository
 import com.example.data.local.FavoriteEntity
+import com.example.data.remote.AppUpdateChecker
+import com.example.data.remote.AppUpdateUiState
 import com.example.model.AudioLanguageOption
 import com.example.model.ChannelCategory
 import com.example.model.CloudUserProfile
@@ -61,7 +64,8 @@ data class VexoraUiState(
     val archiveStatusMessage: String? = null,
     val voiceSettings: VoiceLanguageSettings = VoiceLanguageSettings(),
     val selectedCountry: CountryRegion = CountryRegion.ALL,
-    val isLoadingCountry: Boolean = false
+    val isLoadingCountry: Boolean = false,
+    val appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle
 ) {
     val countryChannels: List<TvChannel>
         get() = if (selectedCountry == CountryRegion.ALL) {
@@ -145,6 +149,8 @@ class VexoraViewModel(
     private val voiceSettingsFlow = MutableStateFlow(VoiceLanguageSettings())
     private val selectedCountryFlow = MutableStateFlow(CountryRegion.ALL)
     private val isLoadingCountryFlow = MutableStateFlow(false)
+    private val appUpdateStateFlow = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
+    private val appUpdateChecker = AppUpdateChecker()
     private val genrePageMap = mutableMapOf<SeriesGenre, Int>()
     private val countryPageMap = mutableMapOf<CountryRegion, Int>()
     private var archiveSearchJob: Job? = null
@@ -291,9 +297,10 @@ class VexoraViewModel(
         voiceSettingsFlow,
         selectedCountryFlow,
         isLoadingCountryFlow,
-        repository.customMedia
-    ) { voiceSettings, country, loadingCountry, ownMedia ->
-        ExtraUiParams(voiceSettings, country, loadingCountry, ownMedia)
+        repository.customMedia,
+        appUpdateStateFlow
+    ) { voiceSettings, country, loadingCountry, ownMedia, appUpdateState ->
+        ExtraUiParams(voiceSettings, country, loadingCountry, ownMedia, appUpdateState)
     }
 
     val uiState: StateFlow<VexoraUiState> = combine(
@@ -346,7 +353,8 @@ class VexoraViewModel(
             archiveStatusMessage = archiveUi.statusMessage,
             voiceSettings = extra.voiceSettings,
             selectedCountry = extra.country,
-            isLoadingCountry = extra.isLoadingCountry
+            isLoadingCountry = extra.isLoadingCountry,
+            appUpdateState = extra.appUpdateState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -370,6 +378,36 @@ class VexoraViewModel(
 
     fun dismissArchiveStatus() {
         archiveUiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun checkForAppUpdates(context: Context) {
+        if (appUpdateStateFlow.value is AppUpdateUiState.Checking) return
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            appUpdateStateFlow.value = AppUpdateUiState.Checking
+            appUpdateChecker.checkForUpdates(appContext)
+                .onSuccess { result ->
+                    appUpdateStateFlow.value = if (result.isUpdateAvailable) {
+                        AppUpdateUiState.UpdateAvailable(result)
+                    } else {
+                        AppUpdateUiState.UpToDate(result)
+                    }
+                }
+                .onFailure { err ->
+                    Log.w("VexoraVM", "Error checking app update", err)
+                    appUpdateStateFlow.value = AppUpdateUiState.Error(
+                        err.localizedMessage ?: "No se pudo consultar las actualizaciones"
+                    )
+                }
+        }
+    }
+
+    fun syncCatalogFromSettings() {
+        preloadInitialCatalog()
+        preloadPublicChannels()
+        archiveUiState.update {
+            it.copy(statusMessage = "Catálogo de canales y películas sincronizado en la app")
+        }
     }
 
     fun selectAudioLanguage(language: AudioLanguageOption) {
@@ -742,7 +780,8 @@ class VexoraViewModel(
         val voiceSettings: VoiceLanguageSettings,
         val country: CountryRegion,
         val isLoadingCountry: Boolean,
-        val personalMedia: List<TvSeries>
+        val personalMedia: List<TvSeries>,
+        val appUpdateState: AppUpdateUiState
     )
 
     private data class PublicFeedSpec(
