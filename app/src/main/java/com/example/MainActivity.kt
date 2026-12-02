@@ -19,10 +19,12 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -86,12 +88,14 @@ import com.example.ui.navigation.PlayerRoute
 import com.example.ui.navigation.SearchRoute
 import com.example.ui.navigation.SeriesDetailRoute
 import com.example.ui.navigation.SeriesRoute
+import com.example.ui.navigation.SettingsRoute
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LiveTvScreen
 import com.example.ui.screens.MyListScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SeriesDetailScreen
 import com.example.ui.screens.SeriesScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VideoPlayerScreen
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
@@ -311,6 +315,13 @@ fun VexoraTvApp(
                 unselectedIcon = Icons.Outlined.BookmarkBorder,
                 route = MyListRoute,
                 testTag = "nav_mylist"
+            ),
+            TopLevelDestination(
+                label = "Ajustes",
+                selectedIcon = Icons.Filled.Settings,
+                unselectedIcon = Icons.Outlined.Settings,
+                route = SettingsRoute,
+                testTag = "nav_settings"
             )
         )
     }
@@ -319,7 +330,8 @@ fun VexoraTvApp(
         dest.hasRoute<HomeRoute>() ||
             dest.hasRoute<LiveTvRoute>() ||
             dest.hasRoute<SeriesRoute>() ||
-            dest.hasRoute<MyListRoute>()
+            dest.hasRoute<MyListRoute>() ||
+            dest.hasRoute<SettingsRoute>()
     } ?: true
 
     fun navigateTopLevel(route: Any) {
@@ -356,6 +368,7 @@ fun VexoraTvApp(
                                 is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
                                 is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
                                 is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
+                                is SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
                                 else -> false
                             }
                             NavigationBarItem(
@@ -367,7 +380,7 @@ fun VexoraTvApp(
                                         contentDescription = dest.label
                                     )
                                 },
-                                label = { Text(dest.label) },
+                                label = { Text(text = dest.label, maxLines = 1, softWrap = false) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = VexoraCyan,
                                     selectedTextColor = VexoraCyan,
@@ -398,6 +411,7 @@ fun VexoraTvApp(
                                 is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
                                 is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
                                 is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
+                                is SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
                                 else -> false
                             }
                             NavigationRailItem(
@@ -571,6 +585,28 @@ fun VexoraTvApp(
                                     viewModel.deletePersonalMedia(mediaId)
                                 },
                                 onSettingsClick = { showSettingsSheet = true }
+                            )
+                        }
+
+                        composable<SettingsRoute> {
+                            SettingsScreen(
+                                userEmail = userEmail,
+                                userPhotoUrl = userPhotoUrl,
+                                keepScreenOn = keepScreenOn,
+                                selectedCountry = uiState.selectedCountry,
+                                voiceSettings = uiState.voiceSettings,
+                                appUpdateState = uiState.appUpdateState,
+                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onAccountClick = { showAccountDialog = true },
+                                onCountryClick = { showCountrySheet = true },
+                                onToggleKeepScreenOn = { enabled ->
+                                    keepScreenOn = enabled
+                                    prefs.edit().putBoolean("keep_screen_on", enabled).apply()
+                                },
+                                onCheckForUpdates = { viewModel.checkForAppUpdates(context) },
+                                onSyncCatalog = { viewModel.syncCatalogFromSettings() },
+                                onSelectCountry = viewModel::selectCountry,
+                                onOpenVoiceChanger = { showGlobalVoiceSheet = true }
                             )
                         }
 
@@ -748,6 +784,10 @@ fun VexoraTvApp(
             onConnectGoogleClick = {
                 showAccountDialog = false
                 onConnectGoogle()
+            },
+            onOpenSettingsClick = {
+                showAccountDialog = false
+                navigateTopLevel(SettingsRoute)
             },
             onDismiss = { showAccountDialog = false },
             onSignOutClick = {

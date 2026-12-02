@@ -45,6 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +86,47 @@ fun SettingsSheet(
     onOpenVoiceChanger: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = ObsidianSurfaceElevated
+    ) {
+        SettingsPanelContent(
+            keepScreenOn = keepScreenOn,
+            selectedCountry = selectedCountry,
+            voiceSettings = voiceSettings,
+            appUpdateState = appUpdateState,
+            onToggleKeepScreenOn = onToggleKeepScreenOn,
+            onCheckForUpdates = onCheckForUpdates,
+            onSyncCatalog = onSyncCatalog,
+            onSelectCountry = { country ->
+                onSelectCountry(country)
+                onDismiss()
+            },
+            onOpenVoiceChanger = onOpenVoiceChanger,
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .testTag("settings_sheet")
+        )
+    }
+}
+
+@Composable
+fun SettingsPanelContent(
+    keepScreenOn: Boolean,
+    selectedCountry: CountryRegion,
+    voiceSettings: VoiceLanguageSettings,
+    appUpdateState: AppUpdateUiState,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onSyncCatalog: () -> Unit,
+    onSelectCountry: (CountryRegion) -> Unit,
+    onOpenVoiceChanger: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     var selectedContinent by remember(selectedCountry) {
         mutableStateOf(
             if (selectedCountry == CountryRegion.ALL) ContinentRegion.ALL else selectedCountry.continent
@@ -101,51 +143,44 @@ fun SettingsSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = ObsidianSurfaceElevated
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .testTag("settings_sheet"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = null,
-                        tint = VexoraCyan
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = null,
+                    tint = VexoraCyan
+                )
+                Column {
+                    Text(
+                        text = "Configuración",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary
                     )
-                    Column {
-                        Text(
-                            text = "Configuración",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "Actualizaciones, pantalla activa, regiones y voz",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
+                    Text(
+                        text = "Actualizaciones, pantalla activa, regiones y voz",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
                 }
             }
+        }
 
-            // 1. In-app Update Verification Card (no external browser redirect)
-            item {
-                AppUpdateSectionCard(
-                    updateState = appUpdateState,
-                    onCheckForUpdates = onCheckForUpdates,
-                    onSyncCatalog = onSyncCatalog
-                )
-            }
+        // 1. In-app Update Verification Card (no external browser redirect)
+        item {
+            AppUpdateSectionCard(
+                updateState = appUpdateState,
+                onCheckForUpdates = onCheckForUpdates,
+                onSyncCatalog = onSyncCatalog
+            )
+        }
 
             // 1. Keep screen on toggle
             item {
@@ -311,7 +346,6 @@ fun SettingsSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             onSelectCountry(country)
-                            onDismiss()
                         }
                         .testTag("settings_country_${country.code}")
                 ) {
@@ -358,7 +392,6 @@ fun SettingsSheet(
                 }
             }
         }
-    }
 }
 
 @Composable

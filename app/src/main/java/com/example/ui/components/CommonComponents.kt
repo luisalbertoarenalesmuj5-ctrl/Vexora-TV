@@ -282,6 +282,7 @@ fun AccountProfileDialog(
     playlistsCount: Int,
     isGuestMode: Boolean = false,
     onConnectGoogleClick: () -> Unit = {},
+    onOpenSettingsClick: () -> Unit = {},
     onDismiss: () -> Unit,
     onSignOutClick: () -> Unit
 ) {
@@ -397,6 +398,25 @@ fun AccountProfileDialog(
                     AccountStatPill("Favoritos", favoritesCount.toString(), Modifier.weight(1f))
                     AccountStatPill("Historial", historyCount.toString(), Modifier.weight(1f))
                     AccountStatPill("Listas M3U", playlistsCount.toString(), Modifier.weight(1f))
+                }
+
+                OutlinedButton(
+                    onClick = onOpenSettingsClick,
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("account_open_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = null,
+                        tint = VexoraCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Configuración y actualizaciones", color = VexoraCyan)
                 }
             }
         },

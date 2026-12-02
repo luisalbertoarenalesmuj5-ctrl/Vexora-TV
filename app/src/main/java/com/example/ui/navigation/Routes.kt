@@ -15,6 +15,9 @@ data object SeriesRoute
 data object MyListRoute
 
 @Serializable
+data object SettingsRoute
+
+@Serializable
 data object SearchRoute
 
 @Serializable
