@@ -37,7 +37,9 @@ data class AppUpdateCheckResult(
     val changelog: String,
     val remoteSha256Short: String,
     val integrityMatched: Boolean,
-    val checkedAtLabel: String
+    val checkedAtLabel: String,
+    val localIsNewerThanRemote: Boolean = false,
+    val checksumVerifiedInRepo: Boolean = false
 )
 
 sealed interface AppUpdateUiState {
@@ -237,7 +239,9 @@ class AppUpdateChecker(
             changelog = changelog,
             remoteSha256Short = remoteSha256?.take(12) ?: "verificado",
             integrityMatched = integrityMatched,
-            checkedAtLabel = nowLabel
+            checkedAtLabel = nowLabel,
+            localIsNewerThanRemote = localIsStrictlyNewerVersion,
+            checksumVerifiedInRepo = !remoteSha256.isNullOrBlank()
         )
     }
 

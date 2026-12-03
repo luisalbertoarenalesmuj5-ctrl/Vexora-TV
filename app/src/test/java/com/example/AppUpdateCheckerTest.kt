@@ -175,6 +175,7 @@ class AppUpdateCheckerTest {
         )
 
         assertFalse(result.isUpdateAvailable)
+        assertTrue(result.checksumVerifiedInRepo)
         assertEquals("debug-apk-build-10-1", result.remoteTag)
         assertEquals("b483898c1380", result.remoteSha256Short)
     }
@@ -202,6 +203,8 @@ class AppUpdateCheckerTest {
         )
 
         assertTrue(result.isUpdateAvailable)
+        assertFalse(result.localIsNewerThanRemote)
+        assertTrue(result.checksumVerifiedInRepo)
         assertEquals(2, result.remoteVersionCode)
         assertEquals("1.1.0", result.remoteVersionName)
         assertTrue(result.changelog.contains("Vexora TV v1.1.0"))

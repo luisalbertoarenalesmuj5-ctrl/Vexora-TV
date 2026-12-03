@@ -1,7 +1,13 @@
 package com.example.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +30,8 @@ import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Public
@@ -31,6 +40,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,7 +66,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.remote.AppUpdateUiState
@@ -66,6 +82,7 @@ import com.example.model.VoiceLanguageSettings
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianSurfaceBright
 import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -510,68 +527,180 @@ private fun AppUpdateSectionCard(
     onCheckForUpdates: () -> Unit,
     onSyncCatalog: () -> Unit
 ) {
-    val borderColor = when (updateState) {
-        is AppUpdateUiState.Checking -> VexoraCyan.copy(alpha = 0.7f)
-        is AppUpdateUiState.UpToDate -> VexoraCyan.copy(alpha = 0.65f)
-        is AppUpdateUiState.UpdateAvailable -> VexoraAmber.copy(alpha = 0.75f)
-        is AppUpdateUiState.Error -> VexoraLiveRed.copy(alpha = 0.65f)
-        AppUpdateUiState.Idle -> DividerSubtle
+    val context = LocalContext.current
+    var copiedSha by remember(updateState) { mutableStateOf(false) }
+
+    val targetAccent = when (updateState) {
+        is AppUpdateUiState.Checking -> VexoraCyan
+        is AppUpdateUiState.UpToDate -> VexoraCyan
+        is AppUpdateUiState.UpdateAvailable -> VexoraAmber
+        is AppUpdateUiState.Error -> VexoraLiveRed
+        AppUpdateUiState.Idle -> VexoraCyan
     }
+    val animatedAccent by animateColorAsState(
+        targetValue = targetAccent,
+        animationSpec = tween(durationMillis = 280),
+        label = "update_card_accent"
+    )
 
     val statusIcon = when (updateState) {
         is AppUpdateUiState.UpToDate -> Icons.Filled.Verified
         is AppUpdateUiState.UpdateAvailable -> Icons.Filled.NewReleases
         is AppUpdateUiState.Error -> Icons.Filled.ErrorOutline
+        is AppUpdateUiState.Checking -> Icons.Filled.CloudDone
         else -> Icons.Filled.SystemUpdate
     }
 
-    val iconTint = when (updateState) {
-        is AppUpdateUiState.UpdateAvailable -> VexoraAmber
-        is AppUpdateUiState.Error -> VexoraLiveRed
-        else -> VexoraCyan
+    val statusBadgeText = when (updateState) {
+        AppUpdateUiState.Idle -> "GITHUB ACTIVO"
+        AppUpdateUiState.Checking -> "VERIFICANDO"
+        is AppUpdateUiState.UpToDate -> "AL DÍA ✓"
+        is AppUpdateUiState.UpdateAvailable -> "NUEVA VERSIÓN"
+        is AppUpdateUiState.Error -> "SIN CONEXIÓN"
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = ObsidianSurface,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(
+            width = 1.2.dp,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    animatedAccent.copy(alpha = if (updateState is AppUpdateUiState.Idle) 0.48f else 0.85f),
+                    VexoraViolet.copy(alpha = 0.55f),
+                    animatedAccent.copy(alpha = 0.72f)
+                )
+            )
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("settings_update_card")
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            animatedAccent.copy(alpha = 0.08f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Header row with glowing icon tile + live GitHub sync status badge
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = iconTint.copy(alpha = 0.14f),
-                    modifier = Modifier.size(42.dp)
+                    color = animatedAccent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, animatedAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = statusIcon,
                             contentDescription = null,
-                            tint = iconTint,
+                            tint = animatedAccent,
                             modifier = Modifier.size(22.dp)
                         )
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Actualización de Vexora TV",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "Actualizaciones • GitHub",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary
                     )
                     Text(
-                        text = "Versión instalada: v${BuildConfig.VERSION_NAME} (Comp. ${BuildConfig.VERSION_CODE})",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        text = "Validación oficial por versión y firma SHA-256",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = animatedAccent.copy(alpha = 0.15f),
+                    border = BorderStroke(1.dp, animatedAccent.copy(alpha = 0.5f))
+                ) {
+                    Text(
+                        text = statusBadgeText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = animatedAccent,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Dual telemetry pills: Installed vs GitHub Release
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ObsidianSurfaceElevated,
+                    border = BorderStroke(1.dp, DividerSubtle),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "INSTALADA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME} (Comp. ${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                val remoteSummary = when (updateState) {
+                    is AppUpdateUiState.UpToDate ->
+                        "v${updateState.info.remoteVersionName} • ${updateState.info.remoteTag}"
+                    is AppUpdateUiState.UpdateAvailable ->
+                        "v${updateState.info.remoteVersionName} • ${updateState.info.releaseSizeLabel}"
+                    is AppUpdateUiState.Checking -> "Consultando tag…"
+                    is AppUpdateUiState.Error -> "Sin respuesta"
+                    AppUpdateUiState.Idle -> "Canal oficial listo"
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ObsidianSurfaceElevated,
+                    border = BorderStroke(1.dp, animatedAccent.copy(alpha = 0.28f)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "GITHUB RELEASE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = remoteSummary,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = animatedAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -581,22 +710,43 @@ private fun AppUpdateSectionCard(
             ) { state ->
                 when (state) {
                     AppUpdateUiState.Idle -> {
-                        Text(
-                            text = "Comprueba directamente desde la app si hay una nueva compilación publicada en el repositorio oficial.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ObsidianSurfaceElevated.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, DividerSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = VexoraCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Comprueba al instante el último lanzamiento de GitHub y verifica la integridad SHA-256 sin salir de Vexora TV.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
                     }
 
                     AppUpdateUiState.Checking -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             LinearProgressIndicator(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(999.dp)),
                                 color = VexoraCyan,
                                 trackColor = ObsidianSurfaceElevated
                             )
                             Text(
-                                text = "Buscando actualización dentro de la aplicación…",
+                                text = "Conectando con GitHub Releases y validando huella SHA-256…",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = VexoraCyan
                             )
@@ -608,20 +758,20 @@ private fun AppUpdateSectionCard(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = VexoraCyan.copy(alpha = 0.10f),
-                            border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.35f)),
+                            border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.42f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
                                 modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = "Aplicación actualizada • Tu versión está al día",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    text = "Aplicación actualizada • Enlace GitHub verificado",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = VexoraCyan
                                 )
                                 Text(
-                                    text = "Último lanzamiento: ${info.releaseTitle} (${info.publishedAtLabel})",
+                                    text = "Lanzamiento: ${info.releaseTitle} (${info.publishedAtLabel})",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
                                 )
@@ -632,9 +782,11 @@ private fun AppUpdateSectionCard(
                                 )
                                 val integrityLabel = when {
                                     info.integrityMatched ->
-                                        "Integridad SHA-256 verificada ✓ (${info.localSha256Short})"
-                                    info.localVersionCode > info.remoteVersionCode ->
+                                        "Firma SHA-256 idéntica al lanzamiento oficial ✓ (${info.localSha256Short})"
+                                    info.localIsNewerThanRemote || info.localVersionCode > info.remoteVersionCode ->
                                         "Tu versión v${info.localVersionName} (Comp. ${info.localVersionCode}) es más reciente que ${info.remoteTag}"
+                                    info.checksumVerifiedInRepo ->
+                                        "Checksum del repositorio validado • Huella local ${info.localSha256Short}"
                                     else ->
                                         "Comprobado a las ${info.checkedAtLabel} • Compilación actual vigente (${info.localSha256Short})"
                                 }
@@ -652,20 +804,20 @@ private fun AppUpdateSectionCard(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = VexoraAmber.copy(alpha = 0.10f),
-                            border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.45f)),
+                            border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.50f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
                                 modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Text(
-                                    text = "Nueva actualización disponible: ${info.remoteTag}",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    text = "Nueva compilación en GitHub: ${info.releaseTitle}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = VexoraAmber
                                 )
                                 Text(
-                                    text = "Versión remota v${info.remoteVersionName} (${info.remoteVersionCode}) • ${info.releaseSizeLabel} • ${info.publishedAtLabel}",
+                                    text = "Versión v${info.remoteVersionName} (Comp. ${info.remoteVersionCode}) • ${info.releaseSizeLabel} • ${info.publishedAtLabel}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
                                 )
@@ -675,27 +827,67 @@ private fun AppUpdateSectionCard(
                                     color = TextSecondary
                                 )
                                 Text(
-                                    text = "Huella remota: ${info.remoteSha256Short} • Tu compilación: ${info.localSha256Short}",
+                                    text = "SHA-256 GitHub: ${info.remoteSha256Short} • Local: ${info.localSha256Short}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary
                                 )
-                                OutlinedButton(
-                                    onClick = onSyncCatalog,
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.7f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("settings_sync_catalog_button")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Refresh,
-                                        contentDescription = null,
-                                        tint = VexoraAmber,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Sincronizar catálogo en la app", color = VexoraAmber)
+                                    OutlinedButton(
+                                        onClick = onSyncCatalog,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.72f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("settings_sync_catalog_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Refresh,
+                                            contentDescription = null,
+                                            tint = VexoraAmber,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Sincronizar catálogo",
+                                            color = VexoraAmber,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(
+                                                ClipData.newPlainText(
+                                                    "Vexora TV Release Info",
+                                                    "${info.remoteTag} | v${info.remoteVersionName} | SHA-256: ${info.remoteSha256Short}"
+                                                )
+                                            )
+                                            copiedSha = true
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, DividerSubtle),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("settings_copy_release_sha_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (copiedSha) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                                            contentDescription = "Copiar referencia del lanzamiento",
+                                            tint = if (copiedSha) VexoraCyan else TextSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = if (copiedSha) "Copiado" else "SHA",
+                                            color = if (copiedSha) VexoraCyan else TextPrimary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -705,7 +897,7 @@ private fun AppUpdateSectionCard(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = VexoraLiveRed.copy(alpha = 0.10f),
-                            border = BorderStroke(1.dp, VexoraLiveRed.copy(alpha = 0.4f)),
+                            border = BorderStroke(1.dp, VexoraLiveRed.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -719,39 +911,122 @@ private fun AppUpdateSectionCard(
                 }
             }
 
-            Button(
-                onClick = onCheckForUpdates,
-                enabled = updateState !is AppUpdateUiState.Checking,
-                colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-                shape = RoundedCornerShape(12.dp),
+            // Ultra-Pro Sculpted Gradient Action Button
+            val isChecking = updateState is AppUpdateUiState.Checking
+            val buttonLeadColor = when (updateState) {
+                is AppUpdateUiState.UpdateAvailable -> VexoraAmber
+                is AppUpdateUiState.Error -> VexoraLiveRed
+                else -> VexoraCyan
+            }
+            val buttonTrailColor = when (updateState) {
+                is AppUpdateUiState.UpdateAvailable -> VexoraCyan
+                is AppUpdateUiState.Error -> VexoraViolet
+                else -> VexoraAmber
+            }
+            val buttonTitle = when (updateState) {
+                is AppUpdateUiState.Checking -> "Verificando lanzamiento en GitHub…"
+                is AppUpdateUiState.UpToDate -> "Verificar actualizaciones de nuevo"
+                is AppUpdateUiState.UpdateAvailable -> "Volver a verificar en GitHub"
+                is AppUpdateUiState.Error -> "Reintentar conexión con GitHub"
+                AppUpdateUiState.Idle -> "Buscar actualización en GitHub"
+            }
+            val buttonSubtitle = when (updateState) {
+                is AppUpdateUiState.Checking -> "Validando tag oficial y firma SHA-256"
+                is AppUpdateUiState.UpToDate -> "Última revisión: ${updateState.info.checkedAtLabel} • Sin cambios pendientes"
+                is AppUpdateUiState.UpdateAvailable -> "Actualización lista • ${updateState.info.remoteTag}"
+                is AppUpdateUiState.Error -> "Toca para comprobar nuevamente dentro de la app"
+                AppUpdateUiState.Idle -> "Comprobación rápida de versión y SHA-256"
+            }
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.Transparent,
+                border = BorderStroke(
+                    1.dp,
+                    if (isChecking) {
+                        VexoraCyan.copy(alpha = 0.55f)
+                    } else {
+                        Color.White.copy(alpha = 0.24f)
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 56.dp)
                     .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        brush = if (isChecking) {
+                            Brush.horizontalGradient(
+                                listOf(ObsidianSurfaceElevated, ObsidianSurfaceBright)
+                            )
+                        } else {
+                            Brush.horizontalGradient(
+                                listOf(buttonLeadColor, buttonTrailColor)
+                            )
+                        }
+                    )
+                    .clickable(
+                        enabled = !isChecking,
+                        role = Role.Button,
+                        onClick = onCheckForUpdates
+                    )
                     .testTag("settings_check_update_button")
             ) {
-                if (updateState is AppUpdateUiState.Checking) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = ObsidianBg
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Buscando actualización…", color = ObsidianBg)
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.SystemUpdate,
-                        contentDescription = null,
-                        tint = ObsidianBg,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    val buttonLabel = when (updateState) {
-                        is AppUpdateUiState.UpToDate, is AppUpdateUiState.UpdateAvailable ->
-                            "Buscar actualización de nuevo"
-                        is AppUpdateUiState.Error -> "Reintentar búsqueda"
-                        else -> "Buscar actualización"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isChecking) VexoraCyan.copy(alpha = 0.16f) else ObsidianBg.copy(alpha = 0.18f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isChecking) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = VexoraCyan
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = statusIcon,
+                                    contentDescription = null,
+                                    tint = ObsidianBg,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
-                    Text(buttonLabel, color = ObsidianBg)
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = buttonTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (isChecking) TextPrimary else ObsidianBg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = buttonSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isChecking) TextSecondary else ObsidianBg.copy(alpha = 0.80f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (!isChecking) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = ObsidianBg.copy(alpha = 0.85f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
