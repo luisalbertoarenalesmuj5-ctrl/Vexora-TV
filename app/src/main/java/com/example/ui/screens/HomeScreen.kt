@@ -67,12 +67,14 @@ import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.example.ui.VexoraUiState
+import com.example.ui.components.ChristmasHolidayShowcaseCard
 import com.example.ui.components.CompactLiveChannelTile
 import com.example.ui.components.LivePulseBadge
 import com.example.ui.components.SeriesPosterCard
 import com.example.ui.components.TopTrendingSeriesCard
 import com.example.ui.components.VexoraTopBar
 import com.example.ui.theme.DividerSubtle
+import com.example.ui.theme.LocalChristmasMode
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceElevated
@@ -106,6 +108,7 @@ fun HomeScreen(
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val isChristmas = LocalChristmasMode.current
     val highlights = uiState.featuredHighlights
     val pagerState = rememberPagerState(pageCount = { highlights.size.coerceAtLeast(1) })
 
@@ -215,9 +218,13 @@ fun HomeScreen(
                                         border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.7f))
                                     ) {
                                         Text(
-                                            text = "SERIE DESTACADA • GRATIS",
+                                            text = if (LocalChristmasMode.current) {
+                                                "ESPECIAL NAVIDAD • GRATIS"
+                                            } else {
+                                                "SERIE DESTACADA • GRATIS"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFFE0D4FF),
+                                            color = if (LocalChristmasMode.current) Color(0xFFFFE6EC) else Color(0xFFE0D4FF),
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -405,6 +412,17 @@ fun HomeScreen(
                         modifier = Modifier.testTag("home_quick_genre_${genre.name.lowercase()}")
                     )
                 }
+            }
+        }
+
+        // Festive Christmas Showcase Card when Modo Navideño is active
+        if (isChristmas) {
+            item {
+                ChristmasHolidayShowcaseCard(
+                    onExploreCatalogClick = { onSeeAllSeries(SeriesGenre.ANIMATION) },
+                    onCustomizeSettingsClick = onSettingsClick,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
         }
 

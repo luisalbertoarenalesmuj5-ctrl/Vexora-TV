@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -76,10 +78,14 @@ import com.example.ui.theme.VexoraViolet
 @Composable
 fun SettingsSheet(
     keepScreenOn: Boolean,
+    christmasModeEnabled: Boolean = true,
+    snowfallEnabled: Boolean = true,
     selectedCountry: CountryRegion,
     voiceSettings: VoiceLanguageSettings,
     appUpdateState: AppUpdateUiState,
     onToggleKeepScreenOn: (Boolean) -> Unit,
+    onToggleChristmasMode: (Boolean) -> Unit = {},
+    onToggleSnowfall: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit,
     onSyncCatalog: () -> Unit,
     onSelectCountry: (CountryRegion) -> Unit,
@@ -95,10 +101,14 @@ fun SettingsSheet(
     ) {
         SettingsPanelContent(
             keepScreenOn = keepScreenOn,
+            christmasModeEnabled = christmasModeEnabled,
+            snowfallEnabled = snowfallEnabled,
             selectedCountry = selectedCountry,
             voiceSettings = voiceSettings,
             appUpdateState = appUpdateState,
             onToggleKeepScreenOn = onToggleKeepScreenOn,
+            onToggleChristmasMode = onToggleChristmasMode,
+            onToggleSnowfall = onToggleSnowfall,
             onCheckForUpdates = onCheckForUpdates,
             onSyncCatalog = onSyncCatalog,
             onSelectCountry = { country ->
@@ -117,10 +127,14 @@ fun SettingsSheet(
 @Composable
 fun SettingsPanelContent(
     keepScreenOn: Boolean,
+    christmasModeEnabled: Boolean = true,
+    snowfallEnabled: Boolean = true,
     selectedCountry: CountryRegion,
     voiceSettings: VoiceLanguageSettings,
     appUpdateState: AppUpdateUiState,
     onToggleKeepScreenOn: (Boolean) -> Unit,
+    onToggleChristmasMode: (Boolean) -> Unit = {},
+    onToggleSnowfall: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit,
     onSyncCatalog: () -> Unit,
     onSelectCountry: (CountryRegion) -> Unit,
@@ -173,7 +187,103 @@ fun SettingsPanelContent(
             }
         }
 
-        // 1. In-app Update Verification Card (no external browser redirect)
+        // 1. Modo Navideño Card
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = ObsidianSurface,
+                border = BorderStroke(
+                    1.dp,
+                    if (christmasModeEnabled) VexoraCyan.copy(alpha = 0.7f) else DividerSubtle
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_christmas_card")
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (christmasModeEnabled) {
+                        ChristmasLightsGarlandStrip()
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AcUnit,
+                            contentDescription = null,
+                            tint = if (christmasModeEnabled) VexoraCyan else TextSecondary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Modo Navideño",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = if (christmasModeEnabled) {
+                                    "Activo • Estética invernal en oro, pino y luces festivas"
+                                } else {
+                                    "Activa los colores festivos y detalles de Navidad"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = christmasModeEnabled,
+                            onCheckedChange = onToggleChristmasMode,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ObsidianBg,
+                                checkedTrackColor = VexoraCyan
+                            ),
+                            modifier = Modifier.testTag("settings_christmas_mode_switch")
+                        )
+                    }
+
+                    if (christmasModeEnabled) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = VexoraAmber
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Nieve animada en pantalla",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Copos sutiles al navegar (se oculta en el reproductor)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            Switch(
+                                checked = snowfallEnabled,
+                                onCheckedChange = onToggleSnowfall,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = ObsidianBg,
+                                    checkedTrackColor = VexoraAmber
+                                ),
+                                modifier = Modifier.testTag("settings_snowfall_switch")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. In-app Update Verification Card (no external browser redirect)
         item {
             AppUpdateSectionCard(
                 updateState = appUpdateState,

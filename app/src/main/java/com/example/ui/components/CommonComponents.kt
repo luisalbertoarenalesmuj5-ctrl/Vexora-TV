@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
@@ -77,6 +78,7 @@ import com.example.model.CountryRegion
 import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.ui.theme.DividerSubtle
+import com.example.ui.theme.LocalChristmasMode
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceBright
@@ -108,6 +110,7 @@ fun VexoraTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        val isChristmas = LocalChristmasMode.current
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -117,7 +120,7 @@ fun VexoraTopBar(
             Column {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = "VEXORA TV",
@@ -129,17 +132,30 @@ fun VexoraTopBar(
                         color = VexoraCyan.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f))
                     ) {
-                        Text(
-                            text = "GRATIS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = VexoraCyan,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                        ) {
+                            if (isChristmas) {
+                                Icon(
+                                    imageVector = Icons.Filled.AcUnit,
+                                    contentDescription = null,
+                                    tint = VexoraCyan,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                            Text(
+                                text = if (isChristmas) "NAVIDAD" else "GRATIS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = VexoraCyan
+                            )
+                        }
                     }
                 }
                 Text(
                     text = if (selectedCountry == CountryRegion.ALL) {
-                        "Canales en vivo y series abiertas"
+                        if (isChristmas) "Especial Navidad • TV y cine" else "Canales en vivo y series abiertas"
                     } else {
                         "${selectedCountry.labelEs} • TV, cine y series"
                     },
@@ -486,13 +502,17 @@ private fun AccountStatPill(
 
 @Composable
 fun VexoraBrandMark(modifier: Modifier = Modifier) {
+    val isChristmas = LocalChristmasMode.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
         color = ObsidianSurfaceElevated,
         border = BorderStroke(
             width = 1.dp,
-            brush = Brush.linearGradient(listOf(VexoraCyan, VexoraViolet))
+            brush = Brush.linearGradient(
+                if (isChristmas) listOf(VexoraCyan, VexoraViolet, VexoraAmber)
+                else listOf(VexoraCyan, VexoraViolet)
+            )
         )
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(7.dp)) {
@@ -506,6 +526,13 @@ fun VexoraBrandMark(modifier: Modifier = Modifier) {
                 path = path,
                 brush = Brush.linearGradient(listOf(VexoraCyan, VexoraViolet))
             )
+            if (isChristmas) {
+                drawCircle(
+                    color = VexoraAmber,
+                    radius = size.minDimension * 0.12f,
+                    center = androidx.compose.ui.geometry.Offset(size.width * 0.82f, size.height * 0.18f)
+                )
+            }
         }
     }
 }

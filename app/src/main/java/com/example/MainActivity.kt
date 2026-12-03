@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -77,6 +78,8 @@ import com.example.ui.auth.attemptAutoSignIn
 import com.example.ui.auth.authStateFlow
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountProfileDialog
+import com.example.ui.components.ChristmasHairlineDivider
+import com.example.ui.components.ChristmasSnowfallOverlay
 import com.example.ui.components.CountryPickerSheet
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.VoiceLanguageSheet
@@ -102,6 +105,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.VexoraCyan
 import com.example.ui.theme.VexoraCyanContainer
+import com.example.ui.theme.VexoraThemeState
 import com.example.ui.theme.VexoraTvTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
@@ -110,25 +114,35 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        val prefs = getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE)
+        val initialChristmas = prefs.getBoolean("christmas_mode_enabled", true)
+        VexoraThemeState.christmasMode = initialChristmas
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(ObsidianBg.toArgb()),
             navigationBarStyle = SystemBarStyle.dark(ObsidianSurface.toArgb())
         )
         setContent {
-            VexoraTvTheme {
-                VexoraRoot()
-            }
+            VexoraRoot(initialChristmasMode = initialChristmas)
         }
     }
 }
 
 @Composable
-private fun VexoraRoot() {
+private fun VexoraRoot(
+    initialChristmasMode: Boolean = true
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val prefs = remember(context) { context.getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE) }
+
+    var christmasModeEnabled by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("christmas_mode_enabled", initialChristmasMode))
+    }
+    var snowfallEnabled by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("snowfall_enabled", true))
+    }
 
     val authFlow = remember { Firebase.auth.authStateFlow() }
     val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
@@ -151,33 +165,51 @@ private fun VexoraRoot() {
         }
     }
 
-    val user = currentUser
-    if (user == null && !guestModeEnabled) {
-        AuthScreen(
-            onAuthSuccess = {
-                guestModeEnabled = false
-                prefs.edit().putBoolean("guest_mode_enabled", false).apply()
-            },
-            onContinueWithoutAccount = {
-                guestModeEnabled = true
-                prefs.edit().putBoolean("guest_mode_enabled", true).apply()
-            }
-        )
-    } else {
-        val sessionKey = user?.uid ?: "local_guest"
-        key(sessionKey) {
-            VexoraTvApp(
-                currentUser = user,
-                onSignOut = {
-                    guestModeEnabled = false
-                    prefs.edit().putBoolean("guest_mode_enabled", false).apply()
-                    signOut(credentialManager = credentialManager, scope = scope)
-                },
-                onConnectGoogle = {
-                    guestModeEnabled = false
-                    prefs.edit().putBoolean("guest_mode_enabled", false).apply()
+    VexoraTvTheme(christmasMode = christmasModeEnabled) {
+        val user = currentUser
+        if (user == null && !guestModeEnabled) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                AuthScreen(
+                    onAuthSuccess = {
+                        guestModeEnabled = false
+                        prefs.edit().putBoolean("guest_mode_enabled", false).apply()
+                    },
+                    onContinueWithoutAccount = {
+                        guestModeEnabled = true
+                        prefs.edit().putBoolean("guest_mode_enabled", true).apply()
+                    }
+                )
+                if (christmasModeEnabled && snowfallEnabled) {
+                    ChristmasSnowfallOverlay(modifier = Modifier.fillMaxSize())
                 }
-            )
+            }
+        } else {
+            val sessionKey = user?.uid ?: "local_guest"
+            key(sessionKey) {
+                VexoraTvApp(
+                    currentUser = user,
+                    christmasModeEnabled = christmasModeEnabled,
+                    snowfallEnabled = snowfallEnabled,
+                    onToggleChristmasMode = { enabled ->
+                        christmasModeEnabled = enabled
+                        VexoraThemeState.christmasMode = enabled
+                        prefs.edit().putBoolean("christmas_mode_enabled", enabled).apply()
+                    },
+                    onToggleSnowfall = { enabled ->
+                        snowfallEnabled = enabled
+                        prefs.edit().putBoolean("snowfall_enabled", enabled).apply()
+                    },
+                    onSignOut = {
+                        guestModeEnabled = false
+                        prefs.edit().putBoolean("guest_mode_enabled", false).apply()
+                        signOut(credentialManager = credentialManager, scope = scope)
+                    },
+                    onConnectGoogle = {
+                        guestModeEnabled = false
+                        prefs.edit().putBoolean("guest_mode_enabled", false).apply()
+                    }
+                )
+            }
         }
     }
 }
@@ -193,6 +225,10 @@ private data class TopLevelDestination(
 @Composable
 fun VexoraTvApp(
     currentUser: FirebaseUser?,
+    christmasModeEnabled: Boolean = true,
+    snowfallEnabled: Boolean = true,
+    onToggleChristmasMode: (Boolean) -> Unit = {},
+    onToggleSnowfall: (Boolean) -> Unit = {},
     onSignOut: () -> Unit,
     onConnectGoogle: () -> Unit = {}
 ) {
@@ -352,38 +388,43 @@ fun VexoraTvApp(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (showChrome && !useRail) {
-                    NavigationBar(
-                        containerColor = ObsidianSurface,
-                        contentColor = TextPrimary
-                    ) {
-                        destinations.forEach { dest ->
-                            val selected = when (dest.route) {
-                                is HomeRoute -> currentDestination?.hasRoute<HomeRoute>() == true
-                                is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
-                                is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
-                                is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
-                                is SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
-                                else -> false
+                    Column {
+                        if (christmasModeEnabled) {
+                            ChristmasHairlineDivider()
+                        }
+                        NavigationBar(
+                            containerColor = ObsidianSurface,
+                            contentColor = TextPrimary
+                        ) {
+                            destinations.forEach { dest ->
+                                val selected = when (dest.route) {
+                                    is HomeRoute -> currentDestination?.hasRoute<HomeRoute>() == true
+                                    is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
+                                    is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
+                                    is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
+                                    is SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
+                                    else -> false
+                                }
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateTopLevel(dest.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = { Text(text = dest.label, maxLines = 1, softWrap = false) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = VexoraCyan,
+                                        selectedTextColor = VexoraCyan,
+                                        indicatorColor = VexoraCyanContainer,
+                                        unselectedIconColor = TextMuted,
+                                        unselectedTextColor = TextMuted
+                                    ),
+                                    modifier = Modifier.testTag(dest.testTag)
+                                )
                             }
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(dest.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = { Text(text = dest.label, maxLines = 1, softWrap = false) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = VexoraCyan,
-                                    selectedTextColor = VexoraCyan,
-                                    indicatorColor = VexoraCyanContainer,
-                                    unselectedIconColor = TextMuted,
-                                    unselectedTextColor = TextMuted
-                                ),
-                                modifier = Modifier.testTag(dest.testTag)
-                            )
                         }
                     }
                 }
@@ -574,6 +615,8 @@ fun VexoraTvApp(
                                 userEmail = userEmail,
                                 userPhotoUrl = userPhotoUrl,
                                 keepScreenOn = keepScreenOn,
+                                christmasModeEnabled = christmasModeEnabled,
+                                snowfallEnabled = snowfallEnabled,
                                 selectedCountry = uiState.selectedCountry,
                                 voiceSettings = uiState.voiceSettings,
                                 appUpdateState = uiState.appUpdateState,
@@ -584,6 +627,8 @@ fun VexoraTvApp(
                                     keepScreenOn = enabled
                                     prefs.edit().putBoolean("keep_screen_on", enabled).apply()
                                 },
+                                onToggleChristmasMode = onToggleChristmasMode,
+                                onToggleSnowfall = onToggleSnowfall,
                                 onCheckForUpdates = { viewModel.checkForAppUpdates(context) },
                                 onSyncCatalog = { viewModel.syncCatalogFromSettings() },
                                 onSelectCountry = viewModel::selectCountry,
@@ -735,6 +780,10 @@ fun VexoraTvApp(
                 }
             }
         }
+
+        if (christmasModeEnabled && snowfallEnabled && showChrome) {
+            ChristmasSnowfallOverlay(modifier = Modifier.fillMaxSize())
+        }
     }
 
     if (showAccountDialog) {
@@ -772,6 +821,8 @@ fun VexoraTvApp(
     if (showSettingsSheet) {
         SettingsSheet(
             keepScreenOn = keepScreenOn,
+            christmasModeEnabled = christmasModeEnabled,
+            snowfallEnabled = snowfallEnabled,
             selectedCountry = uiState.selectedCountry,
             voiceSettings = uiState.voiceSettings,
             appUpdateState = uiState.appUpdateState,
@@ -779,6 +830,8 @@ fun VexoraTvApp(
                 keepScreenOn = enabled
                 prefs.edit().putBoolean("keep_screen_on", enabled).apply()
             },
+            onToggleChristmasMode = onToggleChristmasMode,
+            onToggleSnowfall = onToggleSnowfall,
             onCheckForUpdates = { viewModel.checkForAppUpdates(context) },
             onSyncCatalog = { viewModel.syncCatalogFromSettings() },
             onSelectCountry = viewModel::selectCountry,
