@@ -621,7 +621,7 @@ private fun AppUpdateSectionCard(
                                     color = VexoraCyan
                                 )
                                 Text(
-                                    text = "Última publicación: ${info.remoteTag} (${info.publishedAtLabel})",
+                                    text = "Último lanzamiento: ${info.releaseTitle} (${info.publishedAtLabel})",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
                                 )
@@ -630,10 +630,13 @@ private fun AppUpdateSectionCard(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
-                                val integrityLabel = if (info.integrityMatched) {
-                                    "Integridad SHA-256 verificada ✓ (${info.localSha256Short})"
-                                } else {
-                                    "Comprobado a las ${info.checkedAtLabel} • Compilación actual vigente"
+                                val integrityLabel = when {
+                                    info.integrityMatched ->
+                                        "Integridad SHA-256 verificada ✓ (${info.localSha256Short})"
+                                    info.localVersionCode > info.remoteVersionCode ->
+                                        "Tu versión v${info.localVersionName} (Comp. ${info.localVersionCode}) es más reciente que ${info.remoteTag}"
+                                    else ->
+                                        "Comprobado a las ${info.checkedAtLabel} • Compilación actual vigente (${info.localSha256Short})"
                                 }
                                 Text(
                                     text = integrityLabel,

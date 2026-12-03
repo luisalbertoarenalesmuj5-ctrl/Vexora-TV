@@ -145,4 +145,75 @@ class AppUpdateCheckerTest {
         assertTrue(result.isUpdateAvailable)
         assertFalse(result.integrityMatched)
     }
+
+    @Test
+    fun evaluateUpdateResponse_doesNotFlagOlderDec2DebugReleaseWhenLocalBuildIsNewer() {
+        val olderReleaseJson = """
+            {
+              "tag_name": "debug-apk-build-10-1",
+              "name": "Vexora TV Debug APK (debug-apk-build-10-1)",
+              "published_at": "2026-12-02T19:41:00Z",
+              "body": "Prebuilt debug APK compiled in Google AI Studio. SHA-256: b483898c1380722bf684fbf88557a541f72d4a6ef77307616e0a0ec55b91df32",
+              "assets": [{"name": "app-debug.apk", "size": 32505856}]
+            }
+        """.trimIndent()
+        val mainGradleAfterPush = """
+            versionCode = 2
+            versionName = "1.1.0"
+        """.trimIndent()
+        val dec3BuildEpoch = checker.parseUtcIsoToSeconds("2026-12-03T11:45:00Z")!!
+
+        val result = checker.evaluateUpdateResponse(
+            releaseJsonStr = olderReleaseJson,
+            commitsJsonStr = null,
+            rawGradleStr = mainGradleAfterPush,
+            rawShaStr = "411f3cbbcab44a4f74bfc41f6d4ccf4e5c0bb1cd898009ba9924b88801bd9c8d  app-debug.apk",
+            localVersionName = "1.1.0",
+            localVersionCode = 2,
+            localSha256 = "9999999999999999999999999999999999999999999999999999999999999999",
+            localBuildEpochSeconds = dec3BuildEpoch
+        )
+
+        assertFalse(result.isUpdateAvailable)
+        assertEquals("debug-apk-build-10-1", result.remoteTag)
+        assertEquals("b483898c1380", result.remoteSha256Short)
+    }
+
+    @Test
+    fun evaluateUpdateResponse_detectsUpdateFromNewerReleaseForOlderInstalledApk() {
+        val newerReleaseJson = """
+            {
+              "tag_name": "v1.1.0-b12",
+              "name": "Vexora TV v1.1.0 (Comp. 2)",
+              "published_at": "2026-12-03T12:00:00.000Z",
+              "body": "Lanzamiento oficial de **Vexora TV v1.1.0** (Compilación 2).\n\n- **SHA-256:** `411f3cbbcab44a4f74bfc41f6d4ccf4e5c0bb1cd898009ba9924b88801bd9c8d`"
+            }
+        """.trimIndent()
+
+        val result = checker.evaluateUpdateResponse(
+            releaseJsonStr = newerReleaseJson,
+            commitsJsonStr = null,
+            rawGradleStr = null,
+            rawShaStr = null,
+            localVersionName = "1.0",
+            localVersionCode = 1,
+            localSha256 = "b483898c1380722bf684fbf88557a541f72d4a6ef77307616e0a0ec55b91df32",
+            localBuildEpochSeconds = checker.parseUtcIsoToSeconds("2026-12-02T19:41:00Z")!!
+        )
+
+        assertTrue(result.isUpdateAvailable)
+        assertEquals(2, result.remoteVersionCode)
+        assertEquals("1.1.0", result.remoteVersionName)
+        assertTrue(result.changelog.contains("Vexora TV v1.1.0"))
+    }
+
+    @Test
+    fun parseUtcIsoToSeconds_supportsStandardFractionalAndOffsetFormats() {
+        val zulu = checker.parseUtcIsoToSeconds("2026-12-03T11:45:00Z")
+        val millis = checker.parseUtcIsoToSeconds("2026-12-03T11:45:00.456Z")
+        val offset = checker.parseUtcIsoToSeconds("2026-12-03T03:45:00-08:00")
+
+        assertEquals(zulu, millis)
+        assertEquals(zulu, offset)
+    }
 }

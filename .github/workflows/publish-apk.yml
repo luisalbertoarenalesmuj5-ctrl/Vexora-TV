@@ -7,6 +7,7 @@ on:
       - master
     paths:
       - apk-distribution/app-debug.apk
+      - apk-distribution/app-debug.apk.sha256
   workflow_dispatch:
 
 permissions:
@@ -21,7 +22,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate existing APK and checksum
+      - name: Validate existing APK, checksum, and version metadata
         id: validate
         run: |
           set -euo pipefail
@@ -33,22 +34,40 @@ jobs:
             exit 1
           fi
 
-          if [ ! -f "$SHA_PATH" ]; then
-            echo "Error: $SHA_PATH is missing."
+          if [ ! -f "$SHA_PATH" ] || [ ! -s "$SHA_PATH" ]; then
+            echo "Error: $SHA_PATH is missing or empty."
             exit 1
           fi
 
+          EXPECTED_SHA256=$(grep -oE '[a-fA-F0-9]{64}' "$SHA_PATH" | head -n 1 | tr '[:upper:]' '[:lower:]')
+          if [ -z "$EXPECTED_SHA256" ]; then
+            echo "Error: No valid SHA-256 hash found in $SHA_PATH."
+            exit 1
+          fi
+
+          ACTUAL_SHA256=$(sha256sum "$APK_PATH" | awk '{print tolower($1)}')
+          if [ "$EXPECTED_SHA256" != "$ACTUAL_SHA256" ]; then
+            echo "Error: SHA-256 mismatch! Expected $EXPECTED_SHA256 but got $ACTUAL_SHA256."
+            exit 1
+          fi
+
+          # Normalize .sha256 content so relative verification inside apk-distribution always works
+          printf "%s  app-debug.apk\n" "$ACTUAL_SHA256" > "$SHA_PATH"
           (cd apk-distribution && sha256sum -c app-debug.apk.sha256)
           unzip -tq "$APK_PATH"
 
+          VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n 1 | grep -oE '[0-9]+' || echo "1")
+          VERSION_NAME=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' || echo "1.0")
+
           APK_SIZE_BYTES=$(stat -c%s "$APK_PATH")
           APK_SIZE_HUMAN=$(du -h "$APK_PATH" | cut -f1)
-          APK_SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
 
           {
             echo "apk_size_bytes=${APK_SIZE_BYTES}"
             echo "apk_size_human=${APK_SIZE_HUMAN}"
-            echo "apk_sha256=${APK_SHA256}"
+            echo "apk_sha256=${ACTUAL_SHA256}"
+            echo "version_code=${VERSION_CODE}"
+            echo "version_name=${VERSION_NAME}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release with app-debug.apk
@@ -57,15 +76,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RELEASE_TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          VERSION_NAME="${{ steps.validate.outputs.version_name }}"
+          VERSION_CODE="${{ steps.validate.outputs.version_code }}"
+          APK_SHA256="${{ steps.validate.outputs.apk_sha256 }}"
+          APK_SIZE_HUMAN="${{ steps.validate.outputs.apk_size_human }}"
+          SHORT_COMMIT="${GITHUB_SHA::7}"
+
+          RELEASE_TAG="v${VERSION_NAME}-b${GITHUB_RUN_NUMBER}"
+          if [ "${GITHUB_RUN_ATTEMPT}" != "1" ]; then
+            RELEASE_TAG="${RELEASE_TAG}-r${GITHUB_RUN_ATTEMPT}"
+          fi
+
           RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
           LATEST_DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug.apk"
 
+          NOTES_FILE=$(mktemp)
+          {
+            echo "Lanzamiento oficial de **Vexora TV v${VERSION_NAME}** (Compilación ${VERSION_CODE})."
+            echo ""
+            echo "- **Versión:** \`v${VERSION_NAME}\` (\`versionCode ${VERSION_CODE}\`)"
+            echo "- **Tamaño APK:** ${APK_SIZE_HUMAN}"
+            echo "- **Commit:** \`${SHORT_COMMIT}\`"
+            echo "- **SHA-256:** \`${APK_SHA256}\`"
+          } > "$NOTES_FILE"
+
           gh release create "$RELEASE_TAG" \
             apk-distribution/app-debug.apk \
-            --title "Vexora TV Debug APK (${RELEASE_TAG})" \
-            --notes "Prebuilt debug APK compiled in Google AI Studio. SHA-256: \`${{ steps.validate.outputs.apk_sha256 }}\`" \
+            apk-distribution/app-debug.apk.sha256 \
+            --target "${GITHUB_REF_NAME}" \
+            --title "Vexora TV v${VERSION_NAME} (Comp. ${VERSION_CODE})" \
+            --notes-file "$NOTES_FILE" \
             --latest
+
+          rm -f "$NOTES_FILE"
 
           {
             echo "release_tag=${RELEASE_TAG}"
@@ -76,8 +119,9 @@ jobs:
       - name: Write job summary
         run: |
           {
-            echo "## Debug APK Release Published"
+            echo "## Vexora TV APK Release Published"
             echo ""
+            echo "- **Version:** v${{ steps.validate.outputs.version_name }} (Comp. ${{ steps.validate.outputs.version_code }})"
             echo "- **Release Tag:** \`${{ steps.release.outputs.release_tag }}\`"
             echo "- **APK Size:** ${{ steps.validate.outputs.apk_size_human }} (${{ steps.validate.outputs.apk_size_bytes }} bytes)"
             echo "- **SHA-256:** \`${{ steps.validate.outputs.apk_sha256 }}\`"
