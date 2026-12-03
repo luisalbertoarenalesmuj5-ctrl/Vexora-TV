@@ -206,7 +206,7 @@ object CatalogMoviesAndHorror {
             bannerUrl = archiveImg("DeathRage"),
             episodes = listOf(
                 Episode(
-                    id = "ep_drg_1",
+                    id = "ep_death_rage_1",
                     seriesId = "mov_death_rage",
                     season = 1,
                     episodeNumber = 1,

@@ -70,10 +70,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import com.example.data.ChannelBrandBadgeSpec
+import com.example.data.ChannelLogoResolver
 import com.example.model.CountryRegion
 import com.example.model.TvChannel
 import com.example.model.TvSeries
@@ -627,42 +631,10 @@ fun ChannelCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(62.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(ObsidianSurfaceBright, ObsidianSurface)
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!channel.logoUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = channel.logoUrl,
-                        contentDescription = channel.name,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(7.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Filled.LiveTv,
-                            contentDescription = null,
-                            tint = VexoraCyan,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            text = channel.number,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
-                    }
-                }
-            }
+            ChannelLogoBadge(
+                channel = channel,
+                modifier = Modifier.size(62.dp)
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -807,13 +779,25 @@ fun CompactLiveChannelTile(
                 LivePulseBadge()
             }
 
-            Text(
-                text = channel.name,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ChannelLogoBadge(
+                    channel = channel,
+                    modifier = Modifier.size(44.dp),
+                    cornerRadius = 11.dp
+                )
+                Text(
+                    text = channel.name,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             Text(
                 text = channel.currentProgram,
@@ -861,6 +845,97 @@ fun CompactLiveChannelTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun ChannelLogoBadge(
+    channel: TvChannel,
+    modifier: Modifier = Modifier,
+    cornerRadius: androidx.compose.ui.unit.Dp = 14.dp
+) {
+    val spec = remember(channel.id, channel.name, channel.category) {
+        ChannelLogoResolver.resolveBrandBadgeSpec(channel)
+    }
+    val resolvedLogoUrl = remember(channel.id, channel.name, channel.logoUrl) {
+        ChannelLogoResolver.resolveLogoUrl(channel)
+    }
+    val shape = RoundedCornerShape(cornerRadius)
+    val plateColor = if (spec.lightPlateBackground) {
+        Color(0xFFF3F7FC)
+    } else {
+        Color(spec.primaryColorHex)
+    }
+    val plateBorder = Color(spec.secondaryColorHex).copy(alpha = 0.48f)
+
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = if (!resolvedLogoUrl.isNullOrBlank()) plateColor else Color(spec.primaryColorHex),
+        border = BorderStroke(1.dp, plateBorder)
+    ) {
+        if (!resolvedLogoUrl.isNullOrBlank()) {
+            SubcomposeAsyncImage(
+                model = resolvedLogoUrl,
+                contentDescription = channel.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(6.dp),
+                loading = {
+                    ChannelMonogramBadge(spec = spec, modifier = Modifier.fillMaxSize())
+                },
+                error = {
+                    ChannelMonogramBadge(spec = spec, modifier = Modifier.fillMaxSize())
+                }
+            )
+        } else {
+            ChannelMonogramBadge(spec = spec, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun ChannelMonogramBadge(
+    spec: ChannelBrandBadgeSpec,
+    modifier: Modifier = Modifier
+) {
+    val primary = Color(spec.primaryColorHex)
+    val secondary = Color(spec.secondaryColorHex)
+    Box(
+        modifier = modifier.background(
+            Brush.linearGradient(
+                listOf(primary, primary.copy(alpha = 0.82f), secondary.copy(alpha = 0.55f))
+            )
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 3.dp)
+        ) {
+            Text(
+                text = spec.monogram,
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = if (spec.monogram.length >= 5) 10.sp else 12.sp,
+                lineHeight = 13.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = spec.sublabel,
+                color = Color.White.copy(alpha = 0.88f),
+                fontWeight = FontWeight.Bold,
+                fontSize = 7.sp,
+                lineHeight = 9.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

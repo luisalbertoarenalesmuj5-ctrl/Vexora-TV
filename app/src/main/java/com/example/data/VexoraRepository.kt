@@ -73,6 +73,7 @@ class VexoraRepository(
     ) { customEntities, countryMap, publicChannels ->
         val countryChannels = countryMap.values.flatten()
         (CatalogDataSource.curatedChannels + countryChannels + publicChannels + customEntities.map { it.toDomain() })
+            .map { ChannelLogoResolver.enrichChannel(it) }
             .distinctBy { it.id }
             .distinctBy { it.streamUrl }
     }
@@ -287,8 +288,10 @@ class VexoraRepository(
                     currentProgram = "Señal en vivo • ${finalCategory.labelEs}",
                     isLive = true
                 )
-                baseChannel.copy(
-                    countryCode = CatalogCountryExtensions.inferChannelCountryCode(baseChannel)
+                ChannelLogoResolver.enrichChannel(
+                    baseChannel.copy(
+                        countryCode = CatalogCountryExtensions.inferChannelCountryCode(baseChannel)
+                    )
                 )
             }
             if (mapped.isNotEmpty()) {
@@ -312,18 +315,20 @@ class VexoraRepository(
                 val mapped = parsed.mapIndexed { idx, entity ->
                     val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
                         .getOrDefault(ChannelCategory.ENTERTAINMENT)
-                    TvChannel(
-                        id = "cty_${country.code}_${idx + 1}",
-                        number = "${country.ordinal + 1}${(idx + 1).toString().padStart(2, '0')}",
-                        name = entity.name,
-                        category = parsedCategory,
-                        country = country.labelEs,
-                        language = country.languageLabel,
-                        streamUrl = entity.streamUrl,
-                        logoUrl = entity.logoUrl,
-                        currentProgram = "Señal en vivo de ${country.labelEs}",
-                        isLive = true,
-                        countryCode = country.code
+                    ChannelLogoResolver.enrichChannel(
+                        TvChannel(
+                            id = "cty_${country.code}_${idx + 1}",
+                            number = "${country.ordinal + 1}${(idx + 1).toString().padStart(2, '0')}",
+                            name = entity.name,
+                            category = parsedCategory,
+                            country = country.labelEs,
+                            language = country.languageLabel,
+                            streamUrl = entity.streamUrl,
+                            logoUrl = entity.logoUrl,
+                            currentProgram = "Señal en vivo de ${country.labelEs}",
+                            isLive = true,
+                            countryCode = country.code
+                        )
                     )
                 }
                 countryLiveChannelsFlow.value = countryLiveChannelsFlow.value + (country.code to mapped)

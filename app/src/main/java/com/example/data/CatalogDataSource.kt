@@ -124,7 +124,9 @@ object CatalogDataSource {
             currentProgram = "Sesiones visuales y transmisiones musicales HD"
         )
     ) + CatalogCountryExtensions.extraCountryChannels).map { ch ->
-        ch.copy(countryCode = CatalogCountryExtensions.inferChannelCountryCode(ch))
+        ChannelLogoResolver.enrichChannel(
+            ch.copy(countryCode = CatalogCountryExtensions.inferChannelCountryCode(ch))
+        )
     }
 
     val curatedSeries: List<TvSeries> = (listOf(
@@ -522,6 +524,7 @@ object CatalogDataSource {
         )
     ) + CatalogMoviesAndHorror.extraItems +
         CatalogActionMovies.extraItems +
+        CatalogExpandedMoviesAndSeries.extraItems +
         CatalogCountryExtensions.extraCountrySeriesAndMovies +
         CatalogBlockbustersAndSeries.extraItems +
         CatalogClassicSeries.extraSeries +

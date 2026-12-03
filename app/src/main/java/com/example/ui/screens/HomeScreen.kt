@@ -32,8 +32,10 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
@@ -59,9 +61,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.remote.AppUpdateCheckResult
+import com.example.data.remote.AppUpdateUiState
 import com.example.model.FootballLeagueFilter
 import com.example.model.SeriesGenre
 import com.example.model.TvChannel
@@ -108,6 +113,7 @@ fun HomeScreen(
     onLoadMoreSeries: () -> Unit,
     onCountryClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
+    onOpenUpdates: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isChristmas = LocalChristmasMode.current
@@ -143,6 +149,9 @@ fun HomeScreen(
             it.genre == SeriesGenre.COMEDY ||
             it.genre == SeriesGenre.DOCUMENTARY ||
             it.genre == SeriesGenre.NATURE
+    }
+    val newlyExpandedCollection = activeSeries.filter {
+        it.id.startsWith("mov_exp_") || it.id.startsWith("ser_exp_")
     }
     val archiveDiscoveries = activeSeries.filter { it.id.startsWith("ia_") }
 
@@ -369,6 +378,18 @@ fun HomeScreen(
             }
         }
 
+        // Update Available Alert Banner ("¡Actualización ya!")
+        val updateState = uiState.appUpdateState
+        if (updateState is AppUpdateUiState.UpdateAvailable) {
+            item {
+                HomeUpdateAlertBanner(
+                    info = updateState.info,
+                    onClick = onOpenUpdates,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+
         // 4-Tile Quick Access Hub: Películas, Terror, Series, TV en Vivo
         item {
             Row(
@@ -553,6 +574,21 @@ fun HomeScreen(
                     keyPrefix = "act",
                     onOpenSeries = onOpenSeries,
                     actionTestTag = "see_action_button"
+                )
+            }
+        }
+
+        // Nuevas Películas y Series Agregadas
+        if (newlyExpandedCollection.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Estrenos y Joyas en Catálogo",
+                    actionLabel = "Ver catálogo",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                    seriesList = newlyExpandedCollection,
+                    keyPrefix = "exp",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_expanded_movies_button"
                 )
             }
         }
@@ -782,6 +818,103 @@ fun HomeScreen(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun HomeUpdateAlertBanner(
+    info: AppUpdateCheckResult,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .testTag("home_update_banner"),
+        shape = RoundedCornerShape(18.dp),
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(
+            width = 1.2.dp,
+            brush = Brush.horizontalGradient(
+                listOf(VexoraCyan, VexoraAmber, VexoraViolet)
+            )
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            VexoraCyan.copy(alpha = 0.18f),
+                            ObsidianSurfaceElevated,
+                            VexoraAmber.copy(alpha = 0.14f)
+                        )
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = VexoraCyan.copy(alpha = 0.2f),
+                border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.6f)),
+                modifier = Modifier.size(42.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.NotificationsActive,
+                        contentDescription = null,
+                        tint = VexoraCyan,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Nueva actualización en Vexora TV",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "¡Actualización ya! Disponible v${info.remoteVersionName} (${info.remoteTag}) • ${info.releaseSizeLabel}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VexoraAmber,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = VexoraCyan
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = null,
+                        tint = ObsidianBg,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "Ver",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = ObsidianBg
+                    )
+                }
+            }
+        }
     }
 }
 

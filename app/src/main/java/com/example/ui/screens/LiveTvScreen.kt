@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -104,33 +106,102 @@ fun LiveTvScreen(
             )
         }
 
-        Button(
-            onClick = onLoadPublicChannels,
-            enabled = uiState.importState !is ImportPlaylistUiState.Loading,
-            colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-            shape = RoundedCornerShape(12.dp),
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .minimumInteractiveComponentSize()
-                .testTag("load_public_channels_button")
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = ObsidianSurfaceElevated,
+            border = BorderStroke(
+                width = 1.dp,
+                brush = Brush.horizontalGradient(
+                    listOf(VexoraCyan.copy(alpha = 0.55f), DividerSubtle, VexoraAmber.copy(alpha = 0.4f))
+                )
+            )
         ) {
-            Icon(
-                imageVector = Icons.Filled.CloudDownload,
-                contentDescription = null,
-                tint = ObsidianBg,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = if (uiState.importState is ImportPlaylistUiState.Loading) {
-                    "Sincronizando IPTV ORG…"
-                } else {
-                    "Cargar IPTV ORG y Deportes"
-                },
-                color = ObsidianBg,
-                maxLines = 1
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                VexoraCyan.copy(alpha = 0.12f),
+                                ObsidianSurfaceElevated
+                            )
+                        )
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = VexoraCyan.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.LiveTv,
+                            contentDescription = null,
+                            tint = VexoraCyan,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Televisión en Vivo • Logos Oficiales",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${uiState.channels.size} señales globales, LaLiga y deportes IPTV ORG",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Button(
+                    onClick = onLoadPublicChannels,
+                    enabled = uiState.importState !is ImportPlaylistUiState.Loading,
+                    colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("load_public_channels_button")
+                ) {
+                    if (uiState.importState is ImportPlaylistUiState.Loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = ObsidianBg
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.CloudDownload,
+                            contentDescription = null,
+                            tint = ObsidianBg,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (uiState.importState is ImportPlaylistUiState.Loading) {
+                            "Sync…"
+                        } else {
+                            "IPTV ORG"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = ObsidianBg,
+                        maxLines = 1
+                    )
+                }
+            }
         }
 
         LazyRow(

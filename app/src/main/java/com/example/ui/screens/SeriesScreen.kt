@@ -48,7 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.SeriesGenre
 import com.example.model.TvSeries
@@ -339,22 +341,34 @@ private fun LoadMoreArchiveSeriesCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = ObsidianSurfaceElevated,
-        border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f))
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.horizontalGradient(
+                listOf(VexoraCyan.copy(alpha = 0.65f), VexoraViolet.copy(alpha = 0.5f))
+            )
+        )
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(VexoraCyan.copy(alpha = 0.08f), ObsidianSurfaceElevated)
+                    )
+                )
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Catálogo de terror y acción (${totalSeriesCount} de +${totalSeriesCount.coerceAtLeast(23_600)} títulos)",
-                style = MaterialTheme.typography.titleMedium,
+                text = "Catálogo Cine & Series (${totalSeriesCount} de +${totalSeriesCount.coerceAtLeast(23_600)} títulos)",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = TextPrimary
             )
             Text(
-                text = "Desliza hacia abajo o pulsa el botón para cargar +100 películas de terror y acción modernas (sin clásicos) gratis.",
+                text = "Desliza hacia abajo o pulsa el botón para cargar +100 películas de terror, acción, cine y series gratis.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )

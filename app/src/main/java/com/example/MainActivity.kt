@@ -1,11 +1,16 @@
 package com.example
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +41,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -69,8 +75,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.VexoraRepository
 import com.example.data.local.VexoraDatabase
+import com.example.data.remote.AppUpdateUiState
 import com.example.data.remote.FirebaseSyncRepository
 import com.example.model.ChannelCategory
+import com.example.notifications.UpdateNotificationHelper
 import com.example.ui.ImportPlaylistUiState
 import com.example.ui.VexoraViewModel
 import com.example.ui.auth.AuthScreen
@@ -113,24 +121,42 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
+    private var openUpdatesFromNotification by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val prefs = getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE)
         val initialChristmas = prefs.getBoolean("christmas_mode_enabled", true)
         VexoraThemeState.christmasMode = initialChristmas
+        openUpdatesFromNotification =
+            intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATES, false) == true
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(ObsidianBg.toArgb()),
             navigationBarStyle = SystemBarStyle.dark(ObsidianSurface.toArgb())
         )
         setContent {
-            VexoraRoot(initialChristmasMode = initialChristmas)
+            VexoraRoot(
+                initialChristmasMode = initialChristmas,
+                openUpdatesFromNotification = openUpdatesFromNotification,
+                onConsumeOpenUpdatesNotification = { openUpdatesFromNotification = false }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATES, false)) {
+            openUpdatesFromNotification = true
         }
     }
 }
 
 @Composable
 private fun VexoraRoot(
-    initialChristmasMode: Boolean = true
+    initialChristmasMode: Boolean = true,
+    openUpdatesFromNotification: Boolean = false,
+    onConsumeOpenUpdatesNotification: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -190,6 +216,8 @@ private fun VexoraRoot(
                     currentUser = user,
                     christmasModeEnabled = christmasModeEnabled,
                     snowfallEnabled = snowfallEnabled,
+                    openUpdatesFromNotification = openUpdatesFromNotification,
+                    onConsumeOpenUpdatesNotification = onConsumeOpenUpdatesNotification,
                     onToggleChristmasMode = { enabled ->
                         christmasModeEnabled = enabled
                         VexoraThemeState.christmasMode = enabled
@@ -227,6 +255,8 @@ fun VexoraTvApp(
     currentUser: FirebaseUser?,
     christmasModeEnabled: Boolean = true,
     snowfallEnabled: Boolean = true,
+    openUpdatesFromNotification: Boolean = false,
+    onConsumeOpenUpdatesNotification: () -> Unit = {},
     onToggleChristmasMode: (Boolean) -> Unit = {},
     onToggleSnowfall: (Boolean) -> Unit = {},
     onSignOut: () -> Unit,
@@ -281,10 +311,40 @@ fun VexoraTvApp(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showGlobalVoiceSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    var lastNotifiedUpdateKey by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val state = uiState.appUpdateState
+            if (state is AppUpdateUiState.UpdateAvailable) {
+                UpdateNotificationHelper.showUpdateAvailableNotification(context, state.info)
+            }
+        }
+    }
+
+    fun requestNotificationPermissionIfNeeded(forceAsk: Boolean = false) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !UpdateNotificationHelper.hasNotificationPermission(context)
+        ) {
+            val alreadyAsked = prefs.getBoolean("notif_permission_asked", false)
+            if (forceAsk || !alreadyAsked) {
+                prefs.edit().putBoolean("notif_permission_asked", true).apply()
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     val userEmail = uiState.userProfile?.email ?: currentUser?.email
     val userPhotoUrl = uiState.userProfile?.photoUrl ?: currentUser?.photoUrl?.toString()
     val userDisplayName = uiState.userProfile?.displayName ?: currentUser?.displayName.orEmpty()
+
+    LaunchedEffect(Unit) {
+        UpdateNotificationHelper.ensureChannel(context)
+        requestNotificationPermissionIfNeeded(forceAsk = false)
+        viewModel.checkForAppUpdates(context)
+    }
 
     LaunchedEffect(uiState.importState) {
         when (val state = uiState.importState) {
@@ -371,6 +431,32 @@ fun VexoraTvApp(
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    LaunchedEffect(openUpdatesFromNotification) {
+        if (openUpdatesFromNotification) {
+            navigateTopLevel(SettingsRoute)
+            onConsumeOpenUpdatesNotification()
+        }
+    }
+
+    LaunchedEffect(uiState.appUpdateState) {
+        val state = uiState.appUpdateState
+        if (state is AppUpdateUiState.UpdateAvailable) {
+            val updateKey =
+                "${state.info.remoteTag}_${state.info.remoteVersionCode}_${state.info.remoteSha256Short}"
+            if (lastNotifiedUpdateKey != updateKey) {
+                lastNotifiedUpdateKey = updateKey
+                UpdateNotificationHelper.showUpdateAvailableNotification(context, state.info)
+                val snackbarResult = snackbarHostState.showSnackbar(
+                    message = "Nueva actualización en Vexora TV: ¡Actualización ya! (v${state.info.remoteVersionName})",
+                    actionLabel = "Ver"
+                )
+                if (snackbarResult == SnackbarResult.ActionPerformed) {
+                    navigateTopLevel(SettingsRoute)
+                }
+            }
         }
     }
 
@@ -532,7 +618,8 @@ fun VexoraTvApp(
                                 },
                                 onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() },
                                 onCountryClick = { showCountrySheet = true },
-                                onSettingsClick = { showSettingsSheet = true }
+                                onSettingsClick = { showSettingsSheet = true },
+                                onOpenUpdates = { navigateTopLevel(SettingsRoute) }
                             )
                         }
 
@@ -629,7 +716,11 @@ fun VexoraTvApp(
                                 },
                                 onToggleChristmasMode = onToggleChristmasMode,
                                 onToggleSnowfall = onToggleSnowfall,
-                                onCheckForUpdates = { viewModel.checkForAppUpdates(context) },
+                                onCheckForUpdates = {
+                                    requestNotificationPermissionIfNeeded(forceAsk = true)
+                                    lastNotifiedUpdateKey = null
+                                    viewModel.checkForAppUpdates(context)
+                                },
                                 onSyncCatalog = { viewModel.syncCatalogFromSettings() },
                                 onSelectCountry = viewModel::selectCountry,
                                 onOpenVoiceChanger = { showGlobalVoiceSheet = true }
@@ -832,7 +923,11 @@ fun VexoraTvApp(
             },
             onToggleChristmasMode = onToggleChristmasMode,
             onToggleSnowfall = onToggleSnowfall,
-            onCheckForUpdates = { viewModel.checkForAppUpdates(context) },
+            onCheckForUpdates = {
+                requestNotificationPermissionIfNeeded(forceAsk = true)
+                lastNotifiedUpdateKey = null
+                viewModel.checkForAppUpdates(context)
+            },
             onSyncCatalog = { viewModel.syncCatalogFromSettings() },
             onSelectCountry = viewModel::selectCountry,
             onOpenVoiceChanger = {
