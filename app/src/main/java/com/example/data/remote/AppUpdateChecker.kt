@@ -1,6 +1,11 @@
 package com.example.data.remote
 
+import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,6 +21,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -39,7 +45,10 @@ data class AppUpdateCheckResult(
     val integrityMatched: Boolean,
     val checkedAtLabel: String,
     val localIsNewerThanRemote: Boolean = false,
-    val checksumVerifiedInRepo: Boolean = false
+    val checksumVerifiedInRepo: Boolean = false,
+    val apkDownloadUrl: String = "",
+    val fallbackApkDownloadUrl: String = "",
+    val remoteFullSha256: String? = null
 )
 
 sealed interface AppUpdateUiState {
@@ -50,10 +59,33 @@ sealed interface AppUpdateUiState {
     data class Error(val message: String) : AppUpdateUiState
 }
 
+sealed interface AppUpdateDownloadState {
+    data object Idle : AppUpdateDownloadState
+    data class Downloading(
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+        val progressFraction: Float?,
+        val versionName: String
+    ) : AppUpdateDownloadState
+
+    data class Downloaded(
+        val fileName: String,
+        val savedLocationLabel: String,
+        val versionName: String,
+        val fileSizeLabel: String,
+        val sha256Short: String,
+        val sha256Verified: Boolean,
+        val localFilePath: String,
+        val savedViaMediaStore: Boolean
+    ) : AppUpdateDownloadState
+
+    data class Error(val message: String) : AppUpdateDownloadState
+}
+
 class AppUpdateChecker(
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 ) {
@@ -67,7 +99,7 @@ class AppUpdateChecker(
                 val localBuildEpochSeconds = BuildConfig.BUILD_EPOCH_SECONDS
                 val localSha256 = computeApkSha256(context.applicationInfo?.sourceDir)
 
-                val releaseJsonStr = fetchOptionalText(GITHUB_LATEST_RELEASE_API)
+                val releaseJsonStr = runCatching { fetchOptionalText(GITHUB_LATEST_RELEASE_API) }.getOrNull()
                 val releaseTargetBranch = releaseJsonStr
                     ?.let { runCatching { jsonParser.parseToJsonElement(it).jsonObject }.getOrNull() }
                     .str("target_commitish")
@@ -92,10 +124,198 @@ class AppUpdateChecker(
                     localVersionName = localVersionName,
                     localVersionCode = localVersionCode,
                     localSha256 = localSha256,
-                    localBuildEpochSeconds = localBuildEpochSeconds
+                    localBuildEpochSeconds = localBuildEpochSeconds,
+                    targetBranch = releaseTargetBranch
                 )
             }
         }
+
+    suspend fun downloadUpdateApk(
+        context: Context,
+        updateInfo: AppUpdateCheckResult,
+        onProgress: (downloadedBytes: Long, totalBytes: Long, fraction: Float?) -> Unit
+    ): Result<AppUpdateDownloadState.Downloaded> = withContext(Dispatchers.IO) {
+        runCatching {
+            val urls = listOf(updateInfo.apkDownloadUrl, updateInfo.fallbackApkDownloadUrl)
+                .map { it.trim() }
+                .filter { it.startsWith("https://") }
+                .distinct()
+            require(urls.isNotEmpty()) { "No hay URL directa de descarga disponible." }
+
+            val cacheFile = File(context.cacheDir, "vexora_update_download.apk")
+            if (cacheFile.exists()) cacheFile.delete()
+
+            var lastError: Throwable? = null
+            var downloadedSuccessfully = false
+            for (url in urls) {
+                val attempt = runCatching {
+                    streamUrlToFile(url = url, targetFile = cacheFile, onProgress = onProgress)
+                }
+                if (attempt.isSuccess && cacheFile.exists() && cacheFile.length() > 1024L) {
+                    downloadedSuccessfully = true
+                    break
+                } else {
+                    lastError = attempt.exceptionOrNull()
+                    if (cacheFile.exists()) cacheFile.delete()
+                }
+            }
+            if (!downloadedSuccessfully) {
+                throw IllegalStateException(
+                    lastError?.localizedMessage ?: "No se pudo descargar el paquete APK en la app."
+                )
+            }
+
+            val actualSha = computeApkSha256(cacheFile.absolutePath)
+                ?: throw IllegalStateException("No se pudo calcular el SHA-256 del paquete descargado.")
+            val expectedSha = updateInfo.remoteFullSha256?.trim()?.lowercase()
+            val shaMatched = if (!expectedSha.isNullOrBlank()) {
+                actualSha.equals(expectedSha, ignoreCase = true)
+            } else {
+                false
+            }
+            if (!expectedSha.isNullOrBlank() && !shaMatched) {
+                cacheFile.delete()
+                throw IllegalStateException(
+                    "La firma SHA-256 del archivo descargado no coincide con el lanzamiento oficial."
+                )
+            }
+
+            val safeVersion = updateInfo.remoteVersionName
+                .replace(Regex("[^0-9A-Za-z._-]"), "_")
+                .ifBlank { "${updateInfo.remoteVersionCode}" }
+            val fileName = "VexoraTV-v$safeVersion.apk"
+            val totalBytes = cacheFile.length()
+            val sizeLabel = String.format(Locale.US, "%.1f MB", totalBytes / (1024.0 * 1024.0))
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val saved = saveApkToMediaStoreDownloads(context, cacheFile, fileName)
+                cacheFile.delete()
+                if (saved != null) {
+                    AppUpdateDownloadState.Downloaded(
+                        fileName = fileName,
+                        savedLocationLabel = "Carpeta Descargas/$fileName",
+                        versionName = updateInfo.remoteVersionName,
+                        fileSizeLabel = sizeLabel,
+                        sha256Short = actualSha.take(12),
+                        sha256Verified = shaMatched,
+                        localFilePath = saved.toString(),
+                        savedViaMediaStore = true
+                    )
+                } else {
+                    throw IllegalStateException("No se pudo guardar el archivo en Descargas.")
+                }
+            } else {
+                val downloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                    ?: File(context.filesDir, "downloads").apply { mkdirs() }
+                val destFile = File(downloadsDir, fileName)
+                if (destFile.exists()) destFile.delete()
+                cacheFile.copyTo(destFile, overwrite = true)
+                cacheFile.delete()
+                AppUpdateDownloadState.Downloaded(
+                    fileName = fileName,
+                    savedLocationLabel = "Almacenamiento de app/Descargas/$fileName",
+                    versionName = updateInfo.remoteVersionName,
+                    fileSizeLabel = sizeLabel,
+                    sha256Short = actualSha.take(12),
+                    sha256Verified = shaMatched,
+                    localFilePath = destFile.absolutePath,
+                    savedViaMediaStore = false
+                )
+            }
+        }
+    }
+
+    suspend fun copyLocalApkToUri(
+        context: Context,
+        localFilePath: String,
+        targetUri: Uri
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val source = File(localFilePath)
+            require(source.exists()) { "El archivo descargado ya no está disponible." }
+            context.contentResolver.openOutputStream(targetUri)?.use { out ->
+                FileInputStream(source).use { input ->
+                    input.copyTo(out, bufferSize = 32 * 1024)
+                }
+            } ?: throw IllegalStateException("No se pudo abrir la ubicación elegida para guardar el archivo.")
+            Unit
+        }
+    }
+
+    private fun streamUrlToFile(
+        url: String,
+        targetFile: File,
+        onProgress: (downloadedBytes: Long, totalBytes: Long, fraction: Float?) -> Unit
+    ) {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "VexoraTV-Android/${BuildConfig.VERSION_NAME}")
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Error HTTP ${response.code} al descargar la actualización")
+            }
+            val body = response.body
+                ?: throw IllegalStateException("El servidor devolvió un archivo vacío")
+            val totalBytes = body.contentLength()
+            var downloaded = 0L
+            var lastEmitMs = 0L
+
+            body.byteStream().use { input ->
+                FileOutputStream(targetFile).use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var read = input.read(buffer)
+                    while (read != -1) {
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitMs >= 120L || (totalBytes > 0L && downloaded >= totalBytes)) {
+                            lastEmitMs = now
+                            val fraction = if (totalBytes > 0L) {
+                                (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                null
+                            }
+                            onProgress(downloaded, totalBytes, fraction)
+                        }
+                        read = input.read(buffer)
+                    }
+                    output.flush()
+                }
+            }
+        }
+    }
+
+    private fun saveApkToMediaStoreDownloads(
+        context: Context,
+        sourceFile: File,
+        fileName: String
+    ): Uri? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        return runCatching {
+            resolver.openOutputStream(uri)?.use { out ->
+                FileInputStream(sourceFile).use { input ->
+                    input.copyTo(out, bufferSize = 32 * 1024)
+                }
+            } ?: throw IllegalStateException("Error al escribir en Descargas")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            uri
+        }.getOrElse {
+            runCatching { resolver.delete(uri, null, null) }
+            null
+        }
+    }
 
     internal fun evaluateUpdateResponse(
         releaseJsonStr: String?,
@@ -106,7 +326,8 @@ class AppUpdateChecker(
         localVersionCode: Int,
         localSha256: String?,
         cutoffUtcIso: String? = null,
-        localBuildEpochSeconds: Long = BuildConfig.BUILD_EPOCH_SECONDS
+        localBuildEpochSeconds: Long = BuildConfig.BUILD_EPOCH_SECONDS,
+        targetBranch: String = "main"
     ): AppUpdateCheckResult {
         val releaseObj: JsonObject? = releaseJsonStr?.let {
             runCatching { jsonParser.parseToJsonElement(it).jsonObject }.getOrNull()
@@ -122,7 +343,7 @@ class AppUpdateChecker(
             throw IllegalStateException("No se pudo conectar con el repositorio de actualizaciones")
         }
 
-        val tagName = releaseObj.str("tag_name").ifBlank { "main" }
+        val tagName = releaseObj.str("tag_name").ifBlank { targetBranch }
         val releaseName = releaseObj.str("name").ifBlank {
             if (tagName == "main") "Vexora TV (Rama principal)" else "Vexora TV ($tagName)"
         }
@@ -131,16 +352,15 @@ class AppUpdateChecker(
             commitObj.obj("commit")?.obj("committer").str("date")
         }
 
-        val remoteVersionCode = parseVersionCodeFromReleaseOrGradle(
-            bodyText = bodyText,
-            releaseName = releaseName,
-            gradleText = rawGradleStr
-        ) ?: localVersionCode
-        val remoteVersionName = parseVersionNameFromReleaseOrGradle(
-            bodyText = bodyText,
-            releaseName = releaseName,
-            tagName = tagName,
-            gradleText = rawGradleStr
+        val gradleCode = parseVersionCode(rawGradleStr)
+        val bodyCode = parseBodyVersionCode(bodyText, releaseName)
+        val remoteVersionCode = listOfNotNull(gradleCode, bodyCode).maxOrNull() ?: localVersionCode
+
+        val gradleVersionName = parseVersionName(rawGradleStr)
+        val releaseVersionName = parseReleaseVersionName(bodyText, releaseName, tagName)
+        val remoteVersionName = pickBestVersionName(
+            gradleVersionName = gradleVersionName,
+            releaseVersionName = releaseVersionName
         ) ?: localVersionName
 
         val apkAsset = releaseObj?.get("assets")
@@ -160,7 +380,40 @@ class AppUpdateChecker(
             "Paquete verificado"
         }
 
-        val remoteSha256 = extractSha256(bodyText) ?: extractSha256(rawShaStr)
+        val assetDownloadUrl = apkAsset.str("browser_download_url").takeIf { it.startsWith("https://") }
+        val rawRepoApkUrl = rawUrlFor(targetBranch, "apk-distribution/app-debug.apk")
+
+        val releaseSha = extractSha256(bodyText)
+        val repoSha = extractSha256(rawShaStr)
+        val gradleAheadOfLocal =
+            (gradleCode != null && gradleCode > localVersionCode) ||
+                (!gradleVersionName.isNullOrBlank() && isVersionNewer(gradleVersionName, localVersionName))
+        val gradleIsAheadOfRelease = when {
+            !releaseVersionName.isNullOrBlank() || bodyCode != null -> {
+                val newerName = !gradleVersionName.isNullOrBlank() &&
+                    (releaseVersionName.isNullOrBlank() || isVersionNewer(gradleVersionName, releaseVersionName))
+                val newerCode = gradleCode != null && bodyCode != null && gradleCode > bodyCode
+                newerName || newerCode
+            }
+            else -> gradleAheadOfLocal
+        }
+
+        val remoteSha256 = if (gradleIsAheadOfRelease && !repoSha.isNullOrBlank()) {
+            repoSha
+        } else {
+            releaseSha ?: repoSha
+        }
+        val primaryDownloadUrl = if (gradleIsAheadOfRelease || assetDownloadUrl.isNullOrBlank()) {
+            rawRepoApkUrl
+        } else {
+            assetDownloadUrl
+        }
+        val fallbackDownloadUrl = if (primaryDownloadUrl == rawRepoApkUrl) {
+            assetDownloadUrl.orEmpty()
+        } else {
+            rawRepoApkUrl
+        }
+
         val integrityMatched = !remoteSha256.isNullOrBlank() &&
             !localSha256.isNullOrBlank() &&
             remoteSha256.equals(localSha256, ignoreCase = true)
@@ -211,8 +464,8 @@ class AppUpdateChecker(
             remoteVersionCode > localVersionCode || isVersionNewer(remoteVersionName, localVersionName)
 
         val isUpdateAvailable = when {
-            integrityMatched -> false
             remoteIsStrictlyNewerVersion -> true
+            integrityMatched -> false
             localIsStrictlyNewerVersion -> false
             !remoteSha256.isNullOrBlank() &&
                 !localSha256.isNullOrBlank() &&
@@ -232,8 +485,8 @@ class AppUpdateChecker(
             localSha256Short = localSha256?.take(12) ?: "local",
             remoteVersionName = remoteVersionName,
             remoteVersionCode = remoteVersionCode,
-            remoteTag = tagName,
-            releaseTitle = releaseName,
+            remoteTag = if (gradleIsAheadOfRelease) "v$remoteVersionName" else tagName,
+            releaseTitle = if (gradleIsAheadOfRelease) "Vexora TV v$remoteVersionName" else releaseName,
             releaseSizeLabel = releaseSizeLabel,
             publishedAtLabel = publishedDisplay,
             changelog = changelog,
@@ -241,8 +494,24 @@ class AppUpdateChecker(
             integrityMatched = integrityMatched,
             checkedAtLabel = nowLabel,
             localIsNewerThanRemote = localIsStrictlyNewerVersion,
-            checksumVerifiedInRepo = !remoteSha256.isNullOrBlank()
+            checksumVerifiedInRepo = !remoteSha256.isNullOrBlank(),
+            apkDownloadUrl = primaryDownloadUrl,
+            fallbackApkDownloadUrl = fallbackDownloadUrl,
+            remoteFullSha256 = remoteSha256
         )
+    }
+
+    private fun pickBestVersionName(
+        gradleVersionName: String?,
+        releaseVersionName: String?
+    ): String? {
+        if (gradleVersionName.isNullOrBlank()) return releaseVersionName
+        if (releaseVersionName.isNullOrBlank()) return gradleVersionName
+        return if (isVersionNewer(releaseVersionName, gradleVersionName)) {
+            releaseVersionName
+        } else {
+            gradleVersionName
+        }
     }
 
     private fun fetchOptionalText(url: String): String? {
@@ -293,28 +562,23 @@ class AppUpdateChecker(
         return match.groupValues[1].trim().ifBlank { null }
     }
 
-    private fun parseVersionCodeFromReleaseOrGradle(
+    private fun parseBodyVersionCode(
         bodyText: String,
-        releaseName: String,
-        gradleText: String?
+        releaseName: String
     ): Int? {
-        val bodyCode = Regex("""versionCode\s+(\d+)|Comp\.\s*(\d+)|Compilaci[oó]n\s*(\d+)""", RegexOption.IGNORE_CASE)
+        return Regex("""versionCode\s+(\d+)|Comp\.\s*(\d+)|Compilaci[oó]n\s*(\d+)""", RegexOption.IGNORE_CASE)
             .find("$releaseName\n$bodyText")
             ?.groupValues
             ?.drop(1)
             ?.firstOrNull { it.isNotBlank() }
             ?.toIntOrNull()
-        return bodyCode ?: parseVersionCode(gradleText)
     }
 
-    private fun parseVersionNameFromReleaseOrGradle(
+    private fun parseReleaseVersionName(
         bodyText: String,
         releaseName: String,
-        tagName: String,
-        gradleText: String?
+        tagName: String
     ): String? {
-        val gradleVersion = parseVersionName(gradleText)
-        if (!gradleVersion.isNullOrBlank()) return gradleVersion
         return Regex("""\bv(\d+(?:\.\d+){1,3})\b""", RegexOption.IGNORE_CASE)
             .find("$releaseName $tagName $bodyText")
             ?.groupValues

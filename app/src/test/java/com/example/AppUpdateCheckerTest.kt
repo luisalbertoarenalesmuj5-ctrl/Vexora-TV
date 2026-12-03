@@ -219,4 +219,97 @@ class AppUpdateCheckerTest {
         assertEquals(zulu, millis)
         assertEquals(zulu, offset)
     }
+
+    @Test
+    fun evaluateUpdateResponse_detectsMainBumpFrom110To120EvenWhenLatestReleaseIsOlder() {
+        val olderReleaseJson = """
+            {
+              "tag_name": "v1.1.0",
+              "name": "Vexora TV v1.1.0 (Comp. 2)",
+              "published_at": "2026-12-03T12:00:00Z",
+              "body": "Lanzamiento 1.1.0 SHA-256: 1111111111111111111111111111111111111111111111111111111111111111",
+              "assets": [
+                {
+                  "name": "app-debug.apk",
+                  "size": 31457280,
+                  "browser_download_url": "https://github.com/luisalbertoarenalesmuj5-ctrl/Vexora-TV/releases/download/v1.1.0/app-debug.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val bumpedGradle = """
+            versionCode = 3
+            versionName = "1.2.0"
+        """.trimIndent()
+        val bumpedSha = "2222222222222222222222222222222222222222222222222222222222222222"
+
+        val result = checker.evaluateUpdateResponse(
+            releaseJsonStr = olderReleaseJson,
+            commitsJsonStr = null,
+            rawGradleStr = bumpedGradle,
+            rawShaStr = "$bumpedSha  app-debug.apk",
+            localVersionName = "1.1.0",
+            localVersionCode = 2,
+            localSha256 = "1111111111111111111111111111111111111111111111111111111111111111"
+        )
+
+        assertTrue(result.isUpdateAvailable)
+        assertEquals("1.2.0", result.remoteVersionName)
+        assertEquals(3, result.remoteVersionCode)
+        assertEquals(bumpedSha, result.remoteFullSha256)
+        assertEquals(
+            "https://raw.githubusercontent.com/luisalbertoarenalesmuj5-ctrl/Vexora-TV/main/apk-distribution/app-debug.apk",
+            result.apkDownloadUrl
+        )
+        assertEquals(
+            "https://github.com/luisalbertoarenalesmuj5-ctrl/Vexora-TV/releases/download/v1.1.0/app-debug.apk",
+            result.fallbackApkDownloadUrl
+        )
+    }
+
+    @Test
+    fun evaluateUpdateResponse_detectsRelease120WithDirectAssetUrlFor110Client() {
+        val releaseSha = "3333333333333333333333333333333333333333333333333333333333333333"
+        val assetUrl =
+            "https://github.com/luisalbertoarenalesmuj5-ctrl/Vexora-TV/releases/download/v1.2.0/app-debug.apk"
+        val release120Json = """
+            {
+              "tag_name": "v1.2.0",
+              "name": "Vexora TV v1.2.0 (Comp. 3)",
+              "published_at": "2026-12-03T14:30:00Z",
+              "body": "Nueva versión 1.2.0 SHA-256: $releaseSha",
+              "assets": [
+                {
+                  "name": "app-debug.apk",
+                  "size": 32505856,
+                  "browser_download_url": "$assetUrl"
+                }
+              ]
+            }
+        """.trimIndent()
+        val gradle120 = """
+            versionCode = 3
+            versionName = "1.2.0"
+        """.trimIndent()
+
+        val result = checker.evaluateUpdateResponse(
+            releaseJsonStr = release120Json,
+            commitsJsonStr = null,
+            rawGradleStr = gradle120,
+            rawShaStr = "$releaseSha  app-debug.apk",
+            localVersionName = "1.1.0",
+            localVersionCode = 2,
+            localSha256 = "1111111111111111111111111111111111111111111111111111111111111111"
+        )
+
+        assertTrue(result.isUpdateAvailable)
+        assertEquals("1.2.0", result.remoteVersionName)
+        assertEquals(3, result.remoteVersionCode)
+        assertEquals(assetUrl, result.apkDownloadUrl)
+        assertEquals(
+            "https://raw.githubusercontent.com/luisalbertoarenalesmuj5-ctrl/Vexora-TV/main/apk-distribution/app-debug.apk",
+            result.fallbackApkDownloadUrl
+        )
+        assertEquals(releaseSha, result.remoteFullSha256)
+    }
 }

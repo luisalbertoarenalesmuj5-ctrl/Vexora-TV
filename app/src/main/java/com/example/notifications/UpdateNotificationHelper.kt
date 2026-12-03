@@ -14,12 +14,14 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.remote.AppUpdateCheckResult
+import com.example.data.remote.AppUpdateDownloadState
 
 object UpdateNotificationHelper {
 
     const val CHANNEL_ID = "vexora_updates"
     const val EXTRA_OPEN_UPDATES = "extra_open_updates"
     private const val NOTIFICATION_ID = 7001
+    private const val NOTIFICATION_DOWNLOADED_ID = 7002
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -92,6 +94,51 @@ object UpdateNotificationHelper {
 
         return runCatching {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun showUpdateDownloadedNotification(
+        context: Context,
+        downloaded: AppUpdateDownloadState.Downloaded
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        ensureChannel(context)
+
+        val openSettingsIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_UPDATES, true)
+        }
+
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_DOWNLOADED_ID,
+            openSettingsIntent,
+            pendingFlags
+        )
+
+        val shortText = "Vexora TV v${downloaded.versionName} lista en ${downloaded.savedLocationLabel}"
+        val expandedText =
+            "Descarga completada dentro de Vexora TV (${downloaded.fileSizeLabel}, SHA ${downloaded.sha256Short}). Guardado en ${downloaded.savedLocationLabel}."
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_vexora)
+            .setContentTitle("Actualización descargada en Vexora TV")
+            .setContentText(shortText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(contentPendingIntent)
+            .build()
+
+        return runCatching {
+            val manager = NotificationManagerCompat.from(context)
+            manager.cancel(NOTIFICATION_ID)
+            manager.notify(NOTIFICATION_DOWNLOADED_ID, notification)
             true
         }.getOrDefault(false)
     }

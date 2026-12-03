@@ -3,6 +3,9 @@ package com.example.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -32,6 +35,8 @@ import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Public
@@ -75,7 +80,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdateUiState
+import java.util.Locale
 import com.example.model.ContinentRegion
 import com.example.model.CountryRegion
 import com.example.model.VoiceLanguageSettings
@@ -100,10 +107,13 @@ fun SettingsSheet(
     selectedCountry: CountryRegion,
     voiceSettings: VoiceLanguageSettings,
     appUpdateState: AppUpdateUiState,
+    appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onToggleChristmasMode: (Boolean) -> Unit = {},
     onToggleSnowfall: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit = {},
+    onSaveDownloadedApkToUri: (String, Uri) -> Unit = { _, _ -> },
     onSyncCatalog: () -> Unit,
     onSelectCountry: (CountryRegion) -> Unit,
     onOpenVoiceChanger: () -> Unit,
@@ -123,10 +133,13 @@ fun SettingsSheet(
             selectedCountry = selectedCountry,
             voiceSettings = voiceSettings,
             appUpdateState = appUpdateState,
+            appUpdateDownloadState = appUpdateDownloadState,
             onToggleKeepScreenOn = onToggleKeepScreenOn,
             onToggleChristmasMode = onToggleChristmasMode,
             onToggleSnowfall = onToggleSnowfall,
             onCheckForUpdates = onCheckForUpdates,
+            onDownloadUpdate = onDownloadUpdate,
+            onSaveDownloadedApkToUri = onSaveDownloadedApkToUri,
             onSyncCatalog = onSyncCatalog,
             onSelectCountry = { country ->
                 onSelectCountry(country)
@@ -149,10 +162,13 @@ fun SettingsPanelContent(
     selectedCountry: CountryRegion,
     voiceSettings: VoiceLanguageSettings,
     appUpdateState: AppUpdateUiState,
+    appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onToggleChristmasMode: (Boolean) -> Unit = {},
     onToggleSnowfall: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit = {},
+    onSaveDownloadedApkToUri: (String, Uri) -> Unit = { _, _ -> },
     onSyncCatalog: () -> Unit,
     onSelectCountry: (CountryRegion) -> Unit,
     onOpenVoiceChanger: () -> Unit,
@@ -300,11 +316,14 @@ fun SettingsPanelContent(
             }
         }
 
-        // 2. In-app Update Verification Card (no external browser redirect)
+        // 2. In-app Update Verification & Direct Download Card (no external browser redirect)
         item {
             AppUpdateSectionCard(
                 updateState = appUpdateState,
+                downloadState = appUpdateDownloadState,
                 onCheckForUpdates = onCheckForUpdates,
+                onDownloadUpdate = onDownloadUpdate,
+                onSaveDownloadedApkToUri = onSaveDownloadedApkToUri,
                 onSyncCatalog = onSyncCatalog
             )
         }
@@ -524,11 +543,24 @@ fun SettingsPanelContent(
 @Composable
 private fun AppUpdateSectionCard(
     updateState: AppUpdateUiState,
+    downloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
     onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit = {},
+    onSaveDownloadedApkToUri: (String, Uri) -> Unit = { _, _ -> },
     onSyncCatalog: () -> Unit
 ) {
     val context = LocalContext.current
     var copiedSha by remember(updateState) { mutableStateOf(false) }
+    var pendingSaveFilePath by remember { mutableStateOf<String?>(null) }
+    val createApkLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
+    ) { targetUri ->
+        val path = pendingSaveFilePath
+        pendingSaveFilePath = null
+        if (targetUri != null && !path.isNullOrBlank()) {
+            onSaveDownloadedApkToUri(path, targetUri)
+        }
+    }
 
     val targetAccent = when (updateState) {
         is AppUpdateUiState.Checking -> VexoraCyan
@@ -831,6 +863,186 @@ private fun AppUpdateSectionCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary
                                 )
+
+                                when (downloadState) {
+                                    is AppUpdateDownloadState.Downloading -> {
+                                        val downloadedMb = String.format(
+                                            Locale.US,
+                                            "%.1f MB",
+                                            downloadState.downloadedBytes / (1024.0 * 1024.0)
+                                        )
+                                        val totalMb = if (downloadState.totalBytes > 0L) {
+                                            " / " + String.format(
+                                                Locale.US,
+                                                "%.1f MB",
+                                                downloadState.totalBytes / (1024.0 * 1024.0)
+                                            )
+                                        } else {
+                                            ""
+                                        }
+                                        val pctText = downloadState.progressFraction?.let {
+                                            " (${(it * 100).toInt()}%)"
+                                        }.orEmpty()
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("settings_download_progress_box")
+                                        ) {
+                                            if (downloadState.progressFraction != null) {
+                                                LinearProgressIndicator(
+                                                    progress = { downloadState.progressFraction },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(999.dp)),
+                                                    color = VexoraCyan,
+                                                    trackColor = ObsidianSurfaceElevated
+                                                )
+                                            } else {
+                                                LinearProgressIndicator(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(999.dp)),
+                                                    color = VexoraCyan,
+                                                    trackColor = ObsidianSurfaceElevated
+                                                )
+                                            }
+                                            Text(
+                                                text = "Descargando v${downloadState.versionName} dentro de la app… $downloadedMb$totalMb$pctText",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = VexoraCyan
+                                            )
+                                        }
+                                    }
+
+                                    is AppUpdateDownloadState.Downloaded -> {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = VexoraCyan.copy(alpha = 0.14f),
+                                            border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.5f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("settings_download_complete_box")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.DownloadDone,
+                                                        contentDescription = null,
+                                                        tint = VexoraCyan,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Text(
+                                                        text = "Descarga completada ✓ • ${downloadState.fileName}",
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                        color = VexoraCyan
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "Guardado en: ${downloadState.savedLocationLabel} (${downloadState.fileSizeLabel})",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = TextPrimary
+                                                )
+                                                Text(
+                                                    text = if (downloadState.sha256Verified) {
+                                                        "Firma SHA-256 verificada ✓ (${downloadState.sha256Short}) • Descargado dentro de Vexora TV sin ir a github.com."
+                                                    } else {
+                                                        "SHA-256 local: ${downloadState.sha256Short} • Guardado dentro de Vexora TV sin ir a github.com."
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextSecondary
+                                                )
+                                                if (!downloadState.savedViaMediaStore) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            pendingSaveFilePath = downloadState.localFilePath
+                                                            createApkLauncher.launch(downloadState.fileName)
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.7f)),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("settings_export_apk_button")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Download,
+                                                            contentDescription = null,
+                                                            tint = VexoraCyan,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text("Guardar copia en Descargas", color = VexoraCyan)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    is AppUpdateDownloadState.Error -> {
+                                        Text(
+                                            text = downloadState.message,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = VexoraLiveRed
+                                        )
+                                        Button(
+                                            onClick = onDownloadUpdate,
+                                            colors = ButtonDefaults.buttonColors(containerColor = VexoraAmber),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("settings_download_update_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Download,
+                                                contentDescription = null,
+                                                tint = ObsidianBg,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Reintentar descarga v${info.remoteVersionName}",
+                                                color = ObsidianBg,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+
+                                    AppUpdateDownloadState.Idle -> {
+                                        Button(
+                                            onClick = onDownloadUpdate,
+                                            colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("settings_download_update_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Download,
+                                                contentDescription = null,
+                                                tint = ObsidianBg,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Descargar actualización v${info.remoteVersionName} (${info.releaseSizeLabel})",
+                                                color = ObsidianBg,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)

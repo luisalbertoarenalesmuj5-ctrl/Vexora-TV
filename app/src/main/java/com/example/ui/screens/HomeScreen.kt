@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.remote.AppUpdateCheckResult
+import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdateUiState
 import com.example.model.FootballLeagueFilter
 import com.example.model.SeriesGenre
@@ -114,6 +116,7 @@ fun HomeScreen(
     onCountryClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onOpenUpdates: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isChristmas = LocalChristmasMode.current
@@ -384,7 +387,9 @@ fun HomeScreen(
             item {
                 HomeUpdateAlertBanner(
                     info = updateState.info,
+                    downloadState = uiState.appUpdateDownloadState,
                     onClick = onOpenUpdates,
+                    onDownloadClick = onDownloadUpdate,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
@@ -824,7 +829,9 @@ fun HomeScreen(
 @Composable
 private fun HomeUpdateAlertBanner(
     info: AppUpdateCheckResult,
+    downloadState: AppUpdateDownloadState,
     onClick: () -> Unit,
+    onDownloadClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -842,7 +849,7 @@ private fun HomeUpdateAlertBanner(
             )
         )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
@@ -855,62 +862,150 @@ private fun HomeUpdateAlertBanner(
                     )
                 )
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = VexoraCyan.copy(alpha = 0.2f),
-                border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.6f)),
-                modifier = Modifier.size(42.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.NotificationsActive,
-                        contentDescription = null,
-                        tint = VexoraCyan,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "Nueva actualización en Vexora TV",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "¡Actualización ya! Disponible v${info.remoteVersionName} (${info.remoteTag}) • ${info.releaseSizeLabel}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = VexoraAmber,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = VexoraCyan
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Surface(
+                    shape = CircleShape,
+                    color = VexoraCyan.copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.6f)),
+                    modifier = Modifier.size(42.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.SystemUpdate,
-                        contentDescription = null,
-                        tint = ObsidianBg,
-                        modifier = Modifier.size(15.dp)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            tint = VexoraCyan,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = when (downloadState) {
+                            is AppUpdateDownloadState.Downloading ->
+                                "Descargando Vexora TV v${info.remoteVersionName}"
+                            is AppUpdateDownloadState.Downloaded ->
+                                "Vexora TV v${downloadState.versionName} descargada"
+                            else -> "Nueva actualización en Vexora TV"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Ver",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = ObsidianBg
+                        text = when (downloadState) {
+                            is AppUpdateDownloadState.Downloading -> {
+                                val pct = downloadState.progressFraction?.let { "${(it * 100).toInt()}%" } ?: "..."
+                                "Descarga directa en la app • $pct"
+                            }
+                            is AppUpdateDownloadState.Downloaded ->
+                                "Guardado en ${downloadState.savedLocationLabel}"
+                            is AppUpdateDownloadState.Error ->
+                                downloadState.message
+                            else ->
+                                "¡Actualización ya! v${info.remoteVersionName} (${info.releaseSizeLabel})"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VexoraAmber,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                when (downloadState) {
+                    is AppUpdateDownloadState.Downloading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp,
+                            color = VexoraCyan
+                        )
+                    }
+                    is AppUpdateDownloadState.Downloaded -> {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF22C55E).copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, Color(0xFF22C55E))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = Color(0xFF86EFAC),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Listo",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = Color(0xFF86EFAC)
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = VexoraCyan,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onDownloadClick)
+                                .minimumInteractiveComponentSize()
+                                .testTag("home_update_download_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Download,
+                                    contentDescription = "Descargar actualización dentro de la app",
+                                    tint = ObsidianBg,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Descargar",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = ObsidianBg
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (downloadState is AppUpdateDownloadState.Downloading) {
+                val frac = downloadState.progressFraction
+                if (frac != null) {
+                    LinearProgressIndicator(
+                        progress = { frac.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape),
+                        color = VexoraCyan,
+                        trackColor = ObsidianBg.copy(alpha = 0.6f)
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape),
+                        color = VexoraCyan,
+                        trackColor = ObsidianBg.copy(alpha = 0.6f)
                     )
                 }
             }

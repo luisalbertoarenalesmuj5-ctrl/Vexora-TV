@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,7 @@ import com.example.data.CatalogDataSource
 import com.example.data.VexoraRepository
 import com.example.data.local.FavoriteEntity
 import com.example.data.remote.AppUpdateChecker
+import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdateUiState
 import com.example.model.AudioLanguageOption
 import com.example.model.ChannelCategory
@@ -66,7 +68,8 @@ data class VexoraUiState(
     val voiceSettings: VoiceLanguageSettings = VoiceLanguageSettings(),
     val selectedCountry: CountryRegion = CountryRegion.ALL,
     val isLoadingCountry: Boolean = false,
-    val appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle
+    val appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
+    val appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle
 ) {
     val countryChannels: List<TvChannel>
         get() = if (selectedCountry == CountryRegion.ALL) {
@@ -211,6 +214,7 @@ class VexoraViewModel(
     private val selectedCountryFlow = MutableStateFlow(CountryRegion.ALL)
     private val isLoadingCountryFlow = MutableStateFlow(false)
     private val appUpdateStateFlow = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
+    private val appUpdateDownloadStateFlow = MutableStateFlow<AppUpdateDownloadState>(AppUpdateDownloadState.Idle)
     private val appUpdateChecker = AppUpdateChecker()
     private val genrePageMap = mutableMapOf<SeriesGenre, Int>()
     private val countryPageMap = mutableMapOf<CountryRegion, Int>()
@@ -361,14 +365,28 @@ class VexoraViewModel(
             emit(emptyList())
         }
 
+    private val updateStatesFlow = combine(
+        appUpdateStateFlow,
+        appUpdateDownloadStateFlow
+    ) { checkState, downloadState ->
+        checkState to downloadState
+    }
+
     private val extraStateFlow = combine(
         voiceSettingsFlow,
         selectedCountryFlow,
         isLoadingCountryFlow,
         selectedLeague,
-        appUpdateStateFlow
-    ) { voiceSettings, country, loadingCountry, league, appUpdateState ->
-        ExtraUiParams(voiceSettings, country, loadingCountry, league, appUpdateState)
+        updateStatesFlow
+    ) { voiceSettings, country, loadingCountry, league, updatePair ->
+        ExtraUiParams(
+            voiceSettings = voiceSettings,
+            country = country,
+            isLoadingCountry = loadingCountry,
+            selectedLeague = league,
+            appUpdateState = updatePair.first,
+            appUpdateDownloadState = updatePair.second
+        )
     }
 
     val uiState: StateFlow<VexoraUiState> = combine(
@@ -422,7 +440,8 @@ class VexoraViewModel(
             voiceSettings = extra.voiceSettings,
             selectedCountry = extra.country,
             isLoadingCountry = extra.isLoadingCountry,
-            appUpdateState = extra.appUpdateState
+            appUpdateState = extra.appUpdateState,
+            appUpdateDownloadState = extra.appUpdateDownloadState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -460,12 +479,64 @@ class VexoraViewModel(
                     } else {
                         AppUpdateUiState.UpToDate(result)
                     }
+                    if (!result.isUpdateAvailable) {
+                        appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Idle
+                    }
                 }
                 .onFailure { err ->
                     Log.w("VexoraVM", "Error checking app update", err)
                     appUpdateStateFlow.value = AppUpdateUiState.Error(
                         err.localizedMessage ?: "No se pudo consultar las actualizaciones"
                     )
+                }
+        }
+    }
+
+    fun downloadAvailableUpdate(context: Context) {
+        val currentState = appUpdateStateFlow.value as? AppUpdateUiState.UpdateAvailable ?: return
+        if (appUpdateDownloadStateFlow.value is AppUpdateDownloadState.Downloading) return
+        val appContext = context.applicationContext
+        val versionName = currentState.info.remoteVersionName
+        viewModelScope.launch {
+            appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Downloading(
+                downloadedBytes = 0L,
+                totalBytes = 0L,
+                progressFraction = null,
+                versionName = versionName
+            )
+            appUpdateChecker.downloadUpdateApk(
+                context = appContext,
+                updateInfo = currentState.info,
+                onProgress = { downloaded, total, fraction ->
+                    appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Downloading(
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                        progressFraction = fraction,
+                        versionName = versionName
+                    )
+                }
+            ).onSuccess { downloaded ->
+                appUpdateDownloadStateFlow.value = downloaded
+            }.onFailure { err ->
+                Log.w("VexoraVM", "Error downloading update APK", err)
+                appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Error(
+                    err.localizedMessage ?: "No se pudo descargar la actualización"
+                )
+            }
+        }
+    }
+
+    fun saveDownloadedApkToUri(context: Context, localFilePath: String, targetUri: Uri) {
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            appUpdateChecker.copyLocalApkToUri(appContext, localFilePath, targetUri)
+                .onSuccess {
+                    archiveUiState.update {
+                        it.copy(statusMessage = "APK guardado en la carpeta seleccionada")
+                    }
+                }
+                .onFailure { err ->
+                    cloudErrorState.value = err.localizedMessage ?: "No se pudo guardar el archivo"
                 }
         }
     }
@@ -804,7 +875,8 @@ class VexoraViewModel(
         val country: CountryRegion,
         val isLoadingCountry: Boolean,
         val selectedLeague: FootballLeagueFilter,
-        val appUpdateState: AppUpdateUiState
+        val appUpdateState: AppUpdateUiState,
+        val appUpdateDownloadState: AppUpdateDownloadState
     )
 
     private data class PublicFeedSpec(

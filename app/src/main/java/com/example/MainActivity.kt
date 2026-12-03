@@ -75,6 +75,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.VexoraRepository
 import com.example.data.local.VexoraDatabase
+import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdateUiState
 import com.example.data.remote.FirebaseSyncRepository
 import com.example.model.ChannelCategory
@@ -312,6 +313,7 @@ fun VexoraTvApp(
     var showGlobalVoiceSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     var lastNotifiedUpdateKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastDownloadedUpdatePath by rememberSaveable { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -456,6 +458,21 @@ fun VexoraTvApp(
                 if (snackbarResult == SnackbarResult.ActionPerformed) {
                     navigateTopLevel(SettingsRoute)
                 }
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.appUpdateDownloadState) {
+        val dl = uiState.appUpdateDownloadState
+        if (dl is AppUpdateDownloadState.Downloaded && lastDownloadedUpdatePath != dl.localFilePath) {
+            lastDownloadedUpdatePath = dl.localFilePath
+            UpdateNotificationHelper.showUpdateDownloadedNotification(context, dl)
+            val res = snackbarHostState.showSnackbar(
+                message = "Descarga lista: ${dl.fileName} (${dl.savedLocationLabel})",
+                actionLabel = "Ajustes"
+            )
+            if (res == SnackbarResult.ActionPerformed) {
+                navigateTopLevel(SettingsRoute)
             }
         }
     }
@@ -619,7 +636,11 @@ fun VexoraTvApp(
                                 onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() },
                                 onCountryClick = { showCountrySheet = true },
                                 onSettingsClick = { showSettingsSheet = true },
-                                onOpenUpdates = { navigateTopLevel(SettingsRoute) }
+                                onOpenUpdates = { navigateTopLevel(SettingsRoute) },
+                                onDownloadUpdate = {
+                                    requestNotificationPermissionIfNeeded(forceAsk = true)
+                                    viewModel.downloadAvailableUpdate(context)
+                                }
                             )
                         }
 
@@ -707,6 +728,7 @@ fun VexoraTvApp(
                                 selectedCountry = uiState.selectedCountry,
                                 voiceSettings = uiState.voiceSettings,
                                 appUpdateState = uiState.appUpdateState,
+                                appUpdateDownloadState = uiState.appUpdateDownloadState,
                                 onSearchClick = { navController.navigate(SearchRoute) },
                                 onAccountClick = { showAccountDialog = true },
                                 onCountryClick = { showCountrySheet = true },
@@ -720,6 +742,13 @@ fun VexoraTvApp(
                                     requestNotificationPermissionIfNeeded(forceAsk = true)
                                     lastNotifiedUpdateKey = null
                                     viewModel.checkForAppUpdates(context)
+                                },
+                                onDownloadUpdate = {
+                                    requestNotificationPermissionIfNeeded(forceAsk = true)
+                                    viewModel.downloadAvailableUpdate(context)
+                                },
+                                onSaveDownloadedApkToUri = { path, uri ->
+                                    viewModel.saveDownloadedApkToUri(context, path, uri)
                                 },
                                 onSyncCatalog = { viewModel.syncCatalogFromSettings() },
                                 onSelectCountry = viewModel::selectCountry,
@@ -917,6 +946,7 @@ fun VexoraTvApp(
             selectedCountry = uiState.selectedCountry,
             voiceSettings = uiState.voiceSettings,
             appUpdateState = uiState.appUpdateState,
+            appUpdateDownloadState = uiState.appUpdateDownloadState,
             onToggleKeepScreenOn = { enabled ->
                 keepScreenOn = enabled
                 prefs.edit().putBoolean("keep_screen_on", enabled).apply()
@@ -927,6 +957,13 @@ fun VexoraTvApp(
                 requestNotificationPermissionIfNeeded(forceAsk = true)
                 lastNotifiedUpdateKey = null
                 viewModel.checkForAppUpdates(context)
+            },
+            onDownloadUpdate = {
+                requestNotificationPermissionIfNeeded(forceAsk = true)
+                viewModel.downloadAvailableUpdate(context)
+            },
+            onSaveDownloadedApkToUri = { path, uri ->
+                viewModel.saveDownloadedApkToUri(context, path, uri)
             },
             onSyncCatalog = { viewModel.syncCatalogFromSettings() },
             onSelectCountry = viewModel::selectCountry,

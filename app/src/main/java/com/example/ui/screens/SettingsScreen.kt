@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdateUiState
 import com.example.model.CountryRegion
 import com.example.model.VoiceLanguageSettings
@@ -24,6 +26,7 @@ fun SettingsScreen(
     selectedCountry: CountryRegion,
     voiceSettings: VoiceLanguageSettings,
     appUpdateState: AppUpdateUiState,
+    appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
     onSearchClick: () -> Unit,
     onAccountClick: () -> Unit,
     onCountryClick: () -> Unit,
@@ -31,6 +34,8 @@ fun SettingsScreen(
     onToggleChristmasMode: (Boolean) -> Unit = {},
     onToggleSnowfall: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit = {},
+    onSaveDownloadedApkToUri: (String, Uri) -> Unit = { _, _ -> },
     onSyncCatalog: () -> Unit,
     onSelectCountry: (CountryRegion) -> Unit,
     onOpenVoiceChanger: () -> Unit,
@@ -59,10 +64,13 @@ fun SettingsScreen(
             selectedCountry = selectedCountry,
             voiceSettings = voiceSettings,
             appUpdateState = appUpdateState,
+            appUpdateDownloadState = appUpdateDownloadState,
             onToggleKeepScreenOn = onToggleKeepScreenOn,
             onToggleChristmasMode = onToggleChristmasMode,
             onToggleSnowfall = onToggleSnowfall,
             onCheckForUpdates = onCheckForUpdates,
+            onDownloadUpdate = onDownloadUpdate,
+            onSaveDownloadedApkToUri = onSaveDownloadedApkToUri,
             onSyncCatalog = onSyncCatalog,
             onSelectCountry = onSelectCountry,
             onOpenVoiceChanger = onOpenVoiceChanger,
