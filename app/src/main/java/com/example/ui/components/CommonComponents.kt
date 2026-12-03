@@ -73,11 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.data.CatalogDataSource
 import com.example.model.CountryRegion
 import com.example.model.TvChannel
 import com.example.model.TvSeries
-import com.example.ui.ImportPlaylistUiState
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
@@ -279,7 +277,6 @@ fun AccountProfileDialog(
     photoUrl: String?,
     favoritesCount: Int,
     historyCount: Int,
-    playlistsCount: Int,
     isGuestMode: Boolean = false,
     onConnectGoogleClick: () -> Unit = {},
     onOpenSettingsClick: () -> Unit = {},
@@ -397,7 +394,6 @@ fun AccountProfileDialog(
                 ) {
                     AccountStatPill("Favoritos", favoritesCount.toString(), Modifier.weight(1f))
                     AccountStatPill("Historial", historyCount.toString(), Modifier.weight(1f))
-                    AccountStatPill("Listas M3U", playlistsCount.toString(), Modifier.weight(1f))
                 }
 
                 OutlinedButton(
@@ -901,123 +897,3 @@ fun TopTrendingSeriesCard(
     }
 }
 
-@Composable
-fun ImportM3uDialog(
-    importState: ImportPlaylistUiState,
-    onDismiss: () -> Unit,
-    onImportCustom: (name: String, url: String) -> Unit,
-    onImportPublicSpanish: () -> Unit
-) {
-    var playlistName by remember { mutableStateOf("Mi Lista IPTV") }
-    var playlistUrl by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = ObsidianSurfaceElevated,
-        title = {
-            Text(
-                text = "Agregar lista de canales M3U",
-                style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Carga canales públicos gratuitos de IPTV-org en español o pega cualquier enlace .m3u / .m3u8 legal.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
-
-                OutlinedButton(
-                    onClick = onImportPublicSpanish,
-                    enabled = importState !is ImportPlaylistUiState.Loading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("dialog_load_iptv_org_button"),
-                    border = BorderStroke(1.dp, VexoraCyan)
-                ) {
-                    Text(
-                        text = "Cargar catálogo IPTV-org (Español)",
-                        color = VexoraCyan
-                    )
-                }
-
-                OutlinedTextField(
-                    value = playlistName,
-                    onValueChange = { playlistName = it },
-                    label = { Text("Nombre de la lista") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("m3u_name_input")
-                )
-
-                OutlinedTextField(
-                    value = playlistUrl,
-                    onValueChange = { playlistUrl = it },
-                    label = { Text("URL .m3u o .m3u8") },
-                    placeholder = { Text(CatalogDataSource.PUBLIC_SPANISH_M3U_URL) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("m3u_url_input")
-                )
-
-                when (importState) {
-                    is ImportPlaylistUiState.Loading -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = VexoraCyan
-                            )
-                            Text(
-                                text = "Descargando y analizando canales…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = VexoraCyan
-                            )
-                        }
-                    }
-                    is ImportPlaylistUiState.Success -> {
-                        Text(
-                            text = importState.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = VexoraCyan
-                        )
-                    }
-                    is ImportPlaylistUiState.Error -> {
-                        Text(
-                            text = importState.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = VexoraLiveRed
-                        )
-                    }
-                    ImportPlaylistUiState.Idle -> Unit
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onImportCustom(playlistName, playlistUrl) },
-                enabled = importState !is ImportPlaylistUiState.Loading && playlistUrl.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-                modifier = Modifier.testTag("m3u_confirm_import_button")
-            ) {
-                Text("Importar URL", color = ObsidianBg)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("m3u_cancel_button")
-            ) {
-                Text("Cerrar", color = TextSecondary)
-            }
-        }
-    )
-}

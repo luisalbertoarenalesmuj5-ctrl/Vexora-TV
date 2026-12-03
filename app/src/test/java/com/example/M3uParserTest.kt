@@ -108,4 +108,48 @@ class M3uParserTest {
         assertEquals("Canal Abierto México", channels[0].name)
         assertEquals("México", channels[0].country)
     }
+
+    @Test
+    fun parseM3uContent_prioritizesSportsChannelsForIptvOrg() {
+        val sampleM3u = """
+            #EXTM3U
+            #EXTINF:-1 group-title="News",Canal Noticias Global
+            https://example.com/news.m3u8
+            #EXTINF:-1 group-title="Entertainment",Entretenimiento 24h
+            https://example.com/ent.m3u8
+            #EXTINF:-1 tvg-id="RealMadridTV.es@SD" group-title="Sports",Real Madrid TV LaLiga
+            https://example.com/rmtv.m3u8
+            #EXTINF:-1 group-title="Football",UEFA Champions Highlights
+            https://example.com/ucl.m3u8
+        """.trimIndent()
+
+        val fetcher = M3uPlaylistFetcher()
+        val parsed = fetcher.parseM3uContent(
+            playlistId = "iptv_org_index",
+            content = sampleM3u,
+            maxChannels = 2,
+            prioritizeSports = true
+        )
+
+        assertEquals(2, parsed.size)
+        assertEquals(ChannelCategory.SPORTS.name, parsed[0].categoryName)
+        assertEquals(ChannelCategory.SPORTS.name, parsed[1].categoryName)
+        assertTrue(parsed.any { it.name.contains("Real Madrid TV") })
+        assertEquals("https://iptv-org.github.io/iptv/index.m3u", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL)
+    }
+
+    @Test
+    fun curatedCatalog_coversAllRequestedFootballLeagues() {
+        val channelCountries = CatalogDataSource.curatedChannels.map { it.countryCode }.toSet()
+        listOf("es", "uk", "de", "it", "fr", "mx").forEach { code ->
+            assertTrue("Expected curated football/TV channel for $code", channelCountries.contains(code))
+        }
+        val sportsText = CatalogDataSource.curatedChannels
+            .filter { it.category == ChannelCategory.SPORTS || it.category == ChannelCategory.SPANISH_LEAGUE }
+            .joinToString(" ") { "${it.name} ${it.currentProgram}".lowercase() }
+
+        listOf("laliga", "champions", "premier", "bundesliga", "serie a", "ligue 1", "liga mx").forEach { league ->
+            assertTrue("Expected curated coverage for $league", sportsText.contains(league))
+        }
+    }
 }

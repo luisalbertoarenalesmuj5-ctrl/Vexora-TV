@@ -19,14 +19,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -53,7 +51,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.FavoriteEntity
-import com.example.model.CustomPlaylist
 import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
@@ -82,18 +79,13 @@ fun MyListScreen(
     onRemoveFavorite: (FavoriteEntity) -> Unit,
     onResumeHistory: (WatchProgress) -> Unit,
     onClearHistory: () -> Unit,
-    onOpenImportM3u: () -> Unit,
-    onDeletePlaylist: (CustomPlaylist) -> Unit,
     onExploreChannels: () -> Unit,
     onCountryClick: () -> Unit = {},
-    onOpenAddPersonalMedia: () -> Unit = {},
-    onPlayPersonalMedia: (TvSeries) -> Unit = {},
-    onDeletePersonalMedia: (String) -> Unit = {},
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Favoritos", "Historial", "Listas", "Propia")
+    val tabs = listOf("Favoritos", "Historial")
 
     Column(
         modifier = modifier
@@ -144,22 +136,11 @@ fun MyListScreen(
                 onRemoveFavorite = onRemoveFavorite,
                 onExploreChannels = onExploreChannels
             )
-            1 -> HistoryTabContent(
+            else -> HistoryTabContent(
                 history = uiState.watchHistory,
                 onResumeHistory = onResumeHistory,
                 onClearHistory = onClearHistory,
                 onExploreChannels = onExploreChannels
-            )
-            2 -> PlaylistsTabContent(
-                playlists = uiState.customPlaylists,
-                onOpenImportM3u = onOpenImportM3u,
-                onDeletePlaylist = onDeletePlaylist
-            )
-            else -> OwnMediaTabContent(
-                personalMedia = uiState.personalMedia,
-                onAddPersonalMedia = onOpenAddPersonalMedia,
-                onPlayPersonalMedia = onPlayPersonalMedia,
-                onDeletePersonalMedia = onDeletePersonalMedia
             )
         }
     }
@@ -329,192 +310,6 @@ private fun HistoryTabContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaylistsTabContent(
-    playlists: List<CustomPlaylist>,
-    onOpenImportM3u: () -> Unit,
-    onDeletePlaylist: (CustomPlaylist) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Button(
-            onClick = onOpenImportM3u,
-            colors = ButtonDefaults.buttonColors(containerColor = VexoraViolet),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .minimumInteractiveComponentSize()
-                .testTag("mylist_add_m3u_button")
-        ) {
-            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Agregar lista M3U o catálogo IPTV-org")
-        }
-
-        if (playlists.isEmpty()) {
-            EmptyStateCard(
-                icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-                title = "Sin listas M3U personalizadas",
-                subtitle = "Importa listas IPTV gratuitas en español o cualquier URL .m3u.",
-                actionLabel = "Importar lista",
-                onActionClick = onOpenImportM3u
-            )
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(playlists, key = { it.id }) { playlist ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = ObsidianSurface,
-                        border = BorderStroke(1.dp, DividerSubtle),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = playlist.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = "${playlist.channelCount} canales • ${playlist.sourceUrl}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = { onDeletePlaylist(playlist) },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("delete_playlist_${playlist.id}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = "Eliminar lista",
-                                    tint = VexoraLiveRed
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OwnMediaTabContent(
-    personalMedia: List<TvSeries>,
-    onAddPersonalMedia: () -> Unit,
-    onPlayPersonalMedia: (TvSeries) -> Unit,
-    onDeletePersonalMedia: (String) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Button(
-            onClick = onAddPersonalMedia,
-            colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .minimumInteractiveComponentSize()
-                .testTag("mylist_add_own_media_button")
-        ) {
-            Icon(
-                imageVector = Icons.Filled.VideoFile,
-                contentDescription = null,
-                tint = ObsidianBg
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Agregar película o video propio", color = ObsidianBg)
-        }
-
-        if (personalMedia.isEmpty()) {
-            EmptyStateCard(
-                icon = Icons.Filled.VideoFile,
-                title = "Tu biblioteca propia está vacía",
-                subtitle = "Carga tus propias copias personales guardadas en tu dispositivo o enlaces .mp4 / .m3u8 propios.",
-                actionLabel = "Agregar video propio",
-                onActionClick = onAddPersonalMedia
-            )
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(personalMedia, key = { it.id }) { media ->
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onPlayPersonalMedia(media) }
-                            .testTag("own_media_item_${media.id}"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = ObsidianSurface,
-                        border = BorderStroke(1.dp, DividerSubtle)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = ObsidianSurfaceElevated,
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Filled.PlayArrow,
-                                        contentDescription = null,
-                                        tint = VexoraCyan
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = media.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${media.genre.labelEs} • ${media.synopsis}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = { onDeletePersonalMedia(media.id) },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("delete_own_media_${media.id}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = "Eliminar video propio",
-                                    tint = VexoraLiveRed
-                                )
-                            }
                         }
                     }
                 }

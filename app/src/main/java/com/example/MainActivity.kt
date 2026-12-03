@@ -69,6 +69,7 @@ import androidx.navigation.toRoute
 import com.example.data.VexoraRepository
 import com.example.data.local.VexoraDatabase
 import com.example.data.remote.FirebaseSyncRepository
+import com.example.model.ChannelCategory
 import com.example.ui.ImportPlaylistUiState
 import com.example.ui.VexoraViewModel
 import com.example.ui.auth.AuthScreen
@@ -76,9 +77,7 @@ import com.example.ui.auth.attemptAutoSignIn
 import com.example.ui.auth.authStateFlow
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountProfileDialog
-import com.example.ui.components.AddPersonalMediaDialog
 import com.example.ui.components.CountryPickerSheet
-import com.example.ui.components.ImportM3uDialog
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.VoiceLanguageSheet
 import com.example.ui.navigation.HomeRoute
@@ -241,8 +240,6 @@ fun VexoraTvApp(
         }
     }
 
-    var showImportDialog by remember { mutableStateOf(false) }
-    var showPersonalMediaDialog by remember { mutableStateOf(false) }
     var showAccountDialog by remember { mutableStateOf(false) }
     var showCountrySheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -257,14 +254,11 @@ fun VexoraTvApp(
         when (val state = uiState.importState) {
             is ImportPlaylistUiState.Success -> {
                 snackbarHostState.showSnackbar(state.message)
-                showImportDialog = false
                 viewModel.clearImportStatus()
             }
             is ImportPlaylistUiState.Error -> {
-                if (!showImportDialog) {
-                    snackbarHostState.showSnackbar(state.message)
-                    viewModel.clearImportStatus()
-                }
+                snackbarHostState.showSnackbar(state.message)
+                viewModel.clearImportStatus()
             }
             else -> Unit
         }
@@ -487,7 +481,14 @@ fun VexoraTvApp(
                                     }
                                     navigateTopLevel(SeriesRoute)
                                 },
-                                onOpenImportM3u = { showImportDialog = true },
+                                onOpenFootballLeague = { league ->
+                                    viewModel.selectFootballLeague(league)
+                                    navigateTopLevel(LiveTvRoute)
+                                },
+                                onOpenSportsChannels = {
+                                    viewModel.selectChannelCategory(ChannelCategory.SPORTS)
+                                    navigateTopLevel(LiveTvRoute)
+                                },
                                 onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() },
                                 onCountryClick = { showCountrySheet = true },
                                 onSettingsClick = { showSettingsSheet = true }
@@ -502,6 +503,7 @@ fun VexoraTvApp(
                                 onSearchClick = { navController.navigate(SearchRoute) },
                                 onAccountClick = { showAccountDialog = true },
                                 onSelectCategory = viewModel::selectChannelCategory,
+                                onSelectLeague = viewModel::selectFootballLeague,
                                 onPlayChannel = { channel ->
                                     viewModel.saveChannelWatch(channel)
                                     navController.navigate(
@@ -510,7 +512,6 @@ fun VexoraTvApp(
                                 },
                                 onToggleFavorite = viewModel::toggleChannelFavorite,
                                 onLoadPublicChannels = viewModel::loadPublicSpanishChannels,
-                                onOpenImportM3u = { showImportDialog = true },
                                 onCountryClick = { showCountrySheet = true },
                                 onSettingsClick = { showSettingsSheet = true }
                             )
@@ -562,28 +563,8 @@ fun VexoraTvApp(
                                     )
                                 },
                                 onClearHistory = viewModel::clearHistory,
-                                onOpenImportM3u = { showImportDialog = true },
-                                onDeletePlaylist = { playlist ->
-                                    viewModel.deletePlaylist(playlist.id)
-                                },
                                 onExploreChannels = { navigateTopLevel(LiveTvRoute) },
                                 onCountryClick = { showCountrySheet = true },
-                                onOpenAddPersonalMedia = { showPersonalMediaDialog = true },
-                                onPlayPersonalMedia = { media ->
-                                    val firstEp = media.episodes.firstOrNull()
-                                    if (firstEp != null) {
-                                        navController.navigate(
-                                            PlayerRoute(
-                                                itemType = "EPISODE",
-                                                itemId = firstEp.id,
-                                                seriesId = media.id
-                                            )
-                                        )
-                                    }
-                                },
-                                onDeletePersonalMedia = { mediaId ->
-                                    viewModel.deletePersonalMedia(mediaId)
-                                },
                                 onSettingsClick = { showSettingsSheet = true }
                             )
                         }
@@ -756,22 +737,6 @@ fun VexoraTvApp(
         }
     }
 
-    if (showImportDialog) {
-        ImportM3uDialog(
-            importState = uiState.importState,
-            onDismiss = {
-                showImportDialog = false
-                viewModel.clearImportStatus()
-            },
-            onImportCustom = { name, url ->
-                viewModel.importPlaylist(name, url)
-            },
-            onImportPublicSpanish = {
-                viewModel.loadPublicSpanishChannels()
-            }
-        )
-    }
-
     if (showAccountDialog) {
         AccountProfileDialog(
             displayName = userDisplayName,
@@ -779,7 +744,6 @@ fun VexoraTvApp(
             photoUrl = userPhotoUrl,
             favoritesCount = uiState.favorites.size,
             historyCount = uiState.watchHistory.size,
-            playlistsCount = uiState.customPlaylists.size,
             isGuestMode = currentUser == null,
             onConnectGoogleClick = {
                 showAccountDialog = false
@@ -802,21 +766,6 @@ fun VexoraTvApp(
             selectedCountry = uiState.selectedCountry,
             onSelectCountry = viewModel::selectCountry,
             onDismiss = { showCountrySheet = false }
-        )
-    }
-
-    if (showPersonalMediaDialog) {
-        AddPersonalMediaDialog(
-            onDismiss = { showPersonalMediaDialog = false },
-            onSave = { title, genre, mediaUrl, notes ->
-                viewModel.addPersonalMedia(
-                    title = title,
-                    genre = genre,
-                    mediaUrl = mediaUrl,
-                    notes = notes
-                )
-                showPersonalMediaDialog = false
-            }
         )
     }
 

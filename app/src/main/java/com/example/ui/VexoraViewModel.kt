@@ -15,6 +15,7 @@ import com.example.model.CloudUserProfile
 import com.example.model.CountryRegion
 import com.example.model.CustomPlaylist
 import com.example.model.Episode
+import com.example.model.FootballLeagueFilter
 import com.example.model.SeriesGenre
 import com.example.model.TvChannel
 import com.example.model.TvSeries
@@ -46,13 +47,13 @@ data class VexoraUiState(
     val channels: List<TvChannel> = CatalogDataSource.curatedChannels,
     val series: List<TvSeries> = CatalogDataSource.curatedSeries,
     val selectedCategory: ChannelCategory = ChannelCategory.ALL,
+    val selectedLeague: FootballLeagueFilter = FootballLeagueFilter.ALL,
     val selectedGenre: SeriesGenre = SeriesGenre.ALL,
     val searchQuery: String = "",
     val favoriteIds: Set<String> = emptySet(),
     val favorites: List<FavoriteEntity> = emptyList(),
     val watchHistory: List<WatchProgress> = emptyList(),
     val customPlaylists: List<CustomPlaylist> = emptyList(),
-    val personalMedia: List<TvSeries> = emptyList(),
     val userProfile: CloudUserProfile? = null,
     val cloudError: String? = null,
     val importState: ImportPlaylistUiState = ImportPlaylistUiState.Idle,
@@ -95,12 +96,71 @@ data class VexoraUiState(
             return (picked + pool).distinctBy { it.id }.take(5)
         }
 
+    val spanishLeagueChannels: List<TvChannel>
+        get() = channels.filter { isSpanishLeagueChannel(it) }
+
+    val footballLeaguesChannels: List<TvChannel>
+        get() = channels
+            .filter { it.category == ChannelCategory.SPORTS || isSpanishLeagueChannel(it) }
+            .sortedByDescending { isSpanishLeagueChannel(it) }
+
     val filteredChannels: List<TvChannel>
-        get() = if (selectedCategory == ChannelCategory.ALL) {
-            countryChannels
-        } else {
-            countryChannels.filter { it.category == selectedCategory }
+        get() = when (selectedCategory) {
+            ChannelCategory.ALL -> countryChannels
+            ChannelCategory.SPANISH_LEAGUE -> channels
+                .filter { isSpanishLeagueChannel(it) }
+                .filter { matchesFootballLeague(it, selectedLeague) }
+            ChannelCategory.SPORTS -> countryChannels
+                .filter { it.category == ChannelCategory.SPORTS || isSpanishLeagueChannel(it) }
+                .filter { matchesFootballLeague(it, selectedLeague) }
+                .sortedByDescending { isSpanishLeagueChannel(it) }
+            else -> countryChannels.filter { it.category == selectedCategory }
         }
+
+    private fun isSpanishLeagueChannel(channel: TvChannel): Boolean {
+        val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
+        if (channel.countryCode == "es" && (channel.category == ChannelCategory.SPORTS ||
+                "fútbol" in text || "futbol" in text || "laliga" in text ||
+                "copa del rey" in text || "deport" in text || "teledeporte" in text ||
+                "real madrid" in text || "betis" in text || "gol play" in text || "esport3" in text)
+        ) {
+            return true
+        }
+        return "laliga" in text ||
+            "fútbol español" in text ||
+            "futbol espanol" in text ||
+            "real madrid" in text ||
+            "betis tv" in text ||
+            "sevilla fc" in text ||
+            "esport3" in text ||
+            "teledeporte" in text ||
+            "gol play" in text ||
+            "golazo" in text ||
+            "fifa+ españa" in text ||
+            "bein sports xtra en español" in text
+    }
+
+    private fun matchesFootballLeague(channel: TvChannel, league: FootballLeagueFilter): Boolean {
+        if (league == FootballLeagueFilter.ALL) return true
+        val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
+        return when (league) {
+            FootballLeagueFilter.ALL -> true
+            FootballLeagueFilter.LALIGA -> isSpanishLeagueChannel(channel) ||
+                "laliga" in text || "españa" in text
+            FootballLeagueFilter.CHAMPIONS -> "champions" in text || "uefa" in text ||
+                "real madrid" in text || "golazo" in text || "bein sports xtra" in text
+            FootballLeagueFilter.PREMIER -> "premier" in text || "reino unido" in text ||
+                channel.countryCode == "uk" || "golazo" in text || "bein sports xtra" in text
+            FootballLeagueFilter.BUNDESLIGA -> "bundesliga" in text || "alemania" in text ||
+                channel.countryCode == "de" || "red bull" in text
+            FootballLeagueFilter.SERIE_A -> "serie a" in text || "calcio" in text ||
+                "italia" in text || channel.countryCode == "it" || "golazo" in text
+            FootballLeagueFilter.LIGUE_1 -> "ligue 1" in text || "francia" in text ||
+                channel.countryCode == "fr" || "bein sports xtra" in text
+            FootballLeagueFilter.LIGA_MX -> "liga mx" in text || "méxico" in text ||
+                "mexico" in text || channel.countryCode == "mx" || "claro sports" in text
+        }
+    }
 
     val filteredSeries: List<TvSeries>
         get() = if (selectedGenre == SeriesGenre.ALL) {
@@ -141,6 +201,7 @@ class VexoraViewModel(
 ) : ViewModel() {
 
     private val selectedCategory = MutableStateFlow(ChannelCategory.ALL)
+    private val selectedLeague = MutableStateFlow(FootballLeagueFilter.ALL)
     private val selectedGenre = MutableStateFlow(SeriesGenre.ALL)
     private val searchQuery = MutableStateFlow("")
     private val importState = MutableStateFlow<ImportPlaylistUiState>(ImportPlaylistUiState.Idle)
@@ -170,13 +231,19 @@ class VexoraViewModel(
 
     private fun preloadPublicChannels() {
         val feeds = listOf(
+            PublicFeedSpec("iptv_org_index", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Global", 400, prioritizeSports = true),
+            PublicFeedSpec("tdt_es", "https://www.tdtchannels.com/lists/tv.m3u", ChannelCategory.ENTERTAINMENT, "Español", 140),
+            PublicFeedSpec("es", "https://iptv-org.github.io/iptv/countries/es.m3u", ChannelCategory.SPORTS, "Español", 140),
+            PublicFeedSpec("sports", "https://iptv-org.github.io/iptv/categories/sports.m3u", ChannelCategory.SPORTS, "Internacional", 350),
             PublicFeedSpec("spa", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 250),
             PublicFeedSpec("gt", "https://iptv-org.github.io/iptv/countries/gt.m3u", ChannelCategory.ENTERTAINMENT, "Español", 80),
-            PublicFeedSpec("es", "https://iptv-org.github.io/iptv/countries/es.m3u", ChannelCategory.SPORTS, "Español", 120),
             PublicFeedSpec("mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español", 120),
+            PublicFeedSpec("uk", "https://iptv-org.github.io/iptv/countries/uk.m3u", ChannelCategory.SPORTS, "Inglés", 100),
+            PublicFeedSpec("de", "https://iptv-org.github.io/iptv/countries/de.m3u", ChannelCategory.SPORTS, "Alemán", 100),
+            PublicFeedSpec("it", "https://iptv-org.github.io/iptv/countries/it.m3u", ChannelCategory.SPORTS, "Italiano", 100),
+            PublicFeedSpec("fr", "https://iptv-org.github.io/iptv/countries/fr.m3u", ChannelCategory.SPORTS, "Francés", 100),
             PublicFeedSpec("ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español", 100),
             PublicFeedSpec("co", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.SPORTS, "Español", 80),
-            PublicFeedSpec("sports", "https://iptv-org.github.io/iptv/categories/sports.m3u", ChannelCategory.SPORTS, "Internacional", 350),
             PublicFeedSpec("movies", "https://iptv-org.github.io/iptv/categories/movies.m3u", ChannelCategory.MOVIES, "Multilingüe", 150),
             PublicFeedSpec("music", "https://iptv-org.github.io/iptv/categories/music.m3u", ChannelCategory.MUSIC, "Internacional", 120),
             PublicFeedSpec("news", "https://iptv-org.github.io/iptv/categories/news.m3u", ChannelCategory.NEWS, "Español / Internacional", 120),
@@ -196,7 +263,8 @@ class VexoraViewModel(
                     url = spec.url,
                     defaultCategory = spec.category,
                     languageLabel = spec.languageLabel,
-                    maxChannels = spec.maxChannels
+                    maxChannels = spec.maxChannels,
+                    prioritizeSports = spec.prioritizeSports
                 )
             }
         }
@@ -297,10 +365,10 @@ class VexoraViewModel(
         voiceSettingsFlow,
         selectedCountryFlow,
         isLoadingCountryFlow,
-        repository.customMedia,
+        selectedLeague,
         appUpdateStateFlow
-    ) { voiceSettings, country, loadingCountry, ownMedia, appUpdateState ->
-        ExtraUiParams(voiceSettings, country, loadingCountry, ownMedia, appUpdateState)
+    ) { voiceSettings, country, loadingCountry, league, appUpdateState ->
+        ExtraUiParams(voiceSettings, country, loadingCountry, league, appUpdateState)
     }
 
     val uiState: StateFlow<VexoraUiState> = combine(
@@ -335,13 +403,13 @@ class VexoraViewModel(
             channels = channels,
             series = seriesList,
             selectedCategory = filters.category,
+            selectedLeague = extra.selectedLeague,
             selectedGenre = filters.genre,
             searchQuery = filters.query,
             favoriteIds = favs.map { it.itemId }.toSet(),
             favorites = favs,
             watchHistory = history,
             customPlaylists = playlists,
-            personalMedia = extra.personalMedia,
             userProfile = profile,
             cloudError = filters.cloudError,
             importState = filters.importState,
@@ -457,6 +525,20 @@ class VexoraViewModel(
 
     fun selectChannelCategory(category: ChannelCategory) {
         selectedCategory.value = category
+        if (category == ChannelCategory.SPANISH_LEAGUE) {
+            selectedLeague.value = FootballLeagueFilter.LALIGA
+        } else if (category != ChannelCategory.SPORTS) {
+            selectedLeague.value = FootballLeagueFilter.ALL
+        }
+    }
+
+    fun selectFootballLeague(league: FootballLeagueFilter) {
+        selectedLeague.value = league
+        if (selectedCategory.value != ChannelCategory.SPORTS &&
+            selectedCategory.value != ChannelCategory.SPANISH_LEAGUE
+        ) {
+            selectedCategory.value = ChannelCategory.SPORTS
+        }
     }
 
     fun selectSeriesGenre(genre: SeriesGenre) {
@@ -616,23 +698,20 @@ class VexoraViewModel(
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
             val extraFeeds = listOf(
+                PublicFeedSpec("iptv_org_main", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Global", 450, prioritizeSports = true),
+                PublicFeedSpec("sports_more", "https://iptv-org.github.io/iptv/categories/sports.m3u", ChannelCategory.SPORTS, "Deportes", 350),
+                PublicFeedSpec("tdt_es_more", "https://www.tdtchannels.com/lists/tv.m3u", ChannelCategory.SPORTS, "España", 150),
+                PublicFeedSpec("es_more", "https://iptv-org.github.io/iptv/countries/es.m3u", ChannelCategory.SPORTS, "Español", 150),
+                PublicFeedSpec("uk_more", "https://iptv-org.github.io/iptv/countries/uk.m3u", ChannelCategory.SPORTS, "Inglés", 120),
+                PublicFeedSpec("de_more", "https://iptv-org.github.io/iptv/countries/de.m3u", ChannelCategory.SPORTS, "Alemán", 120),
+                PublicFeedSpec("it_more", "https://iptv-org.github.io/iptv/countries/it.m3u", ChannelCategory.SPORTS, "Italiano", 120),
+                PublicFeedSpec("fr_more", "https://iptv-org.github.io/iptv/countries/fr.m3u", ChannelCategory.SPORTS, "Francés", 120),
+                PublicFeedSpec("mx_more", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español", 150),
                 PublicFeedSpec("spa_all", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 300),
                 PublicFeedSpec("gt_more", "https://iptv-org.github.io/iptv/countries/gt.m3u", ChannelCategory.ENTERTAINMENT, "Español", 100),
                 PublicFeedSpec("movies_more", "https://iptv-org.github.io/iptv/categories/movies.m3u", ChannelCategory.MOVIES, "Internacional", 150),
-                PublicFeedSpec("mx_more", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150),
-                PublicFeedSpec("es_more", "https://iptv-org.github.io/iptv/countries/es.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150),
                 PublicFeedSpec("ar_more", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150),
-                PublicFeedSpec("co_more", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150),
-                PublicFeedSpec("us_more", "https://iptv-org.github.io/iptv/countries/us.m3u", ChannelCategory.MOVIES, "Inglés", 150),
-                PublicFeedSpec("br_more", "https://iptv-org.github.io/iptv/countries/br.m3u", ChannelCategory.ENTERTAINMENT, "Portugués", 120),
-                PublicFeedSpec("uk_more", "https://iptv-org.github.io/iptv/countries/uk.m3u", ChannelCategory.ENTERTAINMENT, "Inglés", 120),
-                PublicFeedSpec("fr_more", "https://iptv-org.github.io/iptv/countries/fr.m3u", ChannelCategory.ENTERTAINMENT, "Francés", 120),
-                PublicFeedSpec("de_more", "https://iptv-org.github.io/iptv/countries/de.m3u", ChannelCategory.ENTERTAINMENT, "Alemán", 120),
-                PublicFeedSpec("it_more", "https://iptv-org.github.io/iptv/countries/it.m3u", ChannelCategory.ENTERTAINMENT, "Italiano", 120),
-                PublicFeedSpec("jp_more", "https://iptv-org.github.io/iptv/countries/jp.m3u", ChannelCategory.ENTERTAINMENT, "Japonés", 100),
-                PublicFeedSpec("kr_more", "https://iptv-org.github.io/iptv/countries/kr.m3u", ChannelCategory.ENTERTAINMENT, "Coreano", 100),
-                PublicFeedSpec("au_more", "https://iptv-org.github.io/iptv/countries/au.m3u", ChannelCategory.SPORTS, "Inglés", 100),
-                PublicFeedSpec("in_more", "https://iptv-org.github.io/iptv/countries/in.m3u", ChannelCategory.MOVIES, "Inglés / Hindi", 100)
+                PublicFeedSpec("co_more", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150)
             )
             extraFeeds.forEach { spec ->
                 repository.loadPublicChannelFeed(
@@ -640,78 +719,22 @@ class VexoraViewModel(
                     url = spec.url,
                     defaultCategory = spec.category,
                     languageLabel = spec.languageLabel,
-                    maxChannels = spec.maxChannels
+                    maxChannels = spec.maxChannels,
+                    prioritizeSports = spec.prioritizeSports
                 ).onSuccess { count ->
                     addedTotal += count
                 }
             }
             importState.value = if (addedTotal > 0) {
-                ImportPlaylistUiState.Success("Se agregaron $addedTotal canales de todos los continentes")
+                ImportPlaylistUiState.Success("IPTV ORG sincronizado: se agregaron $addedTotal canales deportivos y en vivo")
             } else {
-                ImportPlaylistUiState.Success("Catálogo mundial de canales en vivo actualizado")
+                ImportPlaylistUiState.Success("Catálogo IPTV ORG y canales deportivos actualizados")
             }
-        }
-    }
-
-    fun importPlaylist(name: String, url: String) {
-        if (url.isBlank()) {
-            importState.value = ImportPlaylistUiState.Error("Ingresa una URL M3U válida")
-            return
-        }
-        viewModelScope.launch {
-            importState.value = ImportPlaylistUiState.Loading
-            val result = repository.importM3uPlaylist(name = name, url = url)
-            importState.value = result.fold(
-                onSuccess = { count ->
-                    ImportPlaylistUiState.Success("Se importaron $count canales gratuitos correctamente")
-                },
-                onFailure = { error ->
-                    ImportPlaylistUiState.Error(
-                        error.message ?: "No se pudo cargar la lista M3U"
-                    )
-                }
-            )
         }
     }
 
     fun clearImportStatus() {
         importState.value = ImportPlaylistUiState.Idle
-    }
-
-    fun deletePlaylist(playlistId: String) {
-        viewModelScope.launch {
-            repository.deletePlaylist(playlistId)
-        }
-    }
-
-    fun addPersonalMedia(
-        title: String,
-        genre: SeriesGenre,
-        mediaUrl: String,
-        notes: String
-    ) {
-        viewModelScope.launch {
-            repository.addPersonalMedia(
-                title = title,
-                genre = genre,
-                mediaUrl = mediaUrl,
-                notes = notes
-            ).onSuccess {
-                archiveUiState.update {
-                    it.copy(statusMessage = "Copia propia guardada en Mi Lista y Películas")
-                }
-            }.onFailure { err ->
-                archiveUiState.update {
-                    it.copy(statusMessage = err.message ?: "No se pudo guardar el video propio")
-                }
-            }
-        }
-    }
-
-    fun deletePersonalMedia(mediaId: String) {
-        viewModelScope.launch {
-            repository.deletePersonalMedia(mediaId)
-        }
     }
 
     fun saveChannelWatch(channel: TvChannel) {
@@ -780,7 +803,7 @@ class VexoraViewModel(
         val voiceSettings: VoiceLanguageSettings,
         val country: CountryRegion,
         val isLoadingCountry: Boolean,
-        val personalMedia: List<TvSeries>,
+        val selectedLeague: FootballLeagueFilter,
         val appUpdateState: AppUpdateUiState
     )
 
@@ -789,6 +812,7 @@ class VexoraViewModel(
         val url: String,
         val category: ChannelCategory,
         val languageLabel: String,
-        val maxChannels: Int
+        val maxChannels: Int,
+        val prioritizeSports: Boolean = false
     )
 }

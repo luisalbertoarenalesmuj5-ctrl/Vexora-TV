@@ -20,8 +20,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -29,7 +29,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -37,8 +36,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.ChannelCategory
+import com.example.model.FootballLeagueFilter
 import com.example.model.TvChannel
 import com.example.ui.ImportPlaylistUiState
 import com.example.ui.VexoraUiState
@@ -49,8 +50,8 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
-import com.example.ui.theme.VexoraViolet
 
 @Composable
 fun LiveTvScreen(
@@ -60,10 +61,10 @@ fun LiveTvScreen(
     onSearchClick: () -> Unit,
     onAccountClick: () -> Unit,
     onSelectCategory: (ChannelCategory) -> Unit,
+    onSelectLeague: (FootballLeagueFilter) -> Unit = {},
     onPlayChannel: (TvChannel) -> Unit,
     onToggleFavorite: (TvChannel) -> Unit,
     onLoadPublicChannels: () -> Unit,
-    onOpenImportM3u: () -> Unit,
     onCountryClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -92,58 +93,33 @@ fun LiveTvScreen(
             )
         }
 
-        Row(
+        Button(
+            onClick = onLoadPublicChannels,
+            enabled = uiState.importState !is ImportPlaylistUiState.Loading,
+            colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("load_public_channels_button")
         ) {
-            Button(
-                onClick = onLoadPublicChannels,
-                enabled = uiState.importState !is ImportPlaylistUiState.Loading,
-                colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .testTag("load_public_channels_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.CloudDownload,
-                    contentDescription = null,
-                    tint = ObsidianBg,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (uiState.importState is ImportPlaylistUiState.Loading) {
-                        "Cargando…"
-                    } else {
-                        "Más canales IPTV"
-                    },
-                    color = ObsidianBg,
-                    maxLines = 1
-                )
-            }
-
-            OutlinedButton(
-                onClick = onOpenImportM3u,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, VexoraViolet),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("open_m3u_dialog_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                    contentDescription = null,
-                    tint = VexoraViolet,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Lista M3U", color = TextPrimary)
-            }
+            Icon(
+                imageVector = Icons.Filled.CloudDownload,
+                contentDescription = null,
+                tint = ObsidianBg,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (uiState.importState is ImportPlaylistUiState.Loading) {
+                    "Sincronizando IPTV ORG…"
+                } else {
+                    "Cargar IPTV ORG y Deportes"
+                },
+                color = ObsidianBg,
+                maxLines = 1
+            )
         }
 
         LazyRow(
@@ -170,6 +146,76 @@ fun LiveTvScreen(
                     ),
                     modifier = Modifier.testTag("category_chip_${category.name.lowercase()}")
                 )
+            }
+        }
+
+        if (uiState.selectedCategory == ChannelCategory.SPORTS ||
+            uiState.selectedCategory == ChannelCategory.SPANISH_LEAGUE
+        ) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(FootballLeagueFilter.entries) { league ->
+                    val selected = uiState.selectedLeague == league
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectLeague(league) },
+                        label = { Text(league.labelEs) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VexoraAmber,
+                            selectedLabelColor = ObsidianBg,
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = DividerSubtle,
+                            selectedBorderColor = VexoraAmber
+                        ),
+                        modifier = Modifier.testTag("league_chip_${league.name.lowercase()}")
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("sports_leagues_banner"),
+                shape = RoundedCornerShape(14.dp),
+                color = ObsidianSurfaceElevated,
+                border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SportsSoccer,
+                        contentDescription = null,
+                        tint = VexoraCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Fútbol Mundial y Liga Española • IPTV ORG",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "LaLiga • UEFA Champions League • Premier League • Bundesliga • Serie A • Ligue 1 • Liga MX",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VexoraAmber,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
 
@@ -200,7 +246,7 @@ fun LiveTvScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Carga la lista pública en español o cambia el filtro de categoría.",
+                        text = "Prueba otra liga de fútbol o presiona Cargar IPTV ORG y Deportes.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )

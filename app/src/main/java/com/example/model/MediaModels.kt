@@ -9,13 +9,24 @@ import com.google.firebase.firestore.ServerTimestamp
 
 enum class ChannelCategory(val labelEs: String) {
     ALL("Todos"),
+    SPORTS("Deportes"),
+    SPANISH_LEAGUE("Liga Española"),
     NEWS("Noticias"),
     MOVIES("Cine"),
     DOCUMENTARY("Documentales"),
     ENTERTAINMENT("Entretenimiento"),
-    SPORTS("Deportes"),
-    MUSIC("Música"),
-    CUSTOM("Listas M3U")
+    MUSIC("Música")
+}
+
+enum class FootballLeagueFilter(val labelEs: String) {
+    ALL("Todas las ligas"),
+    LALIGA("LaLiga España"),
+    CHAMPIONS("Champions League"),
+    PREMIER("Premier League"),
+    BUNDESLIGA("Bundesliga"),
+    SERIE_A("Serie A"),
+    LIGUE_1("Ligue 1"),
+    LIGA_MX("Liga MX")
 }
 
 enum class SeriesGenre(val labelEs: String) {

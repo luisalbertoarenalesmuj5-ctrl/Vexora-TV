@@ -21,7 +21,8 @@ class M3uPlaylistFetcher {
         playlistId: String,
         url: String,
         maxChannels: Int = 150,
-        skipGeoBlocked: Boolean = false
+        skipGeoBlocked: Boolean = false,
+        prioritizeSports: Boolean = false
     ): Result<List<CustomChannelEntity>> = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
@@ -40,7 +41,8 @@ class M3uPlaylistFetcher {
                     playlistId = playlistId,
                     content = body,
                     maxChannels = maxChannels,
-                    skipGeoBlocked = skipGeoBlocked
+                    skipGeoBlocked = skipGeoBlocked,
+                    prioritizeSports = prioritizeSports
                 )
                 if (parsed.isEmpty()) {
                     throw IllegalStateException("No se encontraron canales válidos en la lista M3U")
@@ -54,9 +56,11 @@ class M3uPlaylistFetcher {
         playlistId: String,
         content: String,
         maxChannels: Int = 150,
-        skipGeoBlocked: Boolean = false
+        skipGeoBlocked: Boolean = false,
+        prioritizeSports: Boolean = false
     ): List<CustomChannelEntity> {
-        val channels = mutableListOf<CustomChannelEntity>()
+        val prioritized = mutableListOf<CustomChannelEntity>()
+        val secondary = mutableListOf<CustomChannelEntity>()
         val seenUrls = HashSet<String>()
         val lines = content.lineSequence()
             .map { it.trim() }
@@ -70,7 +74,7 @@ class M3uPlaylistFetcher {
         var pendingTvgId: String? = null
 
         var index = 0
-        while (index < lines.size && channels.size < maxChannels) {
+        while (index < lines.size && (prioritizeSports || prioritized.size < maxChannels)) {
             val line = lines[index]
             if (line.startsWith("#EXTINF", ignoreCase = true)) {
                 pendingLogo = extractAttribute(line, "tvg-logo")
@@ -84,7 +88,7 @@ class M3uPlaylistFetcher {
                     ""
                 }
                 pendingName = titleFromComma.ifBlank {
-                    extractAttribute(line, "tvg-name") ?: "Canal ${channels.size + 1}"
+                    extractAttribute(line, "tvg-name") ?: "Canal ${prioritized.size + secondary.size + 1}"
                 }
             } else if (!line.startsWith("#")) {
                 if (line.startsWith("http://", ignoreCase = true) ||
@@ -92,7 +96,7 @@ class M3uPlaylistFetcher {
                 ) {
                     val isGeoBlocked = pendingName?.contains("[Geo-blocked]", ignoreCase = true) == true
                     if ((!skipGeoBlocked || !isGeoBlocked) && seenUrls.add(line)) {
-                        val channelNum = (600 + channels.size + 1).toString()
+                        val channelNum = (600 + prioritized.size + secondary.size + 1).toString()
                         val category = mapGroupToCategory(pendingGroup)
                         val cleanName = (pendingName ?: "Canal $channelNum")
                             .replace("[Not 24/7]", "")
@@ -101,19 +105,54 @@ class M3uPlaylistFetcher {
                         val resolvedCountry = pendingCountry?.takeIf { it.isNotBlank() }
                             ?: inferCountryLabelFromTvgId(pendingTvgId)
                             ?: "Global"
-                        channels.add(
-                            CustomChannelEntity(
-                                id = "m3u_${playlistId}_${UUID.randomUUID().toString().take(8)}",
-                                playlistId = playlistId,
-                                number = channelNum,
-                                name = cleanName.ifBlank { "Canal $channelNum" },
-                                categoryName = category.name,
-                                country = resolvedCountry,
-                                language = "Multilingüe / Español",
-                                streamUrl = line,
-                                logoUrl = pendingLogo?.takeIf { it.startsWith("http") }
-                            )
+                        val entity = CustomChannelEntity(
+                            id = "m3u_${playlistId}_${UUID.randomUUID().toString().take(8)}",
+                            playlistId = playlistId,
+                            number = channelNum,
+                            name = cleanName.ifBlank { "Canal $channelNum" },
+                            categoryName = category.name,
+                            country = resolvedCountry,
+                            language = "Multilingüe / Español",
+                            streamUrl = line,
+                            logoUrl = pendingLogo?.takeIf { it.startsWith("http") }
                         )
+                        val lowerName = entity.name.lowercase()
+                        val matchesSportsName = "sport" in lowerName ||
+                            "deport" in lowerName ||
+                            "futbol" in lowerName ||
+                            "fútbol" in lowerName ||
+                            "football" in lowerName ||
+                            "soccer" in lowerName ||
+                            "gol" in lowerName ||
+                            "laliga" in lowerName ||
+                            "champions" in lowerName ||
+                            "premier" in lowerName ||
+                            "bundesliga" in lowerName ||
+                            "serie a" in lowerName ||
+                            "ligue 1" in lowerName ||
+                            "liga mx" in lowerName ||
+                            "fifa" in lowerName ||
+                            "madrid" in lowerName ||
+                            "barca" in lowerName ||
+                            "betis" in lowerName ||
+                            "teledeporte" in lowerName ||
+                            "esport3" in lowerName ||
+                            "bein" in lowerName ||
+                            "claro sports" in lowerName
+                        val resolvedEntity = if (matchesSportsName && category != ChannelCategory.SPORTS) {
+                            entity.copy(categoryName = ChannelCategory.SPORTS.name)
+                        } else {
+                            entity
+                        }
+                        val isPriority = !prioritizeSports ||
+                            resolvedEntity.categoryName == ChannelCategory.SPORTS.name
+                        if (isPriority) {
+                            if (prioritized.size < maxChannels) {
+                                prioritized.add(resolvedEntity)
+                            }
+                        } else if (secondary.size < maxChannels) {
+                            secondary.add(resolvedEntity)
+                        }
                     }
                 }
                 pendingName = null
@@ -124,7 +163,11 @@ class M3uPlaylistFetcher {
             }
             index++
         }
-        return channels
+        return if (prioritizeSports) {
+            (prioritized + secondary).take(maxChannels)
+        } else {
+            prioritized
+        }
     }
 
     private fun extractAttribute(line: String, key: String): String? {
@@ -162,11 +205,12 @@ class M3uPlaylistFetcher {
             "news" in g || "notic" in g -> ChannelCategory.NEWS
             "movie" in g || "cine" in g || "film" in g || "classic" in g -> ChannelCategory.MOVIES
             "doc" in g || "scien" in g || "cultur" in g || "educat" in g -> ChannelCategory.DOCUMENTARY
-            "sport" in g || "deport" in g -> ChannelCategory.SPORTS
+            "sport" in g || "deport" in g || "football" in g || "futbol" in g ||
+                "fútbol" in g || "soccer" in g -> ChannelCategory.SPORTS
             "music" in g || "músic" in g -> ChannelCategory.MUSIC
             "entertain" in g || "entreten" in g || "general" in g ||
                 "kid" in g || "anim" in g || "comedy" in g || "family" in g -> ChannelCategory.ENTERTAINMENT
-            else -> ChannelCategory.CUSTOM
+            else -> ChannelCategory.ENTERTAINMENT
         }
     }
 }

@@ -255,20 +255,22 @@ class VexoraRepository(
         url: String,
         defaultCategory: ChannelCategory,
         languageLabel: String = "Español / Internacional",
-        maxChannels: Int = 120
+        maxChannels: Int = 120,
+        prioritizeSports: Boolean = false
     ): Result<Int> {
         return fetcher.fetchAndParse(
             playlistId = "pub_$feedKey",
             url = url,
             maxChannels = maxChannels,
-            skipGeoBlocked = true
+            skipGeoBlocked = true,
+            prioritizeSports = prioritizeSports
         ).map { parsed ->
             val existingUrls = preloadedPublicChannelsFlow.value.map { it.streamUrl }.toSet()
             val mapped = parsed.mapIndexedNotNull { idx, entity ->
                 if (entity.streamUrl in existingUrls) return@mapIndexedNotNull null
                 val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
                     .getOrDefault(defaultCategory)
-                val finalCategory = if (parsedCategory == ChannelCategory.CUSTOM) {
+                val finalCategory = if (parsedCategory == ChannelCategory.ENTERTAINMENT) {
                     defaultCategory
                 } else {
                     parsedCategory
@@ -505,7 +507,7 @@ class VexoraRepository(
 
     private fun CustomChannelEntity.toDomain(): TvChannel {
         val parsedCategory = runCatching { ChannelCategory.valueOf(categoryName) }
-            .getOrDefault(ChannelCategory.CUSTOM)
+            .getOrDefault(ChannelCategory.ENTERTAINMENT)
         return TvChannel(
             id = id,
             number = number,

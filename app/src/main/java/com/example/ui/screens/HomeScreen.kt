@@ -25,7 +25,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
@@ -61,6 +61,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.model.FootballLeagueFilter
 import com.example.model.SeriesGenre
 import com.example.model.TvChannel
 import com.example.model.TvSeries
@@ -98,7 +99,8 @@ fun HomeScreen(
     onContinueWatchingClick: (WatchProgress) -> Unit,
     onSeeAllChannels: () -> Unit,
     onSeeAllSeries: (SeriesGenre?) -> Unit,
-    onOpenImportM3u: () -> Unit,
+    onOpenFootballLeague: (FootballLeagueFilter) -> Unit = {},
+    onOpenSportsChannels: () -> Unit = {},
     onLoadMoreSeries: () -> Unit,
     onCountryClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -521,6 +523,62 @@ fun HomeScreen(
             }
         }
 
+        // Fútbol, LaLiga Española y Ligas Europeas / MX (IPTV ORG)
+        val footballChannels = uiState.footballLeaguesChannels
+        if (footballChannels.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "Fútbol y Ligas • IPTV ORG",
+                        actionLabel = "Ver ligas",
+                        onActionClick = onOpenSportsChannels,
+                        actionTestTag = "see_sports_leagues_button"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(FootballLeagueFilter.entries.filter { it != FootballLeagueFilter.ALL }) { league ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenFootballLeague(league) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.SportsSoccer,
+                                        contentDescription = null,
+                                        tint = VexoraAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(league.labelEs) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraCyan.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier.testTag("home_league_chip_${league.name.lowercase()}")
+                            )
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(footballChannels.take(16), key = { "foot_${it.id}" }) { channel ->
+                            CompactLiveChannelTile(
+                                channel = channel,
+                                onClick = { onPlayChannel(channel) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Live Channels Rail
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -670,69 +728,6 @@ fun HomeScreen(
                         } else {
                             Text("+ Series", color = ObsidianBg)
                         }
-                    }
-                }
-            }
-        }
-
-        // Free IPTV-org / M3U Expand Card
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = ObsidianSurfaceElevated,
-                border = BorderStroke(
-                    1.dp,
-                    Brush.horizontalGradient(
-                        listOf(VexoraCyan.copy(alpha = 0.5f), VexoraViolet.copy(alpha = 0.5f))
-                    )
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = VexoraCyan.copy(alpha = 0.14f),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                contentDescription = null,
-                                tint = VexoraCyan
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Amplía tus canales gratis",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "Carga listas IPTV públicas en español o tu propia URL .m3u sincronizada en la nube.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
-
-                    Button(
-                        onClick = onOpenImportM3u,
-                        colors = ButtonDefaults.buttonColors(containerColor = VexoraViolet),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("home_import_m3u_button")
-                    ) {
-                        Text("Importar", color = Color.White)
                     }
                 }
             }

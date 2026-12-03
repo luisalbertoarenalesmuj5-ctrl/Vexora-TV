@@ -10,6 +10,7 @@ import com.example.model.TvSeries
 object CatalogDataSource {
 
     const val PUBLIC_SPANISH_M3U_URL = "https://iptv-org.github.io/iptv/languages/spa.m3u"
+    const val IPTV_ORG_INDEX_M3U_URL = "https://iptv-org.github.io/iptv/index.m3u"
 
     val curatedChannels: List<TvChannel> = (listOf(
         TvChannel(
@@ -103,13 +104,13 @@ object CatalogDataSource {
         TvChannel(
             id = "ch_redbull",
             number = "401",
-            name = "Teledeporte & FIFA+",
+            name = "Teledeporte RTVE (LaLiga y Fútbol)",
             category = ChannelCategory.SPORTS,
             country = "España / Global",
             language = "Español",
             streamUrl = "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
             fallbackStreamUrl = "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
-            currentProgram = "Deportes en directo, fútbol y competiciones abiertas"
+            currentProgram = "Estudio Estadio, resúmenes de LaLiga, Copa del Rey y fútbol español"
         ),
         TvChannel(
             id = "ch_deluxe_music",
