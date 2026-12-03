@@ -218,6 +218,40 @@ fun ChristmasHairlineDivider(
 }
 
 /**
+ * Subtle studio radial ambient lighting backdrop for ultra-pro surface depth.
+ */
+@Composable
+fun VexoraAmbientGlowBackdrop(
+    primaryGlow: Color,
+    secondaryGlow: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(primaryGlow.copy(alpha = 0.14f), Color.Transparent),
+                center = Offset(w * 0.18f, h * 0.10f),
+                radius = w * 0.78f
+            ),
+            radius = w * 0.78f,
+            center = Offset(w * 0.18f, h * 0.10f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(secondaryGlow.copy(alpha = 0.11f), Color.Transparent),
+                center = Offset(w * 0.88f, h * 0.24f),
+                radius = w * 0.68f
+            ),
+            radius = w * 0.68f,
+            center = Offset(w * 0.88f, h * 0.24f)
+        )
+    }
+}
+
+/**
  * Holiday Gala Card displayed on HomeScreen when Modo Navideño is active.
  */
 @Composable

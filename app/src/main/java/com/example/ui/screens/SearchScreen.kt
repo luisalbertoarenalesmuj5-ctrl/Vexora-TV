@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,12 +45,14 @@ import com.example.model.TvSeries
 import com.example.ui.VexoraUiState
 import com.example.ui.components.ChannelCard
 import com.example.ui.components.SeriesPosterCard
+import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VexoraCyan
+import com.example.ui.theme.VexoraViolet
 
 @Composable
 fun SearchScreen(
@@ -67,27 +70,37 @@ fun SearchScreen(
     val quickTags = remember {
         listOf(
             "Terror",
-            "Películas",
-            "Vincent Price",
-            "Hitchcock",
-            "Sherlock",
-            "Flash Gordon",
-            "Superman",
-            "Popeye",
-            "NASA",
-            "Chaplin",
-            "Dragnet"
+            "Acción",
+            "LaLiga",
+            "Champions",
+            "Premier",
+            "Bundesliga",
+            "Serie A",
+            "Ligue 1",
+            "Liga MX",
+            "Real Madrid",
+            "Cine",
+            "Animación"
         )
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .testTag("search_screen")
     ) {
+        VexoraAmbientGlowBackdrop(
+            primaryGlow = VexoraCyan,
+            secondaryGlow = VexoraViolet
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -274,5 +287,6 @@ fun SearchScreen(
                 }
             }
         }
+    }
     }
 }

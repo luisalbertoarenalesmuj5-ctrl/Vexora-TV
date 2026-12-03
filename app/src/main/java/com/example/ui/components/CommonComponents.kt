@@ -596,27 +596,44 @@ fun ChannelCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onPlayClick)
             .testTag("channel_card_${channel.id}"),
-        shape = RoundedCornerShape(16.dp),
-        color = ObsidianSurface,
-        border = BorderStroke(1.dp, DividerSubtle)
+        shape = RoundedCornerShape(18.dp),
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    VexoraCyan.copy(alpha = 0.32f),
+                    DividerSubtle,
+                    VexoraViolet.copy(alpha = 0.28f)
+                )
+            )
+        )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            ObsidianSurfaceElevated,
+                            ObsidianSurface
+                        )
+                    )
+                )
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(62.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         Brush.linearGradient(
-                            listOf(ObsidianSurfaceBright, ObsidianSurfaceElevated)
+                            listOf(ObsidianSurfaceBright, ObsidianSurface)
                         )
                     ),
                 contentAlignment = Alignment.Center
@@ -627,7 +644,7 @@ fun ChannelCard(
                         contentDescription = channel.name,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(6.dp),
+                            .padding(7.dp),
                         contentScale = ContentScale.Fit
                     )
                 } else {
@@ -649,7 +666,7 @@ fun ChannelCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -657,7 +674,7 @@ fun ChannelCard(
                 ) {
                     Text(
                         text = channel.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -676,10 +693,21 @@ fun ChannelCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = VexoraCyan.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = "CH ${channel.number}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VexoraCyan,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
                     Text(
                         text = channel.category.labelEs,
                         style = MaterialTheme.typography.labelMedium,
-                        color = VexoraCyan
+                        color = VexoraAmber
                     )
                     Text(
                         text = "•",
@@ -696,17 +724,26 @@ fun ChannelCard(
                 }
             }
 
-            IconButton(
-                onClick = onFavoriteClick,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("favorite_channel_${channel.id}")
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
-                    tint = favTint
+            Surface(
+                shape = CircleShape,
+                color = if (isFavorite) VexoraLiveRed.copy(alpha = 0.14f) else ObsidianSurface,
+                border = BorderStroke(
+                    1.dp,
+                    if (isFavorite) VexoraLiveRed.copy(alpha = 0.45f) else DividerSubtle
                 )
+            ) {
+                IconButton(
+                    onClick = onFavoriteClick,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("favorite_channel_${channel.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+                        tint = favTint
+                    )
+                }
             }
         }
     }
@@ -720,16 +757,34 @@ fun CompactLiveChannelTile(
 ) {
     Surface(
         modifier = modifier
-            .width(176.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(188.dp)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("home_channel_tile_${channel.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = ObsidianSurfaceElevated,
-        border = BorderStroke(1.dp, DividerSubtle)
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                listOf(
+                    VexoraCyan.copy(alpha = 0.40f),
+                    DividerSubtle,
+                    VexoraAmber.copy(alpha = 0.30f)
+                )
+            )
+        )
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            ObsidianSurfaceBright.copy(alpha = 0.45f),
+                            ObsidianSurfaceElevated
+                        )
+                    )
+                )
+                .padding(13.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -739,7 +794,8 @@ fun CompactLiveChannelTile(
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = VexoraCyan.copy(alpha = 0.14f)
+                    color = VexoraCyan.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.35f))
                 ) {
                     Text(
                         text = "CH ${channel.number}",
@@ -753,7 +809,7 @@ fun CompactLiveChannelTile(
 
             Text(
                 text = channel.name,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -769,19 +825,40 @@ fun CompactLiveChannelTile(
             )
 
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = VexoraCyan,
-                    modifier = Modifier.size(16.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = VexoraCyan.copy(alpha = 0.18f),
+                        modifier = Modifier.size(22.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = VexoraCyan,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Ver señal",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = VexoraCyan
+                    )
+                }
                 Text(
-                    text = "Ver señal",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = VexoraCyan
+                    text = channel.country,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -796,88 +873,116 @@ fun SeriesPosterCard(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("series_card_${series.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = ObsidianSurface,
-        border = BorderStroke(1.dp, DividerSubtle)
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.18f),
+                    DividerSubtle,
+                    VexoraCyan.copy(alpha = 0.24f)
+                )
+            )
+        )
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
-            ) {
-                Image(
-                    painter = painterResource(id = series.posterResId),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+        ) {
+            Image(
+                painter = painterResource(id = series.posterResId),
+                contentDescription = series.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (!series.posterUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = series.posterUrl,
                     contentDescription = series.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (!series.posterUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = series.posterUrl,
-                        contentDescription = series.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.Transparent,
-                                    ObsidianBg.copy(alpha = 0.92f)
-                                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to ObsidianBg.copy(alpha = 0.25f),
+                                0.35f to Color.Transparent,
+                                0.65f to ObsidianBg.copy(alpha = 0.55f),
+                                1.0f to ObsidianBg.copy(alpha = 0.96f)
                             )
                         )
-                )
+                    )
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = ObsidianBg.copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.5f)),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
+                    shape = RoundedCornerShape(7.dp),
+                    color = ObsidianBg.copy(alpha = 0.80f),
+                    border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.55f))
                 ) {
                     Text(
                         text = series.genre.labelEs.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = VexoraAmber,
+                        maxLines = 1,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                     )
                 }
-
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(10.dp)
-                ) {
-                    Text(
-                        text = series.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    val episodeInfo = if (!series.episodesLoaded) {
-                        "Archivo • Gratis"
-                    } else {
-                        "${series.episodes.size} ep. • ${series.ratingLabel}"
+                if (series.year > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = ObsidianBg.copy(alpha = 0.72f)
+                    ) {
+                        Text(
+                            text = series.year.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)
+                        )
                     }
-                    Text(
-                        text = episodeInfo,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(11.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = series.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val episodeInfo = if (!series.episodesLoaded) {
+                    "Archivo • Gratis"
+                } else {
+                    "${series.episodes.size} ep. • ${series.ratingLabel}"
+                }
+                Text(
+                    text = episodeInfo,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = VexoraCyan.copy(alpha = 0.90f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -892,7 +997,7 @@ fun TopTrendingSeriesCard(
 ) {
     Box(
         modifier = modifier
-            .width(172.dp)
+            .width(178.dp)
             .clickable(onClick = onClick)
             .testTag("top_series_card_${series.id}")
     ) {
@@ -900,25 +1005,28 @@ fun TopTrendingSeriesCard(
             series = series,
             onClick = onClick,
             modifier = Modifier
-                .padding(start = 18.dp)
+                .padding(start = 20.dp)
                 .fillMaxWidth()
         )
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = ObsidianBg.copy(alpha = 0.92f),
-            border = BorderStroke(1.dp, VexoraCyan),
+            shape = RoundedCornerShape(12.dp),
+            color = ObsidianBg.copy(alpha = 0.94f),
+            border = BorderStroke(
+                width = 1.5.dp,
+                brush = Brush.linearGradient(listOf(VexoraCyan, VexoraViolet))
+            ),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .offset(y = (-8).dp)
+                .offset(y = (-10).dp)
         ) {
             Text(
                 text = "#$rank",
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = 22.sp,
+                    fontSize = 25.sp,
                     fontWeight = FontWeight.ExtraBold
                 ),
                 color = VexoraCyan,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
             )
         }
     }

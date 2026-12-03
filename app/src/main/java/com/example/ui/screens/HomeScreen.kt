@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
@@ -72,6 +73,7 @@ import com.example.ui.components.CompactLiveChannelTile
 import com.example.ui.components.LivePulseBadge
 import com.example.ui.components.SeriesPosterCard
 import com.example.ui.components.TopTrendingSeriesCard
+import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.components.VexoraTopBar
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.LocalChristmasMode
@@ -144,70 +146,91 @@ fun HomeScreen(
     }
     val archiveDiscoveries = activeSeries.filter { it.id.startsWith("ia_") }
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
-            .testTag("home_screen"),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .testTag("home_screen")
     ) {
-        // Featured Hero Carousel + Overlay TopBar
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(430.dp)
-            ) {
-                if (highlights.isNotEmpty()) {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize()
-                    ) { page ->
-                        val featured = highlights[page]
-                        val isFeaturedFav = uiState.favoriteIds.contains(featured.id)
+        VexoraAmbientGlowBackdrop(
+            primaryGlow = VexoraCyan,
+            secondaryGlow = VexoraViolet
+        )
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clickable { onOpenSeries(featured) }
-                        ) {
-                            Image(
-                                painter = painterResource(id = featured.bannerResId),
-                                contentDescription = featured.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            if (!featured.bannerUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = featured.bannerUrl,
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
+        ) {
+            // Featured Hero Carousel + Overlay TopBar
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(468.dp)
+                ) {
+                    if (highlights.isNotEmpty()) {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize()
+                        ) { page ->
+                            val featured = highlights[page]
+                            val isFeaturedFav = uiState.favoriteIds.contains(featured.id)
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable { onOpenSeries(featured) }
+                            ) {
+                                Image(
+                                    painter = painterResource(id = featured.bannerResId),
                                     contentDescription = featured.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                ObsidianBg.copy(alpha = 0.80f),
-                                                Color.Transparent,
-                                                ObsidianBg.copy(alpha = 0.72f),
-                                                ObsidianBg
+                                if (!featured.bannerUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = featured.bannerUrl,
+                                        contentDescription = featured.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    ObsidianBg.copy(alpha = 0.62f),
+                                                    Color.Transparent
+                                                )
                                             )
                                         )
-                                    )
-                            )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colorStops = arrayOf(
+                                                    0.0f to ObsidianBg.copy(alpha = 0.86f),
+                                                    0.26f to ObsidianBg.copy(alpha = 0.18f),
+                                                    0.56f to ObsidianBg.copy(alpha = 0.45f),
+                                                    0.82f to ObsidianBg.copy(alpha = 0.88f),
+                                                    1.0f to ObsidianBg
+                                                )
+                                            )
+                                        )
+                                )
 
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 36.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -315,24 +338,32 @@ fun HomeScreen(
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
 
-                // Carousel Page Dots
-                Row(
+                // Carousel Page Dots Capsule
+                Surface(
+                    shape = CircleShape,
+                    color = ObsidianBg.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, DividerSubtle),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(bottom = 8.dp)
                 ) {
-                    repeat(highlights.size) { index ->
-                        val active = pagerState.currentPage == index
-                        Box(
-                            modifier = Modifier
-                                .height(6.dp)
-                                .width(if (active) 20.dp else 6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) VexoraCyan else TextSecondary.copy(alpha = 0.4f)
-                                )
-                        )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(highlights.size) { index ->
+                            val active = pagerState.currentPage == index
+                            Box(
+                                modifier = Modifier
+                                    .height(6.dp)
+                                    .width(if (active) 22.dp else 6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (active) VexoraCyan else TextSecondary.copy(alpha = 0.45f)
+                                    )
+                            )
+                        }
                     }
                 }
             }
@@ -751,6 +782,7 @@ fun HomeScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -764,31 +796,42 @@ private fun QuickHubTile(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .minimumInteractiveComponentSize(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = ObsidianSurfaceElevated,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.40f))
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(accent.copy(alpha = 0.65f), DividerSubtle)
+            )
+        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .background(
+                    Brush.verticalGradient(
+                        listOf(accent.copy(alpha = 0.14f), ObsidianSurfaceElevated)
+                    )
+                )
+                .padding(horizontal = 8.dp, vertical = 13.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Surface(
                 shape = CircleShape,
-                color = accent.copy(alpha = 0.16f),
-                modifier = Modifier.size(34.dp)
+                color = accent.copy(alpha = 0.18f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
                         tint = accent,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -856,14 +899,26 @@ private fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = TextPrimary,
-            modifier = Modifier.weight(1f, fill = false),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f, fill = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(18.dp)
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(VexoraCyan, VexoraViolet)))
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         if (actionLabel != null) {
             TextButton(
                 onClick = onActionClick,
@@ -879,6 +934,12 @@ private fun SectionHeader(
                     text = actionLabel,
                     style = MaterialTheme.typography.labelLarge,
                     color = VexoraCyan
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = VexoraCyan,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

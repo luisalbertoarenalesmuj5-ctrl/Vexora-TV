@@ -55,6 +55,7 @@ import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.example.ui.VexoraUiState
+import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.components.VexoraTopBar
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
@@ -87,12 +88,18 @@ fun MyListScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Favoritos", "Historial")
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
             .testTag("my_list_screen")
     ) {
+        VexoraAmbientGlowBackdrop(
+            primaryGlow = VexoraCyan,
+            secondaryGlow = VexoraViolet
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
         VexoraTopBar(
             onSearchClick = onSearchClick,
             onAccountClick = onAccountClick,
@@ -143,6 +150,7 @@ fun MyListScreen(
                 onExploreChannels = onExploreChannels
             )
         }
+    }
     }
 }
 

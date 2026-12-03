@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,6 +54,7 @@ import com.example.model.SeriesGenre
 import com.example.model.TvSeries
 import com.example.ui.VexoraUiState
 import com.example.ui.components.SeriesPosterCard
+import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.components.VexoraTopBar
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
@@ -104,12 +106,18 @@ fun SeriesScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
             .testTag("series_screen")
     ) {
+        VexoraAmbientGlowBackdrop(
+            primaryGlow = VexoraCyan,
+            secondaryGlow = VexoraViolet
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
         VexoraTopBar(
             onSearchClick = onSearchClick,
             onAccountClick = onAccountClick,
@@ -318,6 +326,7 @@ fun SeriesScreen(
                 }
             }
         }
+    }
     }
 }
 

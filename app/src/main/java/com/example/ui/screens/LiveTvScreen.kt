@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
@@ -35,7 +37,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.ChannelCategory
@@ -44,6 +48,7 @@ import com.example.model.TvChannel
 import com.example.ui.ImportPlaylistUiState
 import com.example.ui.VexoraUiState
 import com.example.ui.components.ChannelCard
+import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.components.VexoraTopBar
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
@@ -69,12 +74,18 @@ fun LiveTvScreen(
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
             .testTag("live_tv_screen")
     ) {
+        VexoraAmbientGlowBackdrop(
+            primaryGlow = VexoraCyan,
+            secondaryGlow = VexoraAmber
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
         VexoraTopBar(
             onSearchClick = onSearchClick,
             onAccountClick = onAccountClick,
@@ -184,25 +195,53 @@ fun LiveTvScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .testTag("sports_leagues_banner"),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = ObsidianSurfaceElevated,
-                border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f))
+                border = BorderStroke(
+                    1.dp,
+                    Brush.horizontalGradient(
+                        listOf(VexoraCyan.copy(alpha = 0.65f), VexoraAmber.copy(alpha = 0.65f))
+                    )
+                )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    VexoraCyan.copy(alpha = 0.14f),
+                                    ObsidianSurfaceElevated,
+                                    VexoraAmber.copy(alpha = 0.12f)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.SportsSoccer,
-                        contentDescription = null,
-                        tint = VexoraCyan,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = VexoraCyan.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.SportsSoccer,
+                                contentDescription = null,
+                                tint = VexoraCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = "Fútbol Mundial y Liga Española • IPTV ORG",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -277,5 +316,6 @@ fun LiveTvScreen(
                 }
             }
         }
+    }
     }
 }

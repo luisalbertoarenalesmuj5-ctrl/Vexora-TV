@@ -59,6 +59,7 @@ import com.example.model.SeriesGenre
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.example.ui.components.SeriesPosterCard
+import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
@@ -95,49 +96,58 @@ fun SeriesDetailScreen(
         ?.let { progress -> series.episodes.find { it.id == progress.itemId } }
     val primaryEpisode = lastWatchedEpisode ?: series.episodes.firstOrNull()
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
-            .navigationBarsPadding()
-            .testTag("series_detail_screen"),
-        contentPadding = PaddingValues(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .testTag("series_detail_screen")
     ) {
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = series.bannerResId),
-                    contentDescription = series.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (!series.bannerUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = series.bannerUrl,
+        VexoraAmbientGlowBackdrop(
+            primaryGlow = VexoraCyan,
+            secondaryGlow = VexoraViolet
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(380.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = series.bannerResId),
                         contentDescription = series.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    ObsidianBg.copy(alpha = 0.65f),
-                                    Color.Transparent,
-                                    ObsidianBg.copy(alpha = 0.72f),
-                                    ObsidianBg
+                    if (!series.bannerUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = series.bannerUrl,
+                            contentDescription = series.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to ObsidianBg.copy(alpha = 0.72f),
+                                        0.32f to Color.Transparent,
+                                        0.68f to ObsidianBg.copy(alpha = 0.75f),
+                                        1.0f to ObsidianBg
+                                    )
                                 )
                             )
-                        )
-                )
+                    )
 
                 Row(
                     modifier = Modifier
@@ -209,7 +219,7 @@ fun SeriesDetailScreen(
                             )
                         }
                         Text(
-                            text = "${series.genre.labelEs} • ${series.year} • ${series.ratingLabel}",
+                            text = "${series.genre.labelEs} • ${series.year} • ${series.ratingLabel} • ${series.episodes.size} ep.",
                             style = MaterialTheme.typography.labelMedium,
                             color = VexoraAmber
                         )
@@ -376,6 +386,7 @@ fun SeriesDetailScreen(
                 }
             }
         }
+    }
     }
 }
 
