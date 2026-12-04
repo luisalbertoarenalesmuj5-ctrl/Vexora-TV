@@ -76,6 +76,7 @@ import androidx.navigation.toRoute
 import com.example.data.VexoraRepository
 import com.example.data.local.VexoraDatabase
 import com.example.data.remote.AppUpdateDownloadState
+import com.example.data.remote.AppUpdatePreferences
 import com.example.data.remote.AppUpdateUiState
 import com.example.data.remote.FirebaseSyncRepository
 import com.example.model.ChannelCategory
@@ -312,15 +313,17 @@ fun VexoraTvApp(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showGlobalVoiceSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
-    var lastNotifiedUpdateKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var lastDownloadedUpdatePath by rememberSaveable { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             val state = uiState.appUpdateState
-            if (state is AppUpdateUiState.UpdateAvailable) {
+            if (state is AppUpdateUiState.UpdateAvailable &&
+                uiState.appUpdateDownloadState !is AppUpdateDownloadState.Downloaded &&
+                !AppUpdatePreferences.hasNotifiedAvailable(context, state.info)
+            ) {
+                AppUpdatePreferences.markAvailableNotified(context, state.info)
                 UpdateNotificationHelper.showUpdateAvailableNotification(context, state.info)
             }
         }
@@ -446,10 +449,10 @@ fun VexoraTvApp(
     LaunchedEffect(uiState.appUpdateState) {
         val state = uiState.appUpdateState
         if (state is AppUpdateUiState.UpdateAvailable) {
-            val updateKey =
-                "${state.info.remoteTag}_${state.info.remoteVersionCode}_${state.info.remoteSha256Short}"
-            if (lastNotifiedUpdateKey != updateKey) {
-                lastNotifiedUpdateKey = updateKey
+            val alreadyDownloaded = uiState.appUpdateDownloadState is AppUpdateDownloadState.Downloaded ||
+                AppUpdatePreferences.loadValidDownloadedUpdate(context, state.info) != null
+            if (!alreadyDownloaded && !AppUpdatePreferences.hasNotifiedAvailable(context, state.info)) {
+                AppUpdatePreferences.markAvailableNotified(context, state.info)
                 UpdateNotificationHelper.showUpdateAvailableNotification(context, state.info)
                 val snackbarResult = snackbarHostState.showSnackbar(
                     message = "Nueva actualización en Vexora TV: ¡Actualización ya! (v${state.info.remoteVersionName})",
@@ -464,8 +467,12 @@ fun VexoraTvApp(
 
     LaunchedEffect(uiState.appUpdateDownloadState) {
         val dl = uiState.appUpdateDownloadState
-        if (dl is AppUpdateDownloadState.Downloaded && lastDownloadedUpdatePath != dl.localFilePath) {
-            lastDownloadedUpdatePath = dl.localFilePath
+        val availableInfo = (uiState.appUpdateState as? AppUpdateUiState.UpdateAvailable)?.info
+        if (dl is AppUpdateDownloadState.Downloaded &&
+            availableInfo != null &&
+            !AppUpdatePreferences.hasNotifiedDownloaded(context, availableInfo)
+        ) {
+            AppUpdatePreferences.markDownloadedNotified(context, availableInfo)
             UpdateNotificationHelper.showUpdateDownloadedNotification(context, dl)
             val res = snackbarHostState.showSnackbar(
                 message = "Descarga lista: ${dl.fileName} (${dl.savedLocationLabel})",
@@ -740,7 +747,6 @@ fun VexoraTvApp(
                                 onToggleSnowfall = onToggleSnowfall,
                                 onCheckForUpdates = {
                                     requestNotificationPermissionIfNeeded(forceAsk = true)
-                                    lastNotifiedUpdateKey = null
                                     viewModel.checkForAppUpdates(context)
                                 },
                                 onDownloadUpdate = {
@@ -955,7 +961,6 @@ fun VexoraTvApp(
             onToggleSnowfall = onToggleSnowfall,
             onCheckForUpdates = {
                 requestNotificationPermissionIfNeeded(forceAsk = true)
-                lastNotifiedUpdateKey = null
                 viewModel.checkForAppUpdates(context)
             },
             onDownloadUpdate = {

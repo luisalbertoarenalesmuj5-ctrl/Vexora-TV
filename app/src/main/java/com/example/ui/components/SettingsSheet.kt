@@ -926,7 +926,7 @@ private fun AppUpdateSectionCard(
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -939,7 +939,7 @@ private fun AppUpdateSectionCard(
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                     Text(
-                                                        text = "Descarga completada ✓ • ${downloadState.fileName}",
+                                                        text = "Descarga única completada ✓ • ${downloadState.fileName}",
                                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                                         color = VexoraCyan
                                                     )
@@ -951,13 +951,38 @@ private fun AppUpdateSectionCard(
                                                 )
                                                 Text(
                                                     text = if (downloadState.sha256Verified) {
-                                                        "Firma SHA-256 verificada ✓ (${downloadState.sha256Short}) • Descargado dentro de Vexora TV sin ir a github.com."
+                                                        "Firma SHA-256 verificada ✓ (${downloadState.sha256Short}) • Ya descargada: no se repetirá el aviso ni la descarga."
                                                     } else {
-                                                        "SHA-256 local: ${downloadState.sha256Short} • Guardado dentro de Vexora TV sin ir a github.com."
+                                                        "SHA-256 local: ${downloadState.sha256Short} • Ya descargada: no se repetirá el aviso ni la descarga."
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = TextSecondary
                                                 )
+                                                OutlinedButton(
+                                                    onClick = {},
+                                                    enabled = false,
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.35f)),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("settings_already_downloaded_button")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = null,
+                                                        tint = VexoraCyan,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = "Actualización v${downloadState.versionName} ya descargada ✓",
+                                                        color = VexoraCyan,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                                 if (!downloadState.savedViaMediaStore) {
                                                     OutlinedButton(
                                                         onClick = {
@@ -1145,7 +1170,11 @@ private fun AppUpdateSectionCard(
             val buttonSubtitle = when (updateState) {
                 is AppUpdateUiState.Checking -> "Validando tag oficial y firma SHA-256"
                 is AppUpdateUiState.UpToDate -> "Última revisión: ${updateState.info.checkedAtLabel} • Sin cambios pendientes"
-                is AppUpdateUiState.UpdateAvailable -> "Actualización lista • ${updateState.info.remoteTag}"
+                is AppUpdateUiState.UpdateAvailable -> if (downloadState is AppUpdateDownloadState.Downloaded) {
+                    "v${updateState.info.remoteVersionName} ya descargada • Comprobar versión más nueva"
+                } else {
+                    "Actualización lista • ${updateState.info.remoteTag}"
+                }
                 is AppUpdateUiState.Error -> "Toca para comprobar nuevamente dentro de la app"
                 AppUpdateUiState.Idle -> "Comprobación rápida de versión y SHA-256"
             }

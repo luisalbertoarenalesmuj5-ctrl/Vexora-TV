@@ -10,7 +10,9 @@ import com.example.data.VexoraRepository
 import com.example.data.local.FavoriteEntity
 import com.example.data.remote.AppUpdateChecker
 import com.example.data.remote.AppUpdateDownloadState
+import com.example.data.remote.AppUpdatePreferences
 import com.example.data.remote.AppUpdateUiState
+import com.example.notifications.UpdateNotificationHelper
 import com.example.model.AudioLanguageOption
 import com.example.model.ChannelCategory
 import com.example.model.CloudUserProfile
@@ -475,13 +477,18 @@ class VexoraViewModel(
             appUpdateStateFlow.value = AppUpdateUiState.Checking
             appUpdateChecker.checkForUpdates(appContext)
                 .onSuccess { result ->
-                    appUpdateStateFlow.value = if (result.isUpdateAvailable) {
-                        AppUpdateUiState.UpdateAvailable(result)
+                    if (result.isUpdateAvailable) {
+                        val existingDownload = AppUpdatePreferences.loadValidDownloadedUpdate(appContext, result)
+                        appUpdateDownloadStateFlow.value = existingDownload ?: AppUpdateDownloadState.Idle
+                        if (existingDownload != null) {
+                            AppUpdatePreferences.markAvailableNotified(appContext, result)
+                            UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
+                        }
+                        appUpdateStateFlow.value = AppUpdateUiState.UpdateAvailable(result)
                     } else {
-                        AppUpdateUiState.UpToDate(result)
-                    }
-                    if (!result.isUpdateAvailable) {
                         appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Idle
+                        AppUpdatePreferences.clearWhenUpToDate(appContext)
+                        appUpdateStateFlow.value = AppUpdateUiState.UpToDate(result)
                     }
                 }
                 .onFailure { err ->
@@ -495,8 +502,24 @@ class VexoraViewModel(
 
     fun downloadAvailableUpdate(context: Context) {
         val currentState = appUpdateStateFlow.value as? AppUpdateUiState.UpdateAvailable ?: return
-        if (appUpdateDownloadStateFlow.value is AppUpdateDownloadState.Downloading) return
+        val currentDownloadState = appUpdateDownloadStateFlow.value
+        if (currentDownloadState is AppUpdateDownloadState.Downloading ||
+            currentDownloadState is AppUpdateDownloadState.Downloaded
+        ) {
+            return
+        }
         val appContext = context.applicationContext
+        val alreadyDownloaded = AppUpdatePreferences.loadValidDownloadedUpdate(appContext, currentState.info)
+        if (alreadyDownloaded != null) {
+            AppUpdatePreferences.markAvailableNotified(appContext, currentState.info)
+            UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
+            appUpdateDownloadStateFlow.value = alreadyDownloaded
+            return
+        }
+
+        AppUpdatePreferences.markAvailableNotified(appContext, currentState.info)
+        UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
+
         val versionName = currentState.info.remoteVersionName
         viewModelScope.launch {
             appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Downloading(
@@ -517,6 +540,7 @@ class VexoraViewModel(
                     )
                 }
             ).onSuccess { downloaded ->
+                AppUpdatePreferences.saveDownloadedUpdate(appContext, currentState.info, downloaded)
                 appUpdateDownloadStateFlow.value = downloaded
             }.onFailure { err ->
                 Log.w("VexoraVM", "Error downloading update APK", err)

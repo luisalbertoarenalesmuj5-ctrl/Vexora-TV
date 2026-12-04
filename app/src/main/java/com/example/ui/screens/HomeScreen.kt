@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -871,15 +872,34 @@ private fun HomeUpdateAlertBanner(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = VexoraCyan.copy(alpha = 0.2f),
-                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.6f)),
+                    color = if (downloadState is AppUpdateDownloadState.Downloaded) {
+                        Color(0xFF22C55E).copy(alpha = 0.2f)
+                    } else {
+                        VexoraCyan.copy(alpha = 0.2f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (downloadState is AppUpdateDownloadState.Downloaded) {
+                            Color(0xFF22C55E).copy(alpha = 0.65f)
+                        } else {
+                            VexoraCyan.copy(alpha = 0.6f)
+                        }
+                    ),
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Filled.NotificationsActive,
+                            imageVector = if (downloadState is AppUpdateDownloadState.Downloaded) {
+                                Icons.Filled.DownloadDone
+                            } else {
+                                Icons.Filled.NotificationsActive
+                            },
                             contentDescription = null,
-                            tint = VexoraCyan,
+                            tint = if (downloadState is AppUpdateDownloadState.Downloaded) {
+                                Color(0xFF86EFAC)
+                            } else {
+                                VexoraCyan
+                            },
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -893,7 +913,7 @@ private fun HomeUpdateAlertBanner(
                             is AppUpdateDownloadState.Downloading ->
                                 "Descargando Vexora TV v${info.remoteVersionName}"
                             is AppUpdateDownloadState.Downloaded ->
-                                "Vexora TV v${downloadState.versionName} descargada"
+                                "Vexora TV v${downloadState.versionName} ya descargada"
                             else -> "Nueva actualización en Vexora TV"
                         },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -908,14 +928,18 @@ private fun HomeUpdateAlertBanner(
                                 "Descarga directa en la app • $pct"
                             }
                             is AppUpdateDownloadState.Downloaded ->
-                                "Guardado en ${downloadState.savedLocationLabel}"
+                                "Descarga única guardada en ${downloadState.savedLocationLabel}"
                             is AppUpdateDownloadState.Error ->
                                 downloadState.message
                             else ->
                                 "¡Actualización ya! v${info.remoteVersionName} (${info.releaseSizeLabel})"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = VexoraAmber,
+                        color = if (downloadState is AppUpdateDownloadState.Downloaded) {
+                            Color(0xFF86EFAC)
+                        } else {
+                            VexoraAmber
+                        },
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -933,7 +957,8 @@ private fun HomeUpdateAlertBanner(
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = Color(0xFF22C55E).copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, Color(0xFF22C55E))
+                            border = BorderStroke(1.dp, Color(0xFF22C55E)),
+                            modifier = Modifier.testTag("home_update_downloaded_badge")
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -947,7 +972,7 @@ private fun HomeUpdateAlertBanner(
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
-                                    text = "Listo",
+                                    text = "Descargada",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = Color(0xFF86EFAC)
                                 )

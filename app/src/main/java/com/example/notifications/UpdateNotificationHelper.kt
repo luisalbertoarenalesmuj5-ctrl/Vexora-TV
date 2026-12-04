@@ -98,6 +98,12 @@ object UpdateNotificationHelper {
         }.getOrDefault(false)
     }
 
+    fun cancelUpdateAvailableNotification(context: Context) {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        }
+    }
+
     fun showUpdateDownloadedNotification(
         context: Context,
         downloaded: AppUpdateDownloadState.Downloaded
