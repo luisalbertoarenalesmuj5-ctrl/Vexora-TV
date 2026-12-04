@@ -100,13 +100,24 @@ jobs:
             echo "- **SHA-256:** \`${APK_SHA256}\`"
           } > "$NOTES_FILE"
 
-          gh release create "$RELEASE_TAG" \
-            apk-distribution/app-debug.apk \
-            apk-distribution/app-debug.apk.sha256 \
-            --target "${GITHUB_REF_NAME}" \
-            --title "Vexora TV v${VERSION_NAME} (Comp. ${VERSION_CODE})" \
-            --notes-file "$NOTES_FILE" \
-            --latest
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              apk-distribution/app-debug.apk \
+              apk-distribution/app-debug.apk.sha256 \
+              --clobber
+            gh release edit "$RELEASE_TAG" \
+              --title "Vexora TV v${VERSION_NAME} (Comp. ${VERSION_CODE})" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          else
+            gh release create "$RELEASE_TAG" \
+              apk-distribution/app-debug.apk \
+              apk-distribution/app-debug.apk.sha256 \
+              --target "${GITHUB_REF_NAME}" \
+              --title "Vexora TV v${VERSION_NAME} (Comp. ${VERSION_CODE})" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          fi
 
           rm -f "$NOTES_FILE"
 

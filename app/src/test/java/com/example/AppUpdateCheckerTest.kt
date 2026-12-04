@@ -312,4 +312,104 @@ class AppUpdateCheckerTest {
         )
         assertEquals(releaseSha, result.remoteFullSha256)
     }
+
+    @Test
+    fun parseReleaseVersionName_handlesBareVersionsWithoutLeadingVAndIgnoresSizes() {
+        assertEquals(
+            "1.2.0",
+            checker.parseReleaseVersionName(
+                bodyText = "Tamaño APK: 31.4 MB - Mejoras en IPTV",
+                releaseName = "Vexora TV 1.2.0",
+                tagName = "1.2.0"
+            )
+        )
+        assertEquals(
+            "1.2.5",
+            checker.parseReleaseVersionName(
+                bodyText = "Publicada versión 1.2.5 hoy 2026.12.04",
+                releaseName = "Lanzamiento oficial",
+                tagName = "release-1.2.5"
+            )
+        )
+    }
+
+    @Test
+    fun pickBestReleaseJson_selectsHighestNonDraftVersionFromReleasesList() {
+        val releasesList = """
+            [
+              {"tag_name": "v9.9.9", "name": "Draft 9.9.9", "draft": true, "published_at": "2026-12-04T12:00:00Z"},
+              {"tag_name": "v1.1.0", "name": "Vexora TV v1.1.0", "draft": false, "published_at": "2026-12-03T12:00:00Z"},
+              {"tag_name": "1.2.0", "name": "Vexora TV 1.2.0", "prerelease": true, "draft": false, "published_at": "2026-12-04T11:00:00Z"}
+            ]
+        """.trimIndent()
+
+        val chosen = checker.pickBestReleaseJson(releasesList)
+        val result = checker.evaluateUpdateResponse(
+            releaseJsonStr = chosen,
+            commitsJsonStr = null,
+            rawGradleStr = "versionCode = 2\nversionName = \"1.1.0\"",
+            rawShaStr = "1111111111111111111111111111111111111111111111111111111111111111",
+            localVersionName = "1.1.0",
+            localVersionCode = 2,
+            localSha256 = "1111111111111111111111111111111111111111111111111111111111111111"
+        )
+
+        assertTrue(result.isUpdateAvailable)
+        assertEquals("1.2.0", result.remoteVersionName)
+        assertEquals("1.2.0", result.remoteTag)
+        assertFalse(result.expectedShaAppliesToReleaseAsset)
+    }
+
+    @Test
+    fun parseBestAtomReleaseAsJson_and_tagsDetectUpdateWithoutRestApi() {
+        val sha120 = "4444444444444444444444444444444444444444444444444444444444444444"
+        val atomXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <title>Vexora TV 1.2.0</title>
+                <updated>2026-12-04T11:20:00Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/luisalbertoarenalesmuj5-ctrl/Vexora-TV/releases/tag/1.2.0"/>
+                <content type="html">&lt;p&gt;Nueva versión 1.2.0 SHA-256: $sha120&lt;/p&gt;</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+
+        val releaseJson = checker.parseBestAtomReleaseAsJson(atomXml)
+        val result = checker.evaluateUpdateResponse(
+            releaseJsonStr = releaseJson,
+            commitsJsonStr = null,
+            rawGradleStr = "versionCode = 2\nversionName = \"1.1.0\"",
+            rawShaStr = "1111111111111111111111111111111111111111111111111111111111111111",
+            localVersionName = "1.1.0",
+            localVersionCode = 2,
+            localSha256 = "1111111111111111111111111111111111111111111111111111111111111111"
+        )
+
+        assertTrue(result.isUpdateAvailable)
+        assertEquals("1.2.0", result.remoteVersionName)
+        assertEquals("1.2.0", result.remoteTag)
+        assertEquals(sha120, result.remoteFullSha256)
+        assertTrue(result.expectedShaAppliesToReleaseAsset)
+        assertEquals(
+            "https://github.com/luisalbertoarenalesmuj5-ctrl/Vexora-TV/releases/download/1.2.0/app-debug.apk",
+            result.apkDownloadUrl
+        )
+
+        // Also test tag-only push (e.g., user tagged v1.3.0 without creating a GitHub Release yet)
+        val tagResult = checker.evaluateUpdateResponse(
+            releaseJsonStr = null,
+            commitsJsonStr = null,
+            rawGradleStr = "versionCode = 2\nversionName = \"1.1.0\"",
+            rawShaStr = null,
+            localVersionName = "1.1.0",
+            localVersionCode = 2,
+            localSha256 = null,
+            tagsJsonStr = """[{"name": "v1.3.0"}, {"name": "v1.1.0"}]"""
+        )
+
+        assertTrue(tagResult.isUpdateAvailable)
+        assertEquals("1.3.0", tagResult.remoteVersionName)
+        assertEquals("v1.3.0", tagResult.remoteTag)
+    }
 }
