@@ -62,6 +62,7 @@ class M3uPlaylistFetcher {
         val prioritized = mutableListOf<CustomChannelEntity>()
         val secondary = mutableListOf<CustomChannelEntity>()
         val seenUrls = HashSet<String>()
+        val seenNames = HashSet<String>()
         val lines = content.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -95,13 +96,24 @@ class M3uPlaylistFetcher {
                     line.startsWith("https://", ignoreCase = true)
                 ) {
                     val isGeoBlocked = pendingName?.contains("[Geo-blocked]", ignoreCase = true) == true
-                    if ((!skipGeoBlocked || !isGeoBlocked) && seenUrls.add(line)) {
-                        val channelNum = (600 + prioritized.size + secondary.size + 1).toString()
+                    val normalizedUrl = ChannelDeduplicator.normalizeStreamUrl(line)
+                    val channelNum = (600 + prioritized.size + secondary.size + 1).toString()
+                    val cleanName = ChannelDeduplicator.cleanDisplayName(
+                        pendingName ?: "Canal $channelNum"
+                    ).ifBlank { "Canal $channelNum" }
+                    val canonicalName = ChannelDeduplicator.canonicalNameKey(cleanName)
+                    val isUniqueName = ChannelDeduplicator.isGenericPlaceholderName(canonicalName) ||
+                        canonicalName !in seenNames
+
+                    if ((!skipGeoBlocked || !isGeoBlocked) &&
+                        normalizedUrl !in seenUrls &&
+                        isUniqueName
+                    ) {
+                        seenUrls.add(normalizedUrl)
+                        if (!ChannelDeduplicator.isGenericPlaceholderName(canonicalName)) {
+                            seenNames.add(canonicalName)
+                        }
                         val category = mapGroupToCategory(pendingGroup)
-                        val cleanName = (pendingName ?: "Canal $channelNum")
-                            .replace("[Not 24/7]", "")
-                            .replace("[Geo-blocked]", "")
-                            .trim()
                         val resolvedCountry = pendingCountry?.takeIf { it.isNotBlank() }
                             ?: inferCountryLabelFromTvgId(pendingTvgId)
                             ?: "Global"
@@ -109,7 +121,7 @@ class M3uPlaylistFetcher {
                             id = "m3u_${playlistId}_${UUID.randomUUID().toString().take(8)}",
                             playlistId = playlistId,
                             number = channelNum,
-                            name = cleanName.ifBlank { "Canal $channelNum" },
+                            name = cleanName,
                             categoryName = category.name,
                             country = resolvedCountry,
                             language = "Multilingüe / Español",

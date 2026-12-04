@@ -11,6 +11,7 @@ object CatalogDataSource {
 
     const val PUBLIC_SPANISH_M3U_URL = "https://iptv-org.github.io/iptv/languages/spa.m3u"
     const val IPTV_ORG_INDEX_M3U_URL = "https://iptv-org.github.io/iptv/index.m3u"
+    const val FREE_TV_IPTV_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"
 
     val curatedChannels: List<TvChannel> = (listOf(
         TvChannel(

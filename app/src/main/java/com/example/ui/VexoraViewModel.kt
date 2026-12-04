@@ -236,6 +236,7 @@ class VexoraViewModel(
     private fun preloadPublicChannels() {
         val feeds = listOf(
             PublicFeedSpec("iptv_org_index", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Global", 400, prioritizeSports = true),
+            PublicFeedSpec("free_tv_iptv", CatalogDataSource.FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 500, prioritizeSports = true),
             PublicFeedSpec("tdt_es", "https://www.tdtchannels.com/lists/tv.m3u", ChannelCategory.ENTERTAINMENT, "Español", 140),
             PublicFeedSpec("es", "https://iptv-org.github.io/iptv/countries/es.m3u", ChannelCategory.SPORTS, "Español", 140),
             PublicFeedSpec("sports", "https://iptv-org.github.io/iptv/categories/sports.m3u", ChannelCategory.SPORTS, "Internacional", 350),
@@ -770,6 +771,7 @@ class VexoraViewModel(
             var addedTotal = 0
             val extraFeeds = listOf(
                 PublicFeedSpec("iptv_org_main", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Global", 450, prioritizeSports = true),
+                PublicFeedSpec("free_tv_iptv_more", CatalogDataSource.FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 500, prioritizeSports = true),
                 PublicFeedSpec("sports_more", "https://iptv-org.github.io/iptv/categories/sports.m3u", ChannelCategory.SPORTS, "Deportes", 350),
                 PublicFeedSpec("tdt_es_more", "https://www.tdtchannels.com/lists/tv.m3u", ChannelCategory.SPORTS, "España", 150),
                 PublicFeedSpec("es_more", "https://iptv-org.github.io/iptv/countries/es.m3u", ChannelCategory.SPORTS, "Español", 150),
@@ -797,9 +799,9 @@ class VexoraViewModel(
                 }
             }
             importState.value = if (addedTotal > 0) {
-                ImportPlaylistUiState.Success("IPTV ORG sincronizado: se agregaron $addedTotal canales deportivos y en vivo")
+                ImportPlaylistUiState.Success("IPTV ORG y Free-TV sincronizados: $addedTotal canales únicos nuevos (sin repetidos)")
             } else {
-                ImportPlaylistUiState.Success("Catálogo IPTV ORG y canales deportivos actualizados")
+                ImportPlaylistUiState.Success("Catálogo IPTV ORG y Free-TV al día sin canales repetidos")
             }
         }
     }

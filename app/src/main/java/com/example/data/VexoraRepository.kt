@@ -72,10 +72,10 @@ class VexoraRepository(
         preloadedPublicChannelsFlow
     ) { customEntities, countryMap, publicChannels ->
         val countryChannels = countryMap.values.flatten()
-        (CatalogDataSource.curatedChannels + countryChannels + publicChannels + customEntities.map { it.toDomain() })
+        val enriched = (CatalogDataSource.curatedChannels + countryChannels + publicChannels + customEntities.map { it.toDomain() })
             .map { ChannelLogoResolver.enrichChannel(it) }
             .distinctBy { it.id }
-            .distinctBy { it.streamUrl }
+        ChannelDeduplicator.deduplicate(enriched)
     }
 
     val userProfile: Flow<CloudUserProfile?> =
@@ -266,9 +266,23 @@ class VexoraRepository(
             skipGeoBlocked = true,
             prioritizeSports = prioritizeSports
         ).map { parsed ->
-            val existingUrls = preloadedPublicChannelsFlow.value.map { it.streamUrl }.toSet()
+            val currentPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
+            val existingUrls = currentPool
+                .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
+                .filter { it.isNotEmpty() }
+                .toHashSet()
+            val existingNames = currentPool
+                .map { ChannelDeduplicator.canonicalNameKey(it.name) }
+                .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
+                .toHashSet()
+
             val mapped = parsed.mapIndexedNotNull { idx, entity ->
-                if (entity.streamUrl in existingUrls) return@mapIndexedNotNull null
+                val urlKey = ChannelDeduplicator.normalizeStreamUrl(entity.streamUrl)
+                val nameKey = ChannelDeduplicator.canonicalNameKey(entity.name)
+                if (urlKey.isNotEmpty() && !existingUrls.add(urlKey)) return@mapIndexedNotNull null
+                if (!ChannelDeduplicator.isGenericPlaceholderName(nameKey) && !existingNames.add(nameKey)) {
+                    return@mapIndexedNotNull null
+                }
                 val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
                     .getOrDefault(defaultCategory)
                 val finalCategory = if (parsedCategory == ChannelCategory.ENTERTAINMENT) {
@@ -296,7 +310,7 @@ class VexoraRepository(
             }
             if (mapped.isNotEmpty()) {
                 preloadedPublicChannelsFlow.value =
-                    (preloadedPublicChannelsFlow.value + mapped).distinctBy { it.streamUrl }
+                    ChannelDeduplicator.deduplicate(preloadedPublicChannelsFlow.value + mapped)
             }
             mapped.size
         }
@@ -312,25 +326,27 @@ class VexoraRepository(
                 maxChannels = 150,
                 skipGeoBlocked = true
             ).onSuccess { parsed ->
-                val mapped = parsed.mapIndexed { idx, entity ->
-                    val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
-                        .getOrDefault(ChannelCategory.ENTERTAINMENT)
-                    ChannelLogoResolver.enrichChannel(
-                        TvChannel(
-                            id = "cty_${country.code}_${idx + 1}",
-                            number = "${country.ordinal + 1}${(idx + 1).toString().padStart(2, '0')}",
-                            name = entity.name,
-                            category = parsedCategory,
-                            country = country.labelEs,
-                            language = country.languageLabel,
-                            streamUrl = entity.streamUrl,
-                            logoUrl = entity.logoUrl,
-                            currentProgram = "Señal en vivo de ${country.labelEs}",
-                            isLive = true,
-                            countryCode = country.code
+                val mapped = ChannelDeduplicator.deduplicate(
+                    parsed.mapIndexed { idx, entity ->
+                        val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
+                            .getOrDefault(ChannelCategory.ENTERTAINMENT)
+                        ChannelLogoResolver.enrichChannel(
+                            TvChannel(
+                                id = "cty_${country.code}_${idx + 1}",
+                                number = "${country.ordinal + 1}${(idx + 1).toString().padStart(2, '0')}",
+                                name = entity.name,
+                                category = parsedCategory,
+                                country = country.labelEs,
+                                language = country.languageLabel,
+                                streamUrl = entity.streamUrl,
+                                logoUrl = entity.logoUrl,
+                                currentProgram = "Señal en vivo de ${country.labelEs}",
+                                isLive = true,
+                                countryCode = country.code
+                            )
                         )
-                    )
-                }
+                    }
+                )
                 countryLiveChannelsFlow.value = countryLiveChannelsFlow.value + (country.code to mapped)
             }
         }
@@ -469,34 +485,64 @@ class VexoraRepository(
     }
 
     suspend fun importM3uPlaylist(name: String, url: String): Result<Int> {
-        val playlistId = if (url.trim() == CatalogDataSource.PUBLIC_SPANISH_M3U_URL) {
-            "iptv_org_es"
-        } else {
-            val cleaned = "pl_${UUID.randomUUID().toString().take(10)}"
-            cloudSync?.sanitizeDocId(cleaned) ?: cleaned
+        val cleanUrl = url.trim()
+        val playlistId = when (cleanUrl) {
+            CatalogDataSource.PUBLIC_SPANISH_M3U_URL -> "iptv_org_es"
+            CatalogDataSource.IPTV_ORG_INDEX_M3U_URL -> "iptv_org_index"
+            CatalogDataSource.FREE_TV_IPTV_M3U_URL -> "free_tv_iptv"
+            else -> {
+                val cleaned = "pl_${UUID.randomUUID().toString().take(10)}"
+                cloudSync?.sanitizeDocId(cleaned) ?: cleaned
+            }
         }
 
-        return fetcher.fetchAndParse(playlistId = playlistId, url = url).map { parsedChannels ->
+        return fetcher.fetchAndParse(
+            playlistId = playlistId,
+            url = cleanUrl,
+            maxChannels = 450,
+            skipGeoBlocked = true,
+            prioritizeSports = true
+        ).map { parsedChannels ->
+            val existingPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
+            val existingUrls = existingPool
+                .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
+                .filter { it.isNotEmpty() }
+                .toHashSet()
+            val existingNames = existingPool
+                .map { ChannelDeduplicator.canonicalNameKey(it.name) }
+                .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
+                .toHashSet()
+
+            val uniqueChannels = parsedChannels.filter { entity ->
+                val urlKey = ChannelDeduplicator.normalizeStreamUrl(entity.streamUrl)
+                val nameKey = ChannelDeduplicator.canonicalNameKey(entity.name)
+                val newUrl = urlKey.isEmpty() || existingUrls.add(urlKey)
+                val newName = ChannelDeduplicator.isGenericPlaceholderName(nameKey) || existingNames.add(nameKey)
+                newUrl && newName
+            }
+
             dao.deleteChannelsForPlaylist(playlistId)
             dao.insertPlaylist(
                 CustomPlaylistEntity(
                     id = playlistId,
                     name = name.ifBlank { "Lista IPTV" },
-                    sourceUrl = url.trim(),
-                    channelCount = parsedChannels.size
+                    sourceUrl = cleanUrl,
+                    channelCount = uniqueChannels.size
                 )
             )
-            dao.insertCustomChannels(parsedChannels)
+            if (uniqueChannels.isNotEmpty()) {
+                dao.insertCustomChannels(uniqueChannels)
+            }
             if (cloudSync != null && !currentUserId.isNullOrBlank()) {
                 cloudSync.upsertPlaylist(
                     userId = currentUserId,
                     playlistId = playlistId,
                     name = name.ifBlank { "Lista IPTV" },
-                    sourceUrl = url.trim(),
-                    channelCount = parsedChannels.size
+                    sourceUrl = cleanUrl,
+                    channelCount = uniqueChannels.size
                 )
             }
-            parsedChannels.size
+            uniqueChannels.size
         }
     }
 

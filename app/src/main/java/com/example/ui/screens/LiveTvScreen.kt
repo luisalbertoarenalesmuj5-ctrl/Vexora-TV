@@ -158,7 +158,7 @@ fun LiveTvScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${uiState.channels.size} señales globales, LaLiga y deportes IPTV ORG",
+                        text = "${uiState.channels.size} canales únicos • IPTV ORG, Free-TV y LaLiga",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                         maxLines = 1,
@@ -194,7 +194,7 @@ fun LiveTvScreen(
                         text = if (uiState.importState is ImportPlaylistUiState.Loading) {
                             "Sync…"
                         } else {
-                            "IPTV ORG"
+                            "Sync IPTV"
                         },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = ObsidianBg,

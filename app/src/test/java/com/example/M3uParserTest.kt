@@ -152,4 +152,111 @@ class M3uParserTest {
             assertTrue("Expected curated coverage for $league", sportsText.contains(league))
         }
     }
+
+    @Test
+    fun freeTvIptvUrl_coexistsWithIptvOrgAndDeduplicatesIdenticalChannels() {
+        assertEquals("https://iptv-org.github.io/iptv/index.m3u", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL)
+        assertEquals(
+            "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8",
+            CatalogDataSource.FREE_TV_IPTV_M3U_URL
+        )
+
+        val freeTvSample = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="DWEspanol.de" group-title="News",DW Español (1080p) Ⓢ
+            https://freetv.example.com/dw_1080.m3u8
+            #EXTINF:-1 tvg-id="DWEspanol.de" group-title="News",DW Espanol HD
+            https://freetv.example.com/dw_720.m3u8
+            #EXTINF:-1 tvg-id="ESPN.us" group-title="Sports",ESPN (720p)
+            https://freetv.example.com/espn.m3u8
+            #EXTINF:-1 tvg-id="ESPN2.us" group-title="Sports",ESPN 2 HD
+            https://freetv.example.com/espn2.m3u8
+            #EXTINF:-1 tvg-id="France24ES.fr" group-title="News",France 24 Español
+            https://freetv.example.com/f24_es.m3u8
+            #EXTINF:-1 tvg-id="France24EN.fr" group-title="News",France 24 English
+            https://freetv.example.com/f24_en.m3u8
+        """.trimIndent()
+
+        val parsed = M3uPlaylistFetcher().parseM3uContent(
+            playlistId = "free_tv_iptv",
+            content = freeTvSample,
+            maxChannels = 50,
+            skipGeoBlocked = true
+        )
+
+        // Two DW variants inside same M3U collapse to one clean DW Español
+        assertEquals(5, parsed.size)
+        assertEquals("DW Español", parsed[0].name)
+
+        // Now simulate combining IPTV ORG + Free-TV IPTV channels
+        val iptvOrgChannels = listOf(
+            com.example.model.TvChannel(
+                id = "org_dw",
+                number = "101",
+                name = "DW Español",
+                category = ChannelCategory.NEWS,
+                country = "Alemania",
+                language = "Español",
+                streamUrl = "https://iptvorg.example.com/dw/index.m3u8",
+                currentProgram = "Noticias"
+            ),
+            com.example.model.TvChannel(
+                id = "org_la1",
+                number = "102",
+                name = "La 1",
+                category = ChannelCategory.ENTERTAINMENT,
+                country = "España",
+                language = "Español",
+                streamUrl = "https://iptvorg.example.com/la1.m3u8",
+                currentProgram = "General"
+            )
+        )
+        val freeTvMapped = parsed.mapIndexed { i, e ->
+            com.example.model.TvChannel(
+                id = "ftv_$i",
+                number = "${200 + i}",
+                name = e.name,
+                category = ChannelCategory.valueOf(e.categoryName),
+                country = e.country,
+                language = e.language,
+                streamUrl = e.streamUrl,
+                currentProgram = "Live"
+            )
+        } + listOf(
+            com.example.model.TvChannel(
+                id = "ftv_la1_dup",
+                number = "299",
+                name = "La 1 FHD",
+                category = ChannelCategory.ENTERTAINMENT,
+                country = "España",
+                language = "Español",
+                streamUrl = "http://iptvorg.example.com/la1.m3u8/",
+                currentProgram = "Live"
+            ),
+            com.example.model.TvChannel(
+                id = "ftv_la2_unique",
+                number = "300",
+                name = "La 2",
+                category = ChannelCategory.ENTERTAINMENT,
+                country = "España",
+                language = "Español",
+                streamUrl = "https://freetv.example.com/la2.m3u8",
+                currentProgram = "Cultura"
+            )
+        )
+
+        val merged = com.example.data.ChannelDeduplicator.deduplicate(iptvOrgChannels + freeTvMapped)
+        val mergedNames = merged.map { it.name }
+
+        // DW Español & La 1 from IPTV ORG kept; duplicate DW Español & La 1 FHD from Free-TV dropped
+        assertEquals(1, merged.count { it.name.contains("DW") })
+        assertEquals(1, merged.count { it.name.startsWith("La 1") })
+        // Distinct channels (La 2, ESPN, ESPN 2, France 24 Español, France 24 English) are all preserved
+        assertTrue(mergedNames.contains("La 2"))
+        assertTrue(mergedNames.contains("ESPN"))
+        assertTrue(mergedNames.contains("ESPN 2 HD"))
+        assertTrue(mergedNames.contains("France 24 Español"))
+        assertTrue(mergedNames.contains("France 24 English"))
+        assertEquals(7, merged.size)
+    }
 }
