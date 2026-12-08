@@ -121,16 +121,18 @@ fun VexoraTopBar(
             modifier = Modifier.weight(1f)
         ) {
             VexoraBrandMark(modifier = Modifier.size(34.dp))
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "VEXORA TV",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "VEXORA TV",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
-                    )
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = VexoraCyan.copy(alpha = 0.14f),
@@ -146,28 +148,33 @@ fun VexoraTopBar(
                                     imageVector = Icons.Filled.AcUnit,
                                     contentDescription = null,
                                     tint = VexoraCyan,
-                                    modifier = Modifier.size(11.dp)
+                                    modifier = Modifier.size(10.dp)
                                 )
                             }
                             Text(
                                 text = if (isChristmas) "NAVIDAD PRO" else "PRO ULTRA",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = VexoraCyan
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 9.5.sp
+                                ),
+                                color = VexoraCyan,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
+                    Text(
+                        text = if (selectedCountry == CountryRegion.ALL) {
+                            if (isChristmas) "Señal Continua" else "TV & Cine 4K"
+                        } else {
+                            selectedCountry.badge
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selectedCountry == CountryRegion.ALL) TextSecondary else VexoraCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Text(
-                    text = if (selectedCountry == CountryRegion.ALL) {
-                        if (isChristmas) "Edición Especial • Señal Continua" else "Cine, series y TV anti-cortes"
-                    } else {
-                        "${selectedCountry.labelEs} • Señal Pro Ultra"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (selectedCountry == CountryRegion.ALL) TextSecondary else VexoraCyan,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
 

@@ -412,4 +412,44 @@ class AppUpdateCheckerTest {
         assertEquals("1.3.0", tagResult.remoteVersionName)
         assertEquals("v1.3.0", tagResult.remoteTag)
     }
+
+    @Test
+    fun buildDownloadCandidateUrls_prioritizesCommitShaImmutableUrlOverStaleBranchCache() {
+        val commitsJson = """
+            [
+              {
+                "sha": "3bd7b30deadbeef1234567890abcdef123456789",
+                "commit": {
+                  "message": "bump to 1.3.0",
+                  "committer": {"date": "2026-12-08T14:41:00Z"}
+                }
+              }
+            ]
+        """.trimIndent()
+        val olderRelease = """
+            {
+              "tag_name": "v1.2.0-b26",
+              "name": "Vexora TV v1.2.0 (Comp. 3)",
+              "published_at": "2026-12-08T12:00:00Z",
+              "body": "versionCode 3 SHA-256: 463f20981bac0e8e8d00a6a629d74733e28f72dc09887c1d06558f0d26cc874e"
+            }
+        """.trimIndent()
+        val info = checker.evaluateUpdateResponse(
+            releaseJsonStr = olderRelease,
+            commitsJsonStr = commitsJson,
+            rawGradleStr = "versionCode = 5\nversionName = \"1.3.1\"",
+            rawShaStr = "90b58ea7a4f50000000000000000000000000000000000000000000000000000  app-debug.apk",
+            localVersionName = "1.2.0",
+            localVersionCode = 3,
+            localSha256 = "463f20981bac0e8e8d00a6a629d74733e28f72dc09887c1d06558f0d26cc874e"
+        )
+
+        val urls = checker.buildDownloadCandidateUrls(info, cacheBuster = 999L)
+        assertEquals(
+            "https://raw.githubusercontent.com/luisalbertoarenalesmuj5-ctrl/Vexora-TV/3bd7b30deadbeef1234567890abcdef123456789/apk-distribution/app-debug.apk",
+            urls.first()
+        )
+        assertTrue(urls.any { it.contains("/releases/latest/download/app-debug.apk") })
+        assertTrue(urls.any { it.contains("?cb=999") })
+    }
 }

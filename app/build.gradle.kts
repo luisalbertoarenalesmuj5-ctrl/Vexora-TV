@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.vexoratv.mqrzpk"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.3.0"
+    versionCode = 5
+    versionName = "1.3.1"
     buildConfigField("long", "BUILD_EPOCH_SECONDS", "${System.currentTimeMillis() / 1000L}L")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

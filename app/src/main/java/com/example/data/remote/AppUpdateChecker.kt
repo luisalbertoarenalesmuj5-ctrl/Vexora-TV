@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.pm.PackageInfoCompat
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -55,7 +56,9 @@ data class AppUpdateCheckResult(
     val remoteFullSha256: String? = null,
     val expectedShaAppliesToReleaseAsset: Boolean = true,
     val rawRepoApkDownloadUrl: String = "",
-    val repoApkSha256: String? = null
+    val repoApkSha256: String? = null,
+    val latestCommitSha: String = "",
+    val targetBranch: String = "main"
 )
 
 sealed interface AppUpdateUiState {
@@ -220,37 +223,75 @@ class AppUpdateChecker(
             }
         }
 
+    internal fun buildDownloadCandidateUrls(
+        updateInfo: AppUpdateCheckResult,
+        cacheBuster: Long = System.currentTimeMillis()
+    ): List<String> {
+        val branch = updateInfo.targetBranch.ifBlank { "main" }
+        val commitSha = updateInfo.latestCommitSha.trim()
+        val rawRepoUrl = updateInfo.rawRepoApkDownloadUrl.ifBlank {
+            rawUrlFor(branch, "apk-distribution/app-debug.apk")
+        }
+        val commitRawUrl = commitSha.takeIf { it.length >= 7 }?.let {
+            rawUrlFor(it, "apk-distribution/app-debug.apk")
+        }
+        val commitWebRawUrl = commitSha.takeIf { it.length >= 7 }?.let {
+            "https://github.com/$REPO_OWNER/$REPO_NAME/raw/$it/apk-distribution/app-debug.apk"
+        }
+        val primaryIsBranchRaw = updateInfo.apkDownloadUrl.contains("raw.githubusercontent.com")
+
+        return buildList {
+            if (!primaryIsBranchRaw && updateInfo.apkDownloadUrl.isNotBlank()) {
+                add(updateInfo.apkDownloadUrl)
+            }
+            if (commitRawUrl != null) add(commitRawUrl)
+            if (commitWebRawUrl != null) add(commitWebRawUrl)
+            if (primaryIsBranchRaw) {
+                add(withCacheBuster(rawRepoUrl, cacheBuster))
+            }
+            add("https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest/download/app-debug.apk")
+            if (updateInfo.fallbackApkDownloadUrl.isNotBlank()) {
+                add(
+                    if (updateInfo.fallbackApkDownloadUrl.contains("raw.githubusercontent.com")) {
+                        withCacheBuster(updateInfo.fallbackApkDownloadUrl, cacheBuster)
+                    } else {
+                        updateInfo.fallbackApkDownloadUrl
+                    }
+                )
+            }
+            if (updateInfo.remoteTag.isNotBlank() &&
+                updateInfo.remoteTag != "main" &&
+                updateInfo.remoteTag != "master"
+            ) {
+                add("https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/${updateInfo.remoteTag}/app-debug.apk")
+            }
+            add(withCacheBuster(rawRepoUrl, cacheBuster))
+            add(withCacheBuster(rawUrlFor("master", "apk-distribution/app-debug.apk"), cacheBuster))
+        }
+            .map { it.trim() }
+            .filter { it.startsWith("https://") }
+            .distinct()
+    }
+
+    private fun withCacheBuster(url: String, cacheBuster: Long): String {
+        if ("?" in url) return url
+        return "$url?cb=$cacheBuster"
+    }
+
     suspend fun downloadUpdateApk(
         context: Context,
         updateInfo: AppUpdateCheckResult,
         onProgress: (downloadedBytes: Long, totalBytes: Long, fraction: Float?) -> Unit
     ): Result<AppUpdateDownloadState.Downloaded> = withContext(Dispatchers.IO) {
         runCatching {
-            val rawRepoUrl = updateInfo.rawRepoApkDownloadUrl.ifBlank {
-                rawUrlFor("main", "apk-distribution/app-debug.apk")
-            }
-            val candidateUrls = buildList {
-                add(updateInfo.apkDownloadUrl)
-                add(updateInfo.fallbackApkDownloadUrl)
-                if (updateInfo.remoteTag.isNotBlank() &&
-                    updateInfo.remoteTag != "main" &&
-                    updateInfo.remoteTag != "master"
-                ) {
-                    add("https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/${updateInfo.remoteTag}/app-debug.apk")
-                }
-                add(rawRepoUrl)
-                add(rawUrlFor("master", "apk-distribution/app-debug.apk"))
-            }
-                .map { it.trim() }
-                .filter { it.startsWith("https://") }
-                .distinct()
-
+            val candidateUrls = buildDownloadCandidateUrls(updateInfo)
             require(candidateUrls.isNotEmpty()) { "No hay URL directa de descarga disponible." }
 
             val cacheFile = File(context.cacheDir, "vexora_update_download.apk")
             if (cacheFile.exists()) cacheFile.delete()
 
             var lastError: Throwable? = null
+            var staleApkDetected = false
             var verifiedDownloadSha: String? = null
             var verifiedAgainstOfficialSha = false
             var downloadedSuccessfully = false
@@ -266,6 +307,18 @@ class AppUpdateChecker(
                     continue
                 }
 
+                val archiveIssue = inspectArchiveMismatch(
+                    context = context,
+                    apkFile = cacheFile,
+                    expectedVersionCode = updateInfo.remoteVersionCode
+                )
+                if (archiveIssue != null) {
+                    staleApkDetected = true
+                    lastError = IllegalStateException(archiveIssue)
+                    cacheFile.delete()
+                    continue
+                }
+
                 val actualSha = computeApkSha256(cacheFile.absolutePath)
                 if (actualSha.isNullOrBlank()) {
                     lastError = IllegalStateException("No se pudo verificar la huella SHA-256 del paquete.")
@@ -273,9 +326,11 @@ class AppUpdateChecker(
                     continue
                 }
 
-                val isRawRepoFile = url.contains("raw.githubusercontent.com")
+                val isRawRepoFile = url.contains("raw.githubusercontent.com") || url.contains("/raw/")
+                val isLatestReleaseAlias = url.contains("/releases/latest/download/")
                 val expectedShaForThisUrl = when {
                     isRawRepoFile -> updateInfo.repoApkSha256?.takeIf { it.isNotBlank() }
+                    isLatestReleaseAlias -> null
                     updateInfo.expectedShaAppliesToReleaseAsset -> updateInfo.remoteFullSha256?.takeIf { it.isNotBlank() }
                     else -> null
                 }
@@ -297,9 +352,12 @@ class AppUpdateChecker(
             }
 
             if (!downloadedSuccessfully || verifiedDownloadSha.isNullOrBlank()) {
-                throw IllegalStateException(
+                val friendlyError = if (staleApkDetected) {
+                    "GitHub aún está compilando la versión v${updateInfo.remoteVersionName}. Espera 1 o 2 minutos e intenta de nuevo."
+                } else {
                     lastError?.localizedMessage ?: "No se pudo descargar el paquete APK en la app."
-                )
+                }
+                throw IllegalStateException(friendlyError)
             }
 
             val safeVersion = updateInfo.remoteVersionName
@@ -723,8 +781,30 @@ class AppUpdateChecker(
             remoteFullSha256 = remoteSha256,
             expectedShaAppliesToReleaseAsset = expectedShaAppliesToReleaseAsset,
             rawRepoApkDownloadUrl = rawRepoApkUrl,
-            repoApkSha256 = authoritativeRepoSha
+            repoApkSha256 = authoritativeRepoSha,
+            latestCommitSha = commitObj.str("sha").trim(),
+            targetBranch = targetBranch
         )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun inspectArchiveMismatch(
+        context: Context,
+        apkFile: File,
+        expectedVersionCode: Int
+    ): String? {
+        val archiveInfo = runCatching {
+            context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+        }.getOrNull() ?: return null
+
+        if (archiveInfo.packageName != context.packageName) {
+            return "El archivo descargado no corresponde al paquete oficial de Vexora TV."
+        }
+        val archiveVersionCode = PackageInfoCompat.getLongVersionCode(archiveInfo)
+        if (expectedVersionCode > 0 && archiveVersionCode > 0L && archiveVersionCode < expectedVersionCode.toLong()) {
+            return "El servidor devolvió una versión anterior (Comp. $archiveVersionCode)."
+        }
+        return null
     }
 
     private fun pickNewestTagCandidate(tagsJsonStr: String?): Pair<String, String>? {
