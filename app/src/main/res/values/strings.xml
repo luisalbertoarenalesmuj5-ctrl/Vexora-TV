@@ -28,4 +28,12 @@
     <string name="empty_history_subtitle">Lo que reproduzcas aparecerá aquí para retomarlo cuando quieras.</string>
     <string name="empty_playlists_title">Sin listas M3U personalizadas</string>
     <string name="empty_playlists_subtitle">Importa listas IPTV gratuitas o carga el catálogo público en español.</string>
+    <string name="settings_tiktok_title">Sígueme en TikTok</string>
+    <string name="settings_tiktok_subtitle">@luisalbertoarenalesmuj1 • Novedades de Vexora TV</string>
+    <string name="settings_tiktok_follow_cta">Seguir en TikTok</string>
+    <string name="settings_tiktok_copy_cta">Copiar enlace</string>
+    <string name="settings_whatsapp_title">Grupo oficial de WhatsApp</string>
+    <string name="settings_whatsapp_subtitle">Comunidad Vexora TV • Novedades y soporte en vivo</string>
+    <string name="settings_whatsapp_follow_cta">Unirme en WhatsApp</string>
+    <string name="settings_whatsapp_copy_cta">Copiar enlace de WhatsApp</string>
 </resources>

@@ -3,13 +3,16 @@ package com.example.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +30,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessHigh
@@ -38,11 +43,13 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -75,11 +82,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.R
 import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdateUiState
 import java.util.Locale
@@ -212,7 +222,7 @@ fun SettingsPanelContent(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Actualizaciones, pantalla activa, regiones y voz",
+                        text = "Actualizaciones, TikTok, WhatsApp, pantalla, regiones y voz",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -326,6 +336,11 @@ fun SettingsPanelContent(
                 onSaveDownloadedApkToUri = onSaveDownloadedApkToUri,
                 onSyncCatalog = onSyncCatalog
             )
+        }
+
+        // 3. Official Community Showcase (TikTok + WhatsApp)
+        item {
+            OfficialCommunityShowcaseCard()
         }
 
             // 1. Keep screen on toggle
@@ -1273,3 +1288,639 @@ private fun AppUpdateSectionCard(
         }
     }
 }
+
+internal const val CREATOR_TIKTOK_URL =
+    "https://www.tiktok.com/@luisalbertoarenalesmuj1?_r=1&_t=ZS-9C2oo2MKu4z"
+
+internal const val CREATOR_WHATSAPP_URL =
+    "https://chat.whatsapp.com/EQNUA6cvsMd8d8BasBI8pA?s=cl&p=a&iam=2"
+
+@Composable
+private fun OfficialCommunityShowcaseCard() {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = ObsidianSurface,
+        border = BorderStroke(
+            width = 1.2.dp,
+            brush = Brush.horizontalGradient(
+                listOf(
+                    Color(0xFF25F4EE).copy(alpha = 0.72f),
+                    Color(0xFFFE2C55).copy(alpha = 0.72f),
+                    Color(0xFF25D366).copy(alpha = 0.80f)
+                )
+            )
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_community_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            VexoraCyan.copy(alpha = 0.06f),
+                            ObsidianSurface,
+                            Color(0xFF25D366).copy(alpha = 0.05f)
+                        )
+                    )
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = VexoraCyan.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Groups,
+                            contentDescription = null,
+                            tint = VexoraCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Comunidad Oficial",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Síguenos para estrenos, nuevas APK y soporte directo",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = VexoraCyan.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = "OFICIAL",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = VexoraCyan,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            TikTokCreatorFollowCard()
+            WhatsAppCommunityFollowCard()
+        }
+    }
+}
+
+@Composable
+private fun TikTokCreatorFollowCard() {
+    val context = LocalContext.current
+    var copiedLink by remember { mutableStateOf(false) }
+
+    val tikTokCyan = Color(0xFF25F4EE)
+    val tikTokRose = Color(0xFFFE2C55)
+
+    val tikTokTitle = stringResource(R.string.settings_tiktok_title)
+    val tikTokSubtitle = stringResource(R.string.settings_tiktok_subtitle)
+    val tikTokFollowCta = stringResource(R.string.settings_tiktok_follow_cta)
+    val tikTokCopyCta = stringResource(R.string.settings_tiktok_copy_cta)
+
+    fun copyTikTokLink(showToast: Boolean = true) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("TikTok @luisalbertoarenalesmuj1", CREATOR_TIKTOK_URL))
+        copiedLink = true
+        if (showToast) {
+            Toast.makeText(context, "Enlace de TikTok copiado", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openTikTokProfile() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(CREATOR_TIKTOK_URL)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            copyTikTokLink(showToast = false)
+            Toast.makeText(
+                context,
+                "Enlace de TikTok copiado al portapapeles",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    fun shareTikTokProfile() {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "Sigue al creador de Vexora TV en TikTok (@luisalbertoarenalesmuj1): $CREATOR_TIKTOK_URL"
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(
+                Intent.createChooser(shareIntent, "Compartir TikTok")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            copyTikTokLink(showToast = true)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(
+            width = 1.2.dp,
+            brush = Brush.horizontalGradient(
+                listOf(tikTokCyan.copy(alpha = 0.85f), tikTokRose.copy(alpha = 0.90f))
+            )
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_tiktok_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            tikTokCyan.copy(alpha = 0.10f),
+                            ObsidianSurfaceElevated,
+                            tikTokRose.copy(alpha = 0.12f)
+                        )
+                    )
+                )
+                .padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(13.dp),
+                    color = Color(0xFF0A0D14),
+                    border = BorderStroke(
+                        1.4.dp,
+                        Brush.linearGradient(listOf(tikTokCyan, tikTokRose))
+                    ),
+                    modifier = Modifier.size(46.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_tiktok_logo),
+                            contentDescription = "TikTok oficial del creador",
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = tikTokTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.Verified,
+                            contentDescription = "Cuenta verificada",
+                            tint = tikTokCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = tikTokSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = tikTokRose.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, tikTokRose.copy(alpha = 0.65f))
+                ) {
+                    Text(
+                        text = "TIKTOK",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = tikTokRose,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CommunityHighlightPill(label = "Creador", accent = tikTokCyan)
+                CommunityHighlightPill(label = "Videos", accent = tikTokRose)
+                CommunityHighlightPill(label = "Estrenos APK", accent = TextSecondary)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFE11D48), tikTokRose)
+                            )
+                        )
+                        .clickable(role = Role.Button, onClick = ::openTikTokProfile)
+                        .testTag("settings_tiktok_follow_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = tikTokFollowCta,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { copyTikTokLink(showToast = true) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (copiedLink) tikTokCyan else DividerSubtle
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("settings_tiktok_copy_button")
+                ) {
+                    Icon(
+                        imageVector = if (copiedLink) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                        contentDescription = tikTokCopyCta,
+                        tint = if (copiedLink) tikTokCyan else TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (copiedLink) "Copiado" else "Copiar",
+                        color = if (copiedLink) tikTokCyan else TextPrimary
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ObsidianSurface,
+                    border = BorderStroke(1.dp, DividerSubtle),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button, onClick = ::shareTikTokProfile)
+                        .testTag("settings_tiktok_share_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = "Compartir perfil de TikTok",
+                            tint = tikTokCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhatsAppCommunityFollowCard() {
+    val context = LocalContext.current
+    var copiedLink by remember { mutableStateOf(false) }
+
+    val whatsAppEmerald = Color(0xFF25D366)
+    val whatsAppDeepGreen = Color(0xFF128C7E)
+
+    val whatsAppTitle = stringResource(R.string.settings_whatsapp_title)
+    val whatsAppSubtitle = stringResource(R.string.settings_whatsapp_subtitle)
+    val whatsAppFollowCta = stringResource(R.string.settings_whatsapp_follow_cta)
+    val whatsAppCopyCta = stringResource(R.string.settings_whatsapp_copy_cta)
+
+    fun copyWhatsAppLink(showToast: Boolean = true) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("WhatsApp Vexora TV", CREATOR_WHATSAPP_URL))
+        copiedLink = true
+        if (showToast) {
+            Toast.makeText(context, "Enlace de WhatsApp copiado", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openWhatsAppGroup() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(CREATOR_WHATSAPP_URL)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            copyWhatsAppLink(showToast = false)
+            Toast.makeText(
+                context,
+                "Enlace de WhatsApp copiado al portapapeles",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    fun shareWhatsAppGroup() {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "Únete al grupo oficial de WhatsApp de Vexora TV: $CREATOR_WHATSAPP_URL"
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(
+                Intent.createChooser(shareIntent, "Compartir grupo de WhatsApp")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            copyWhatsAppLink(showToast = true)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(
+            width = 1.2.dp,
+            brush = Brush.horizontalGradient(
+                listOf(whatsAppEmerald.copy(alpha = 0.88f), whatsAppDeepGreen.copy(alpha = 0.85f))
+            )
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_whatsapp_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            whatsAppEmerald.copy(alpha = 0.12f),
+                            ObsidianSurfaceElevated,
+                            whatsAppDeepGreen.copy(alpha = 0.10f)
+                        )
+                    )
+                )
+                .padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(13.dp),
+                    color = Color(0xFF071A12),
+                    border = BorderStroke(
+                        1.4.dp,
+                        Brush.linearGradient(listOf(whatsAppEmerald, whatsAppDeepGreen))
+                    ),
+                    modifier = Modifier.size(46.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_whatsapp_logo),
+                            contentDescription = "Grupo oficial de WhatsApp",
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = whatsAppTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.Verified,
+                            contentDescription = "Grupo verificado",
+                            tint = whatsAppEmerald,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = whatsAppSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = whatsAppEmerald.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, whatsAppEmerald.copy(alpha = 0.65f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(whatsAppEmerald)
+                        )
+                        Text(
+                            text = "WHATSAPP",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = whatsAppEmerald
+                        )
+                    }
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CommunityHighlightPill(label = "Comunidad", accent = whatsAppEmerald)
+                CommunityHighlightPill(label = "Canales IPTV", accent = Color(0xFF4ADE80))
+                CommunityHighlightPill(label = "Soporte", accent = TextSecondary)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(whatsAppEmerald, Color(0xFF16A34A))
+                            )
+                        )
+                        .clickable(role = Role.Button, onClick = ::openWhatsAppGroup)
+                        .testTag("settings_whatsapp_follow_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = Color(0xFF032212),
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = whatsAppFollowCta,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF032212),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { copyWhatsAppLink(showToast = true) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (copiedLink) whatsAppEmerald else DividerSubtle
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("settings_whatsapp_copy_button")
+                ) {
+                    Icon(
+                        imageVector = if (copiedLink) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                        contentDescription = whatsAppCopyCta,
+                        tint = if (copiedLink) whatsAppEmerald else TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (copiedLink) "Copiado" else "Copiar",
+                        color = if (copiedLink) whatsAppEmerald else TextPrimary
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ObsidianSurface,
+                    border = BorderStroke(1.dp, DividerSubtle),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button, onClick = ::shareWhatsAppGroup)
+                        .testTag("settings_whatsapp_share_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = "Compartir grupo de WhatsApp",
+                            tint = whatsAppEmerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunityHighlightPill(
+    label: String,
+    accent: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = accent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.30f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+
+
