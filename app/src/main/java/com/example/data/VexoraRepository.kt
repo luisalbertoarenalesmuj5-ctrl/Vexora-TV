@@ -280,13 +280,14 @@ class VexoraRepository(
         maxChannels: Int = 120,
         prioritizeSports: Boolean = false
     ): Result<Int> {
-        return fetcher.fetchAndParse(
+        return fetcher.fetchAndParseWithMirrors(
             playlistId = "pub_$feedKey",
             url = url,
             maxChannels = maxChannels,
             skipGeoBlocked = true,
             prioritizeSports = prioritizeSports
-        ).map { parsed ->
+        ).map { parsedOutput ->
+            val parsed = parsedOutput.channels
             val currentPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
             val existingUrls = currentPool
                 .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
@@ -298,6 +299,9 @@ class VexoraRepository(
                 .toHashSet()
 
             val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
+            parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
+                mirrorUpdates.getOrPut(k) { mutableListOf() }.addAll(urls)
+            }
             val mapped = parsed.mapIndexedNotNull { idx, entity ->
                 val urlKey = ChannelDeduplicator.normalizeStreamUrl(entity.streamUrl)
                 val nameKey = ChannelDeduplicator.canonicalNameKey(entity.name)
@@ -346,12 +350,16 @@ class VexoraRepository(
         if (country == CountryRegion.ALL) return Result.success(Unit)
         val channelsUrl = country.iptvOrgUrl
         if (channelsUrl != null && !countryLiveChannelsFlow.value.containsKey(country.code)) {
-            fetcher.fetchAndParse(
+            fetcher.fetchAndParseWithMirrors(
                 playlistId = "country_${country.code}",
                 url = channelsUrl,
                 maxChannels = 150,
                 skipGeoBlocked = true
-            ).onSuccess { parsed ->
+            ).onSuccess { parsedOutput ->
+                if (parsedOutput.extraMirrorsByCanonicalName.isNotEmpty()) {
+                    recordMirrors(parsedOutput.extraMirrorsByCanonicalName)
+                }
+                val parsed = parsedOutput.channels
                 val mapped = ChannelDeduplicator.deduplicate(
                     parsed.mapIndexed { idx, entity ->
                         val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
@@ -522,13 +530,14 @@ class VexoraRepository(
             }
         }
 
-        return fetcher.fetchAndParse(
+        return fetcher.fetchAndParseWithMirrors(
             playlistId = playlistId,
             url = cleanUrl,
             maxChannels = 450,
             skipGeoBlocked = true,
             prioritizeSports = true
-        ).map { parsedChannels ->
+        ).map { parsedOutput ->
+            val parsedChannels = parsedOutput.channels
             val existingPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
             val existingUrls = existingPool
                 .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
@@ -540,6 +549,9 @@ class VexoraRepository(
                 .toHashSet()
 
             val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
+            parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
+                mirrorUpdates.getOrPut(k) { mutableListOf() }.addAll(urls)
+            }
             val uniqueChannels = parsedChannels.filter { entity ->
                 val urlKey = ChannelDeduplicator.normalizeStreamUrl(entity.streamUrl)
                 val nameKey = ChannelDeduplicator.canonicalNameKey(entity.name)

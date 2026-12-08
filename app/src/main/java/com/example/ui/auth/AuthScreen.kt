@@ -127,10 +127,15 @@ fun AuthScreen(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = VexoraCyan.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.5f))
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(
+                            listOf(VexoraCyan.copy(alpha = 0.7f), VexoraViolet.copy(alpha = 0.55f))
+                        )
+                    )
                 ) {
                     Text(
-                        text = "TV EN VIVO Y SERIES • 100% GRATIS",
+                        text = "VEXORA TV PRO ULTRA • 100% GRATIS",
                         style = MaterialTheme.typography.labelSmall,
                         color = VexoraCyan,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -141,8 +146,17 @@ fun AuthScreen(
             // Feature Highlights Card
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, DividerSubtle),
+                color = ObsidianSurfaceElevated.copy(alpha = 0.94f),
+                border = BorderStroke(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            VexoraCyan.copy(alpha = 0.45f),
+                            DividerSubtle,
+                            VexoraViolet.copy(alpha = 0.35f)
+                        )
+                    )
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(

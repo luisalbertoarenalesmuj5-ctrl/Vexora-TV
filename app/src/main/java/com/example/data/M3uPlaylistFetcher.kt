@@ -9,6 +9,11 @@ import okhttp3.Request
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+data class M3uParseOutput(
+    val channels: List<CustomChannelEntity>,
+    val extraMirrorsByCanonicalName: Map<String, List<String>> = emptyMap()
+)
+
 class M3uPlaylistFetcher {
 
     private val client = OkHttpClient.Builder()
@@ -23,7 +28,17 @@ class M3uPlaylistFetcher {
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
         prioritizeSports: Boolean = false
-    ): Result<List<CustomChannelEntity>> = withContext(Dispatchers.IO) {
+    ): Result<List<CustomChannelEntity>> =
+        fetchAndParseWithMirrors(playlistId, url, maxChannels, skipGeoBlocked, prioritizeSports)
+            .map { it.channels }
+
+    suspend fun fetchAndParseWithMirrors(
+        playlistId: String,
+        url: String,
+        maxChannels: Int = 150,
+        skipGeoBlocked: Boolean = false,
+        prioritizeSports: Boolean = false
+    ): Result<M3uParseOutput> = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
                 .url(url.trim())
@@ -37,14 +52,14 @@ class M3uPlaylistFetcher {
                 val body = response.body?.string()
                     ?: throw IllegalStateException("La lista M3U está vacía")
 
-                val parsed = parseM3uContent(
+                val parsed = parseM3uContentWithMirrors(
                     playlistId = playlistId,
                     content = body,
                     maxChannels = maxChannels,
                     skipGeoBlocked = skipGeoBlocked,
                     prioritizeSports = prioritizeSports
                 )
-                if (parsed.isEmpty()) {
+                if (parsed.channels.isEmpty()) {
                     throw IllegalStateException("No se encontraron canales válidos en la lista M3U")
                 }
                 parsed
@@ -58,11 +73,26 @@ class M3uPlaylistFetcher {
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
         prioritizeSports: Boolean = false
-    ): List<CustomChannelEntity> {
+    ): List<CustomChannelEntity> = parseM3uContentWithMirrors(
+        playlistId = playlistId,
+        content = content,
+        maxChannels = maxChannels,
+        skipGeoBlocked = skipGeoBlocked,
+        prioritizeSports = prioritizeSports
+    ).channels
+
+    internal fun parseM3uContentWithMirrors(
+        playlistId: String,
+        content: String,
+        maxChannels: Int = 150,
+        skipGeoBlocked: Boolean = false,
+        prioritizeSports: Boolean = false
+    ): M3uParseOutput {
         val prioritized = mutableListOf<CustomChannelEntity>()
         val secondary = mutableListOf<CustomChannelEntity>()
         val seenUrls = HashSet<String>()
         val seenNames = HashSet<String>()
+        val extraMirrors = mutableMapOf<String, MutableList<String>>()
         val lines = content.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -105,65 +135,68 @@ class M3uPlaylistFetcher {
                     val isUniqueName = ChannelDeduplicator.isGenericPlaceholderName(canonicalName) ||
                         canonicalName !in seenNames
 
-                    if ((!skipGeoBlocked || !isGeoBlocked) &&
-                        normalizedUrl !in seenUrls &&
-                        isUniqueName
-                    ) {
-                        seenUrls.add(normalizedUrl)
-                        if (!ChannelDeduplicator.isGenericPlaceholderName(canonicalName)) {
-                            seenNames.add(canonicalName)
-                        }
-                        val category = mapGroupToCategory(pendingGroup)
-                        val resolvedCountry = pendingCountry?.takeIf { it.isNotBlank() }
-                            ?: inferCountryLabelFromTvgId(pendingTvgId)
-                            ?: "Global"
-                        val entity = CustomChannelEntity(
-                            id = "m3u_${playlistId}_${UUID.randomUUID().toString().take(8)}",
-                            playlistId = playlistId,
-                            number = channelNum,
-                            name = cleanName,
-                            categoryName = category.name,
-                            country = resolvedCountry,
-                            language = "Multilingüe / Español",
-                            streamUrl = line,
-                            logoUrl = pendingLogo?.takeIf { it.startsWith("http") }
-                        )
-                        val lowerName = entity.name.lowercase()
-                        val matchesSportsName = "sport" in lowerName ||
-                            "deport" in lowerName ||
-                            "futbol" in lowerName ||
-                            "fútbol" in lowerName ||
-                            "football" in lowerName ||
-                            "soccer" in lowerName ||
-                            "gol" in lowerName ||
-                            "laliga" in lowerName ||
-                            "champions" in lowerName ||
-                            "premier" in lowerName ||
-                            "bundesliga" in lowerName ||
-                            "serie a" in lowerName ||
-                            "ligue 1" in lowerName ||
-                            "liga mx" in lowerName ||
-                            "fifa" in lowerName ||
-                            "madrid" in lowerName ||
-                            "barca" in lowerName ||
-                            "betis" in lowerName ||
-                            "teledeporte" in lowerName ||
-                            "esport3" in lowerName ||
-                            "bein" in lowerName ||
-                            "claro sports" in lowerName
-                        val resolvedEntity = if (matchesSportsName && category != ChannelCategory.SPORTS) {
-                            entity.copy(categoryName = ChannelCategory.SPORTS.name)
-                        } else {
-                            entity
-                        }
-                        val isPriority = !prioritizeSports ||
-                            resolvedEntity.categoryName == ChannelCategory.SPORTS.name
-                        if (isPriority) {
-                            if (prioritized.size < maxChannels) {
-                                prioritized.add(resolvedEntity)
+                    if ((!skipGeoBlocked || !isGeoBlocked) && normalizedUrl !in seenUrls) {
+                        if (isUniqueName) {
+                            seenUrls.add(normalizedUrl)
+                            if (!ChannelDeduplicator.isGenericPlaceholderName(canonicalName)) {
+                                seenNames.add(canonicalName)
                             }
-                        } else if (secondary.size < maxChannels) {
-                            secondary.add(resolvedEntity)
+                            val category = mapGroupToCategory(pendingGroup)
+                            val resolvedCountry = pendingCountry?.takeIf { it.isNotBlank() }
+                                ?: inferCountryLabelFromTvgId(pendingTvgId)
+                                ?: "Global"
+                            val entity = CustomChannelEntity(
+                                id = "m3u_${playlistId}_${UUID.randomUUID().toString().take(8)}",
+                                playlistId = playlistId,
+                                number = channelNum,
+                                name = cleanName,
+                                categoryName = category.name,
+                                country = resolvedCountry,
+                                language = "Multilingüe / Español",
+                                streamUrl = line,
+                                logoUrl = pendingLogo?.takeIf { it.startsWith("http") }
+                            )
+                            val lowerName = entity.name.lowercase()
+                            val matchesSportsName = "sport" in lowerName ||
+                                "deport" in lowerName ||
+                                "futbol" in lowerName ||
+                                "fútbol" in lowerName ||
+                                "football" in lowerName ||
+                                "soccer" in lowerName ||
+                                "gol" in lowerName ||
+                                "laliga" in lowerName ||
+                                "champions" in lowerName ||
+                                "premier" in lowerName ||
+                                "bundesliga" in lowerName ||
+                                "serie a" in lowerName ||
+                                "ligue 1" in lowerName ||
+                                "liga mx" in lowerName ||
+                                "fifa" in lowerName ||
+                                "madrid" in lowerName ||
+                                "barca" in lowerName ||
+                                "betis" in lowerName ||
+                                "teledeporte" in lowerName ||
+                                "esport3" in lowerName ||
+                                "bein" in lowerName ||
+                                "claro sports" in lowerName
+                            val resolvedEntity = if (matchesSportsName && category != ChannelCategory.SPORTS) {
+                                entity.copy(categoryName = ChannelCategory.SPORTS.name)
+                            } else {
+                                entity
+                            }
+                            val isPriority = !prioritizeSports ||
+                                resolvedEntity.categoryName == ChannelCategory.SPORTS.name
+                            if (isPriority) {
+                                if (prioritized.size < maxChannels) {
+                                    prioritized.add(resolvedEntity)
+                                }
+                            } else if (secondary.size < maxChannels) {
+                                secondary.add(resolvedEntity)
+                            }
+                        } else if (!ChannelDeduplicator.isGenericPlaceholderName(canonicalName)) {
+                            // Retain alternate stream quality / mirror URL inside same playlist!
+                            seenUrls.add(normalizedUrl)
+                            extraMirrors.getOrPut(canonicalName) { mutableListOf() }.add(line)
                         }
                     }
                 }
@@ -175,11 +208,15 @@ class M3uPlaylistFetcher {
             }
             index++
         }
-        return if (prioritizeSports) {
+        val finalChannels = if (prioritizeSports) {
             (prioritized + secondary).take(maxChannels)
         } else {
             prioritized
         }
+        return M3uParseOutput(
+            channels = finalChannels,
+            extraMirrorsByCanonicalName = extraMirrors
+        )
     }
 
     private fun extractAttribute(line: String, key: String): String? {

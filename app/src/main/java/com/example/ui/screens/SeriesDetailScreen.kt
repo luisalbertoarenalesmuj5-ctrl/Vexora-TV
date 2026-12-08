@@ -209,13 +209,18 @@ fun SeriesDetailScreen(
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = VexoraCyan.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.5f))
+                            border = BorderStroke(
+                                1.dp,
+                                Brush.horizontalGradient(
+                                    listOf(VexoraCyan.copy(alpha = 0.65f), VexoraViolet.copy(alpha = 0.45f))
+                                )
+                            )
                         ) {
                             Text(
-                                text = "100% GRATIS",
+                                text = "PRO ULTRA • GRATIS",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = VexoraCyan,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                         Text(
@@ -410,8 +415,11 @@ private fun EpisodeRowCard(
             .clickable(onClick = onClick)
             .testTag("episode_card_${episode.id}"),
         shape = RoundedCornerShape(16.dp),
-        color = ObsidianSurface,
-        border = BorderStroke(1.dp, DividerSubtle)
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(
+            1.dp,
+            if (progressRatio > 0f) VexoraCyan.copy(alpha = 0.48f) else DividerSubtle
+        )
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

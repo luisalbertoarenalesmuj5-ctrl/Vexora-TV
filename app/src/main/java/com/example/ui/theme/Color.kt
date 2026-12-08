@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 object VexoraThemeState {
-    var christmasMode by mutableStateOf(true)
+    var christmasMode by mutableStateOf(false)
 }
 
 val DefaultObsidianBg = Color(0xFF05070E)

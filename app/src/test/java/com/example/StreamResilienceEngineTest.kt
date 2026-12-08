@@ -8,7 +8,12 @@ import com.example.model.TvChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class StreamResilienceEngineTest {
 
     @Test
@@ -75,5 +80,43 @@ class StreamResilienceEngineTest {
         assertEquals("https://cdn2.example.com/live.m3u8", candidates[3].url)
         assertTrue(candidates.any { it.tier == SignalTier.CATEGORY_BACKUP })
         assertEquals(candidates.map { it.url }.distinct().size, candidates.size)
+    }
+
+    @Test
+    fun m3uParseWithMirrors_capturesDuplicateChannelStreamsInsideSinglePlaylist() {
+        val sampleM3u = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="Canal24h.es" group-title="News",Canal 24 Horas
+            http://cdn-primary.example.com/24h/live.m3u8
+            #EXTINF:-1 tvg-id="Canal24h.es" group-title="News",Canal 24 Horas HD
+            https://cdn-backup.example.com/24h/master.m3u8
+        """.trimIndent()
+
+        val output = com.example.data.M3uPlaylistFetcher().parseM3uContentWithMirrors(
+            playlistId = "pl_test",
+            content = sampleM3u
+        )
+
+        assertEquals(1, output.channels.size)
+        val canonicalKey = ChannelDeduplicator.canonicalNameKey(output.channels[0].name)
+        val extraMirrors = output.extraMirrorsByCanonicalName[canonicalKey].orEmpty()
+        assertTrue(extraMirrors.contains("https://cdn-backup.example.com/24h/master.m3u8"))
+    }
+
+    @Test
+    fun hlsDetectionAndResilientMediaItem_assignsHlsMimeTypeAppropriately() {
+        assertTrue(StreamResilienceEngine.isLikelyHlsUrl("https://cdn.example.com/live/master.m3u8"))
+        assertTrue(StreamResilienceEngine.isLikelyHlsUrl("https://cdn.example.com/hls/stream_1080"))
+        assertTrue(StreamResilienceEngine.isLikelyHlsUrl("https://cdn.example.com/chunklist_w123"))
+
+        val explicitMimeItem = StreamResilienceEngine.buildResilientMediaItem(
+            url = "https://cdn.example.com/live/stream_token_123",
+            isChannel = true,
+            forceHlsMime = true
+        )
+        assertEquals(
+            androidx.media3.common.MimeTypes.APPLICATION_M3U8,
+            explicitMimeItem.localConfiguration?.mimeType
+        )
     }
 }

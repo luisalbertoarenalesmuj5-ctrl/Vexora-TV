@@ -112,7 +112,7 @@ import com.example.ui.theme.VexoraViolet
 @Composable
 fun SettingsSheet(
     keepScreenOn: Boolean,
-    christmasModeEnabled: Boolean = true,
+    christmasModeEnabled: Boolean = false,
     snowfallEnabled: Boolean = true,
     selectedCountry: CountryRegion,
     voiceSettings: VoiceLanguageSettings,
@@ -167,7 +167,7 @@ fun SettingsSheet(
 @Composable
 fun SettingsPanelContent(
     keepScreenOn: Boolean,
-    christmasModeEnabled: Boolean = true,
+    christmasModeEnabled: Boolean = false,
     snowfallEnabled: Boolean = true,
     selectedCountry: CountryRegion,
     voiceSettings: VoiceLanguageSettings,
@@ -261,7 +261,7 @@ fun SettingsPanelContent(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Modo Navideño",
+                                text = if (christmasModeEnabled) "Modo Navideño" else "Estética PRO ULTRA / Navidad",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
@@ -269,7 +269,7 @@ fun SettingsPanelContent(
                                 text = if (christmasModeEnabled) {
                                     "Activo • Estética invernal en oro, pino y luces festivas"
                                 } else {
-                                    "Activa los colores festivos y detalles de Navidad"
+                                    "Modo Profesional PRO ULTRA activo • Toca para activar estética navideña"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary

@@ -178,6 +178,9 @@ fun VideoPlayerScreen(
     var candidateIndex by remember(streamUrl, currentItemId) { mutableIntStateOf(0) }
     var sameCandidateRetries by remember(streamUrl, currentItemId) { mutableIntStateOf(0) }
     var reloadNonce by remember(streamUrl, currentItemId) { mutableIntStateOf(0) }
+    var pendingRetryTick by remember(streamUrl, currentItemId) { mutableIntStateOf(0) }
+    var forceHlsMime by remember(streamUrl, currentItemId) { mutableStateOf(false) }
+    var userPaused by remember(streamUrl, currentItemId) { mutableStateOf(false) }
     var isRecoveringSignal by remember(streamUrl, currentItemId) { mutableStateOf(false) }
     var recoveryHint by remember(streamUrl, currentItemId) { mutableStateOf<String?>(null) }
 
@@ -234,6 +237,7 @@ fun VideoPlayerScreen(
             .setTrackSelector(trackSelector)
             .setLoadControl(StreamResilienceEngine.createLiveTvLoadControl(isChannel))
             .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(StreamResilienceEngine.createPlayerAudioAttributes(), true)
             .build()
             .apply {
                 playWhenReady = true
@@ -242,6 +246,8 @@ fun VideoPlayerScreen(
 
     fun switchToNextCandidateOrReload() {
         val list = latestCandidates
+        forceHlsMime = false
+        userPaused = false
         if (candidateIndex + 1 < list.size) {
             candidateIndex += 1
             sameCandidateRetries = 0
@@ -258,11 +264,26 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Load media when activeUrl or reloadNonce changes
-    LaunchedEffect(activeUrl, reloadNonce) {
+    // Smooth 450ms retry backoff so transient socket drops settle cleanly
+    LaunchedEffect(pendingRetryTick) {
+        if (pendingRetryTick > 0) {
+            delay(450L)
+            reloadNonce++
+        }
+    }
+
+    // Load media when activeUrl, reloadNonce, or HLS mime-type override changes
+    LaunchedEffect(activeUrl, reloadNonce, forceHlsMime) {
         errorMessage = null
         isBuffering = true
-        exoPlayer.setMediaItem(StreamResilienceEngine.buildResilientMediaItem(activeUrl, isChannel))
+        userPaused = false
+        exoPlayer.setMediaItem(
+            StreamResilienceEngine.buildResilientMediaItem(
+                url = activeUrl,
+                isChannel = isChannel,
+                forceHlsMime = forceHlsMime
+            )
+        )
         if (!isChannel && initialPositionMs > 3_000L && !usingFallback) {
             exoPlayer.seekTo(initialPositionMs)
         }
@@ -364,23 +385,37 @@ fun VideoPlayerScreen(
                     return
                 }
 
-                // 2. Quick silent retry on current URL once before rotating CDN mirror
+                // 2. Extensionless/tokenized IPTV URLs: retry with explicit HLS MIME type before switching mirrors
+                if (isChannel && !forceHlsMime && (
+                        error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                            error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
+                        )
+                ) {
+                    forceHlsMime = true
+                    isRecoveringSignal = true
+                    recoveryHint = "Adaptando formato HLS…"
+                    errorMessage = null
+                    return
+                }
+
+                // 3. Quick silent retry on current URL once with 450ms backoff before rotating CDN mirror
                 if (sameCandidateRetries < 1) {
                     sameCandidateRetries += 1
                     isRecoveringSignal = true
                     recoveryHint = "Estabilizando señal…"
                     errorMessage = null
-                    reloadNonce += 1
+                    pendingRetryTick += 1
                     return
                 }
 
-                // 3. Auto-rotate seamlessly to protocol variant / CDN mirror / category backup
+                // 4. Auto-rotate seamlessly to protocol variant / CDN mirror / category backup
                 val candidates = latestCandidates
                 if (candidateIndex + 1 < candidates.size) {
                     val nextIndex = candidateIndex + 1
                     val nextCandidate = candidates[nextIndex]
                     candidateIndex = nextIndex
                     sameCandidateRetries = 0
+                    forceHlsMime = false
                     isRecoveringSignal = true
                     recoveryHint = "Cambiando a ${nextCandidate.label}…"
                     isBuffering = true
@@ -402,26 +437,42 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Stall Watchdog: prevents infinite buffering freeze (> 12s) by nudging live edge or switching mirror
-    LaunchedEffect(isBuffering, activeUrl, errorMessage, reloadNonce, isChannel) {
-        if (isBuffering && errorMessage == null) {
-            delay(12_000L)
-            if (isBuffering && errorMessage == null && StreamResilienceEngine.hasNetworkConnection(context)) {
-                val list = latestCandidates
-                if (candidateIndex + 1 < list.size) {
-                    val nextIndex = candidateIndex + 1
-                    candidateIndex = nextIndex
-                    sameCandidateRetries = 0
-                    isRecoveringSignal = true
-                    recoveryHint = "Señal lenta • ${list[nextIndex].label}"
-                } else if (isChannel) {
-                    isRecoveringSignal = true
-                    recoveryHint = "Refrescando señal en vivo…"
-                    exoPlayer.seekToDefaultPosition()
-                    exoPlayer.prepare()
-                    exoPlayer.playWhenReady = true
+    // 9-second Live Frame & Buffering Freeze Watchdog: detects silent freezes even without STATE_BUFFERING
+    LaunchedEffect(activeUrl, reloadNonce, isChannel, currentItemId) {
+        var lastObservedPosMs = -1L
+        var stalledSeconds = 0
+        while (true) {
+            delay(1_000L)
+            val posMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            if (isChannel && !userPaused && errorMessage == null) {
+                val frameFrozen = isBuffering || !exoPlayer.isPlaying || (lastObservedPosMs >= 0L && posMs == lastObservedPosMs)
+                if (frameFrozen) {
+                    stalledSeconds++
+                    if (stalledSeconds >= 9 && StreamResilienceEngine.hasNetworkConnection(context)) {
+                        stalledSeconds = 0
+                        val list = latestCandidates
+                        if (candidateIndex + 1 < list.size) {
+                            val nextIndex = candidateIndex + 1
+                            candidateIndex = nextIndex
+                            sameCandidateRetries = 0
+                            forceHlsMime = false
+                            isRecoveringSignal = true
+                            recoveryHint = "Señal lenta • ${list[nextIndex].label}"
+                        } else {
+                            isRecoveringSignal = true
+                            recoveryHint = "Refrescando señal en vivo…"
+                            exoPlayer.seekToDefaultPosition()
+                            exoPlayer.prepare()
+                            exoPlayer.playWhenReady = true
+                        }
+                    }
+                } else {
+                    stalledSeconds = 0
                 }
+            } else {
+                stalledSeconds = 0
             }
+            lastObservedPosMs = posMs
         }
     }
 
@@ -639,6 +690,8 @@ fun VideoPlayerScreen(
                                 onClick = {
                                     candidateIndex = 0
                                     sameCandidateRetries = 0
+                                    forceHlsMime = false
+                                    userPaused = false
                                     errorMessage = null
                                     isBuffering = true
                                     reloadNonce++
@@ -847,8 +900,10 @@ fun VideoPlayerScreen(
                             IconButton(
                                 onClick = {
                                     if (exoPlayer.isPlaying) {
+                                        userPaused = true
                                         exoPlayer.pause()
                                     } else {
+                                        userPaused = false
                                         exoPlayer.play()
                                     }
                                 },

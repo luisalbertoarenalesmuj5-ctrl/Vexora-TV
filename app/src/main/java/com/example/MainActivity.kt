@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val prefs = getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE)
-        val initialChristmas = prefs.getBoolean("christmas_mode_enabled", true)
+        val initialChristmas = prefs.getBoolean("christmas_mode_enabled", false)
         VexoraThemeState.christmasMode = initialChristmas
         openUpdatesFromNotification =
             intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATES, false) == true
@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun VexoraRoot(
-    initialChristmasMode: Boolean = true,
+    initialChristmasMode: Boolean = false,
     openUpdatesFromNotification: Boolean = false,
     onConsumeOpenUpdatesNotification: () -> Unit = {}
 ) {
@@ -257,7 +257,7 @@ private data class TopLevelDestination(
 @Composable
 fun VexoraTvApp(
     currentUser: FirebaseUser?,
-    christmasModeEnabled: Boolean = true,
+    christmasModeEnabled: Boolean = false,
     snowfallEnabled: Boolean = true,
     openUpdatesFromNotification: Boolean = false,
     onConsumeOpenUpdatesNotification: () -> Unit = {},

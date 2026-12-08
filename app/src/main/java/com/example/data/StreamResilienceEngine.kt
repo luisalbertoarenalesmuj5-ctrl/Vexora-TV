@@ -2,8 +2,10 @@ package com.example.data
 
 import android.content.Context
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -255,11 +257,52 @@ object StreamResilienceEngine {
                 val attempt = (loadErrorInfo.errorCount - 1).coerceAtLeast(0)
                 return min(400L * (1L shl min(attempt, 4)), 5_000L)
             }
+
+            override fun getFallbackSelectionFor(
+                fallbackOptions: LoadErrorHandlingPolicy.FallbackOptions,
+                loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo
+            ): LoadErrorHandlingPolicy.FallbackSelection? {
+                if (fallbackOptions.isFallbackAvailable(LoadErrorHandlingPolicy.FALLBACK_TYPE_LOCATION)) {
+                    return LoadErrorHandlingPolicy.FallbackSelection(
+                        LoadErrorHandlingPolicy.FALLBACK_TYPE_LOCATION,
+                        10_000L
+                    )
+                }
+                if (fallbackOptions.isFallbackAvailable(LoadErrorHandlingPolicy.FALLBACK_TYPE_TRACK)) {
+                    return LoadErrorHandlingPolicy.FallbackSelection(
+                        LoadErrorHandlingPolicy.FALLBACK_TYPE_TRACK,
+                        8_000L
+                    )
+                }
+                return null
+            }
         }
     }
 
-    fun buildResilientMediaItem(url: String, isChannel: Boolean): MediaItem {
+    fun isLikelyHlsUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        return ".m3u8" in lower ||
+            "/hls" in lower ||
+            "playlist" in lower ||
+            "chunklist" in lower ||
+            "format=hls" in lower
+    }
+
+    fun createPlayerAudioAttributes(): AudioAttributes =
+        AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+
+    fun buildResilientMediaItem(
+        url: String,
+        isChannel: Boolean,
+        forceHlsMime: Boolean = false
+    ): MediaItem {
         val builder = MediaItem.Builder().setUri(url)
+        if (forceHlsMime || isLikelyHlsUrl(url)) {
+            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
         if (isChannel) {
             builder.setLiveConfiguration(
                 MediaItem.LiveConfiguration.Builder()

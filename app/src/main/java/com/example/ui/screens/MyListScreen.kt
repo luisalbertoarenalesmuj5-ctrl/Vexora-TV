@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +56,7 @@ import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.example.ui.VexoraUiState
+import com.example.ui.components.ChannelLogoBadge
 import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.components.VexoraTopBar
 import com.example.ui.theme.DividerSubtle
@@ -178,38 +180,60 @@ private fun FavoritesTabContent(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(favorites, key = { it.itemId }) { fav ->
+                val matchedChannel = if (fav.itemType == "CHANNEL") {
+                    channels.find { it.id == fav.itemId }
+                } else {
+                    null
+                }
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .clickable {
                             if (fav.itemType == "CHANNEL") {
-                                channels.find { it.id == fav.itemId }?.let(onOpenChannel)
+                                matchedChannel?.let(onOpenChannel)
                             } else {
                                 series.find { it.id == fav.itemId }?.let(onOpenSeries)
                             }
                         }
                         .testTag("favorite_item_${fav.itemId}"),
                     shape = RoundedCornerShape(14.dp),
-                    color = ObsidianSurface,
-                    border = BorderStroke(1.dp, DividerSubtle)
+                    color = ObsidianSurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(
+                            listOf(
+                                if (fav.itemType == "CHANNEL") VexoraCyan.copy(alpha = 0.45f) else VexoraViolet.copy(alpha = 0.45f),
+                                DividerSubtle
+                            )
+                        )
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = ObsidianSurfaceElevated,
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (fav.itemType == "CHANNEL") Icons.Filled.LiveTv else Icons.Filled.Movie,
-                                    contentDescription = null,
-                                    tint = if (fav.itemType == "CHANNEL") VexoraCyan else VexoraViolet
-                                )
+                        if (matchedChannel != null) {
+                            ChannelLogoBadge(
+                                channel = matchedChannel,
+                                modifier = Modifier.size(48.dp),
+                                cornerRadius = 11.dp
+                            )
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(11.dp),
+                                color = ObsidianSurface,
+                                border = BorderStroke(1.dp, DividerSubtle),
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (fav.itemType == "CHANNEL") Icons.Filled.LiveTv else Icons.Filled.Movie,
+                                        contentDescription = null,
+                                        tint = if (fav.itemType == "CHANNEL") VexoraCyan else VexoraViolet
+                                    )
+                                }
                             }
                         }
 
@@ -290,8 +314,13 @@ private fun HistoryTabContent(
                         .clickable { onResumeHistory(item) }
                         .testTag("history_item_${item.itemId}"),
                     shape = RoundedCornerShape(14.dp),
-                    color = ObsidianSurface,
-                    border = BorderStroke(1.dp, DividerSubtle)
+                    color = ObsidianSurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(
+                            listOf(VexoraCyan.copy(alpha = 0.35f), DividerSubtle)
+                        )
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),

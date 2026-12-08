@@ -8,7 +8,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-val LocalChristmasMode = staticCompositionLocalOf { true }
+val LocalChristmasMode = staticCompositionLocalOf { false }
 
 private val VexoraDarkColorScheme = darkColorScheme(
     primary = DefaultVexoraCyan,
@@ -62,7 +62,7 @@ private val VexoraChristmasColorScheme = darkColorScheme(
 
 @Composable
 fun VexoraTvTheme(
-    christmasMode: Boolean = true,
+    christmasMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
     SideEffect {

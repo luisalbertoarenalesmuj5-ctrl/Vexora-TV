@@ -21,7 +21,7 @@ fun SettingsScreen(
     userEmail: String?,
     userPhotoUrl: String?,
     keepScreenOn: Boolean,
-    christmasModeEnabled: Boolean = true,
+    christmasModeEnabled: Boolean = false,
     snowfallEnabled: Boolean = true,
     selectedCountry: CountryRegion,
     voiceSettings: VoiceLanguageSettings,
