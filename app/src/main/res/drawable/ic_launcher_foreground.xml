@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/app_icon_vexora"
+        android:drawable="@drawable/vexora_pro_ultra_icon_1796760843060"
         android:gravity="center" />
 </layer-list>

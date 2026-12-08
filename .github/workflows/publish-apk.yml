@@ -2,12 +2,6 @@ name: Publish Debug APK Release
 
 on:
   push:
-    branches:
-      - main
-      - master
-    tags:
-      - "v*"
-      - "[0-9].*"
   workflow_dispatch:
 
 permissions:
@@ -15,24 +9,60 @@ permissions:
 
 jobs:
   publish-apk:
-    name: Build, Validate and Publish Debug APK
+    name: Validate, Build if Needed, and Publish Debug APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Precheck prebuilt APK and version metadata
+        id: precheck
+        run: |
+          set -euo pipefail
+          APK_PATH="apk-distribution/app-debug.apk"
+          VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n 1 | grep -oE '[0-9]+' || echo "1")
+          VERSION_NAME=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' || echo "1.0")
+
+          NEED_GRADLE="false"
+          if [ ! -f "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "Prebuilt APK missing or empty -> Gradle build needed."
+            NEED_GRADLE="true"
+          elif ! unzip -tq "$APK_PATH" >/dev/null 2>&1; then
+            echo "Prebuilt APK failed zip check -> Gradle build needed."
+            NEED_GRADLE="true"
+          else
+            AAPT2_BIN=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -maxdepth 2 -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$AAPT2_BIN" ] && [ -x "$AAPT2_BIN" ]; then
+              APK_VER_CODE=$("$AAPT2_BIN" dump badging "$APK_PATH" 2>/dev/null | grep -oE "versionCode='[0-9]+'" | head -n 1 | grep -oE '[0-9]+' || true)
+              echo "Prebuilt APK versionCode=$APK_VER_CODE, gradle versionCode=$VERSION_CODE"
+              if [ -n "$APK_VER_CODE" ] && [ "$APK_VER_CODE" != "$VERSION_CODE" ]; then
+                echo "Prebuilt APK versionCode differs from app/build.gradle.kts -> Gradle build needed."
+                NEED_GRADLE="true"
+              fi
+            fi
+          fi
+
+          echo "need_gradle=${NEED_GRADLE}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+
       - name: Set up JDK 21
+        if: steps.precheck.outputs.need_gradle == 'true'
+        continue-on-error: true
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Gradle
+        if: steps.precheck.outputs.need_gradle == 'true'
+        continue-on-error: true
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build fresh debug APK from pushed source
         id: build_apk
+        if: steps.precheck.outputs.need_gradle == 'true'
         run: |
           set -euo pipefail
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
@@ -41,8 +71,14 @@ jobs:
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
+            mkdir -p "$ANDROID_HOME/licenses"
+            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e" >> "$ANDROID_HOME/licenses/android-sdk-license"
+            if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+              yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            fi
+          fi
           chmod +x gradlew
-
           mkdir -p apk-distribution
           if ./gradlew :app:assembleDebug --no-daemon; then
             BUILT_APK="app/build/outputs/apk/debug/app-debug.apk"
@@ -72,8 +108,8 @@ jobs:
           printf "%s  app-debug.apk\n" "$ACTUAL_SHA256" > "$SHA_PATH"
           (cd apk-distribution && sha256sum -c app-debug.apk.sha256)
 
-          VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n 1 | grep -oE '[0-9]+' || echo "1")
-          VERSION_NAME=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' || echo "1.0")
+          VERSION_CODE="${{ steps.precheck.outputs.version_code }}"
+          VERSION_NAME="${{ steps.precheck.outputs.version_name }}"
 
           APK_SIZE_BYTES=$(stat -c%s "$APK_PATH")
           APK_SIZE_HUMAN=$(du -h "$APK_PATH" | cut -f1)
@@ -130,13 +166,20 @@ jobs:
               --notes-file "$NOTES_FILE" \
               --latest
           else
-            gh release create "$RELEASE_TAG" \
+            if ! gh release create "$RELEASE_TAG" \
               apk-distribution/app-debug.apk \
               apk-distribution/app-debug.apk.sha256 \
               --target "${GITHUB_SHA}" \
               --title "Vexora TV v${VERSION_NAME} (Comp. ${VERSION_CODE})" \
               --notes-file "$NOTES_FILE" \
-              --latest
+              --latest; then
+              gh release create "$RELEASE_TAG" \
+                apk-distribution/app-debug.apk \
+                apk-distribution/app-debug.apk.sha256 \
+                --title "Vexora TV v${VERSION_NAME} (Comp. ${VERSION_CODE})" \
+                --notes-file "$NOTES_FILE" \
+                --latest
+            fi
           fi
 
           rm -f "$NOTES_FILE"

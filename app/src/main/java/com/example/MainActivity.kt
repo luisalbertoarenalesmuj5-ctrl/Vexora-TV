@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -501,6 +503,22 @@ fun VexoraTvApp(
                     Column {
                         if (christmasModeEnabled) {
                             ChristmasHairlineDivider()
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.5.dp)
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            listOf(
+                                                VexoraCyan.copy(alpha = 0.7f),
+                                                com.example.ui.theme.VexoraViolet.copy(alpha = 0.7f),
+                                                com.example.ui.theme.VexoraAmber.copy(alpha = 0.65f),
+                                                VexoraCyan.copy(alpha = 0.7f)
+                                            )
+                                        )
+                                    )
+                            )
                         }
                         NavigationBar(
                             containerColor = ObsidianSurface,

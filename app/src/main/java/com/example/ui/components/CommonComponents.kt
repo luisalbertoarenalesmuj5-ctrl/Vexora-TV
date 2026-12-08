@@ -150,8 +150,8 @@ fun VexoraTopBar(
                                 )
                             }
                             Text(
-                                text = if (isChristmas) "NAVIDAD" else "GRATIS",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = if (isChristmas) "NAVIDAD PRO" else "PRO ULTRA",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 color = VexoraCyan
                             )
                         }
@@ -159,9 +159,9 @@ fun VexoraTopBar(
                 }
                 Text(
                     text = if (selectedCountry == CountryRegion.ALL) {
-                        if (isChristmas) "Especial Navidad • TV y cine" else "Canales en vivo y series abiertas"
+                        if (isChristmas) "Edición Especial • Señal Continua" else "Cine, series y TV anti-cortes"
                     } else {
-                        "${selectedCountry.labelEs} • TV, cine y series"
+                        "${selectedCountry.labelEs} • Señal Pro Ultra"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (selectedCountry == CountryRegion.ALL) TextSecondary else VexoraCyan,
@@ -509,34 +509,41 @@ fun VexoraBrandMark(modifier: Modifier = Modifier) {
     val isChristmas = LocalChristmasMode.current
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(11.dp),
         color = ObsidianSurfaceElevated,
         border = BorderStroke(
-            width = 1.dp,
+            width = 1.2.dp,
             brush = Brush.linearGradient(
                 if (isChristmas) listOf(VexoraCyan, VexoraViolet, VexoraAmber)
-                else listOf(VexoraCyan, VexoraViolet)
+                else listOf(VexoraCyan, VexoraViolet, VexoraAmber)
             )
         )
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(7.dp)) {
-            val path = Path().apply {
-                moveTo(size.width * 0.2f, size.height * 0.12f)
-                lineTo(size.width * 0.9f, size.height * 0.5f)
-                lineTo(size.width * 0.2f, size.height * 0.88f)
+        Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+            val vPath = Path().apply {
+                moveTo(size.width * 0.14f, size.height * 0.18f)
+                lineTo(size.width * 0.34f, size.height * 0.18f)
+                lineTo(size.width * 0.50f, size.height * 0.66f)
+                lineTo(size.width * 0.66f, size.height * 0.18f)
+                lineTo(size.width * 0.86f, size.height * 0.18f)
+                lineTo(size.width * 0.56f, size.height * 0.88f)
+                lineTo(size.width * 0.44f, size.height * 0.88f)
                 close()
             }
             drawPath(
-                path = path,
+                path = vPath,
                 brush = Brush.linearGradient(listOf(VexoraCyan, VexoraViolet))
             )
-            if (isChristmas) {
-                drawCircle(
-                    color = VexoraAmber,
-                    radius = size.minDimension * 0.12f,
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.82f, size.height * 0.18f)
-                )
+            val playDot = Path().apply {
+                moveTo(size.width * 0.44f, size.height * 0.22f)
+                lineTo(size.width * 0.60f, size.height * 0.32f)
+                lineTo(size.width * 0.44f, size.height * 0.42f)
+                close()
             }
+            drawPath(
+                path = playDot,
+                color = VexoraAmber
+            )
         }
     }
 }
@@ -676,10 +683,23 @@ fun ChannelCard(
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                         )
                     }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = com.example.ui.theme.StudioSignalGreen.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = if (!channel.fallbackStreamUrl.isNullOrBlank()) "MULTI-SEÑAL" else "ESTABLE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = com.example.ui.theme.StudioSignalGreenText,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
                     Text(
                         text = channel.category.labelEs,
                         style = MaterialTheme.typography.labelMedium,
-                        color = VexoraAmber
+                        color = VexoraAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "•",
@@ -691,7 +711,8 @@ fun ChannelCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = TextMuted,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
             }

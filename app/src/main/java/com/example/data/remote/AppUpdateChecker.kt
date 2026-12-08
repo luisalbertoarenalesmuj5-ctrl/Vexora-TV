@@ -110,12 +110,12 @@ class AppUpdateChecker(
 
                 // 1. Fetch all recent releases (includes pre-releases & non-"latest" tags), with Atom fallback
                 val releasesListJson = runCatching {
-                    fetchOptionalText(GITHUB_RELEASES_LIST_API)
+                    fetchOptionalText(GITHUB_RELEASES_LIST_API, noCache = true)
                 }.onFailure { lastErrorMessage = it.message }.getOrNull()
 
                 val latestReleaseJson = if (releasesListJson.isNullOrBlank()) {
                     runCatching {
-                        fetchOptionalText(GITHUB_LATEST_RELEASE_API)
+                        fetchOptionalText(GITHUB_LATEST_RELEASE_API, noCache = true)
                     }.onFailure { lastErrorMessage = it.message }.getOrNull()
                 } else {
                     null
@@ -124,7 +124,7 @@ class AppUpdateChecker(
                 val selectedReleaseJson = pickBestReleaseJson(releasesListJson)
                     ?: latestReleaseJson
                     ?: runCatching {
-                        fetchOptionalText("$GITHUB_RELEASES_ATOM?cb=$cacheBuster", accept = "application/atom+xml, application/xml, text/xml")
+                        fetchOptionalText("$GITHUB_RELEASES_ATOM?cb=$cacheBuster", accept = "application/atom+xml, application/xml, text/xml", noCache = true)
                     }.onFailure { lastErrorMessage = it.message }.getOrNull()
                         ?.let { parseBestAtomReleaseAsJson(it) }
 
@@ -134,9 +134,9 @@ class AppUpdateChecker(
 
                 // 2. Also inspect recent tags (covers cases where user pushed a tag without a full Release)
                 val tagsJsonStr = runCatching {
-                    fetchOptionalText(GITHUB_TAGS_API)
+                    fetchOptionalText(GITHUB_TAGS_API, noCache = true)
                 }.getOrNull() ?: runCatching {
-                    fetchOptionalText("$GITHUB_TAGS_ATOM?cb=$cacheBuster", accept = "application/atom+xml, application/xml, text/xml")
+                    fetchOptionalText("$GITHUB_TAGS_ATOM?cb=$cacheBuster", accept = "application/atom+xml, application/xml, text/xml", noCache = true)
                 }.getOrNull()?.let { parseBestAtomTagAsJsonArray(it) }
 
                 val candidateBranches = buildList {
@@ -148,18 +148,31 @@ class AppUpdateChecker(
                     add("master")
                 }.distinct()
 
-                // 3. Probe raw app/build.gradle.kts across candidate branches with cache-busting
+                // 3. Probe app/build.gradle.kts across candidate branches, using api.github.com raw fallback if raw CDN lags
                 var resolvedBranch = candidateBranches.firstOrNull() ?: "main"
                 var rawGradleStr: String? = null
                 var rawShaStr: String? = null
 
                 for (branch in candidateBranches) {
-                    val gradleCandidate = runCatching {
+                    val rawCandidate = runCatching {
                         fetchOptionalText(
                             url = "${rawUrlFor(branch, "app/build.gradle.kts")}?cb=$cacheBuster",
                             noCache = true
                         )
                     }.onFailure { if (lastErrorMessage == null) lastErrorMessage = it.message }.getOrNull()
+
+                    val parsedRawCode = parseVersionCode(rawCandidate)
+                    val gradleCandidate = if (rawCandidate.isNullOrBlank() || (parsedRawCode != null && parsedRawCode <= localVersionCode)) {
+                        runCatching {
+                            fetchOptionalText(
+                                url = contentsRawUrlFor(branch, "app/build.gradle.kts"),
+                                accept = "application/vnd.github.raw+json",
+                                noCache = true
+                            )
+                        }.getOrNull() ?: rawCandidate
+                    } else {
+                        rawCandidate
+                    }
 
                     if (!gradleCandidate.isNullOrBlank()) {
                         resolvedBranch = branch
@@ -169,15 +182,21 @@ class AppUpdateChecker(
                                 url = "${rawUrlFor(branch, "apk-distribution/app-debug.apk.sha256")}?cb=$cacheBuster",
                                 noCache = true
                             )
+                        }.getOrNull() ?: runCatching {
+                            fetchOptionalText(
+                                url = contentsRawUrlFor(branch, "apk-distribution/app-debug.apk.sha256"),
+                                accept = "application/vnd.github.raw+json",
+                                noCache = true
+                            )
                         }.getOrNull()
                         break
                     }
                 }
 
                 val commitsJsonStr = runCatching {
-                    fetchOptionalText("$GITHUB_LATEST_COMMIT_API&sha=$resolvedBranch")
+                    fetchOptionalText("$GITHUB_LATEST_COMMIT_API&sha=$resolvedBranch", noCache = true)
                 }.getOrNull() ?: runCatching {
-                    fetchOptionalText("$GITHUB_COMMITS_ATOM_PREFIX/$resolvedBranch.atom?cb=$cacheBuster", accept = "application/atom+xml, application/xml")
+                    fetchOptionalText("$GITHUB_COMMITS_ATOM_PREFIX/$resolvedBranch.atom?cb=$cacheBuster", accept = "application/atom+xml, application/xml", noCache = true)
                 }.getOrNull()?.let { parseLatestAtomCommitAsJsonArray(it) }
 
                 if (selectedReleaseJson == null && rawGradleStr == null && commitsJsonStr == null && tagsJsonStr == null) {
@@ -997,6 +1016,9 @@ class AppUpdateChecker(
 
         private fun rawUrlFor(branch: String, path: String): String =
             "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$branch/$path"
+
+        private fun contentsRawUrlFor(branch: String, path: String): String =
+            "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/contents/$path?ref=$branch"
     }
 
     private fun JsonObject?.str(key: String): String =

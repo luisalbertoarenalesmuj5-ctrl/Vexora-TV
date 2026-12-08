@@ -250,17 +250,17 @@ fun HomeScreen(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = VexoraViolet.copy(alpha = 0.28f),
-                                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.7f))
+                                        color = VexoraViolet.copy(alpha = 0.34f),
+                                        border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.72f))
                                     ) {
                                         Text(
                                             text = if (LocalChristmasMode.current) {
-                                                "ESPECIAL NAVIDAD • GRATIS"
+                                                "ESPECIAL NAVIDAD • PRO"
                                             } else {
-                                                "SERIE DESTACADA • GRATIS"
+                                                "PRO ULTRA • 4K STREAM"
                                             },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (LocalChristmasMode.current) Color(0xFFFFE6EC) else Color(0xFFE0D4FF),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (LocalChristmasMode.current) Color(0xFFFFE6EC) else Color(0xFFE6F9FF),
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -1213,12 +1213,15 @@ private fun ContinueWatchingCard(
     Surface(
         modifier = Modifier
             .width(220.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("continue_card_${progress.itemId}"),
-        shape = RoundedCornerShape(14.dp),
-        color = ObsidianSurface,
-        border = BorderStroke(1.dp, DividerSubtle)
+        shape = RoundedCornerShape(16.dp),
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(
+            1.dp,
+            Brush.horizontalGradient(listOf(VexoraCyan.copy(alpha = 0.4f), DividerSubtle))
+        )
     ) {
         Column(
             modifier = Modifier.padding(12.dp),

@@ -38,6 +38,7 @@ class VexoraRepository(
     private val resolvedCuratedFlow = MutableStateFlow<Map<String, List<com.example.model.Episode>>>(emptyMap())
     private val countryLiveChannelsFlow = MutableStateFlow<Map<String, List<TvChannel>>>(emptyMap())
     private val preloadedPublicChannelsFlow = MutableStateFlow<List<TvChannel>>(emptyList())
+    private val extraMirrorsByCanonicalNameFlow = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     private val archiveTotalFlow = MutableStateFlow(23_600)
 
     val customMedia: Flow<List<TvSeries>> = dao.observeCustomMedia().map { list ->
@@ -69,11 +70,31 @@ class VexoraRepository(
     val allChannels: Flow<List<TvChannel>> = combine(
         dao.observeCustomChannels(),
         countryLiveChannelsFlow,
-        preloadedPublicChannelsFlow
-    ) { customEntities, countryMap, publicChannels ->
+        preloadedPublicChannelsFlow,
+        extraMirrorsByCanonicalNameFlow
+    ) { customEntities, countryMap, publicChannels, mirrorIndex ->
         val countryChannels = countryMap.values.flatten()
         val enriched = (CatalogDataSource.curatedChannels + countryChannels + publicChannels + customEntities.map { it.toDomain() })
-            .map { ChannelLogoResolver.enrichChannel(it) }
+            .map { channel ->
+                val withLogo = ChannelLogoResolver.enrichChannel(channel)
+                val canonical = ChannelDeduplicator.canonicalNameKey(withLogo.name)
+                val extraMirrors = if (ChannelDeduplicator.isGenericPlaceholderName(canonical)) {
+                    emptyList()
+                } else {
+                    mirrorIndex[canonical].orEmpty()
+                }
+                if (extraMirrors.isEmpty()) {
+                    withLogo
+                } else {
+                    withLogo.copy(
+                        fallbackStreamUrl = StreamResilienceEngine.mergeBackupUrls(
+                            primaryUrl = withLogo.streamUrl,
+                            existingFallback = withLogo.fallbackStreamUrl,
+                            additionalUrls = extraMirrors
+                        )
+                    )
+                }
+            }
             .distinctBy { it.id }
         ChannelDeduplicator.deduplicate(enriched)
     }
@@ -276,11 +297,13 @@ class VexoraRepository(
                 .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
                 .toHashSet()
 
+            val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
             val mapped = parsed.mapIndexedNotNull { idx, entity ->
                 val urlKey = ChannelDeduplicator.normalizeStreamUrl(entity.streamUrl)
                 val nameKey = ChannelDeduplicator.canonicalNameKey(entity.name)
                 if (urlKey.isNotEmpty() && !existingUrls.add(urlKey)) return@mapIndexedNotNull null
                 if (!ChannelDeduplicator.isGenericPlaceholderName(nameKey) && !existingNames.add(nameKey)) {
+                    mirrorUpdates.getOrPut(nameKey) { mutableListOf() }.add(entity.streamUrl)
                     return@mapIndexedNotNull null
                 }
                 val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
@@ -307,6 +330,9 @@ class VexoraRepository(
                         countryCode = CatalogCountryExtensions.inferChannelCountryCode(baseChannel)
                     )
                 )
+            }
+            if (mirrorUpdates.isNotEmpty()) {
+                recordMirrors(mirrorUpdates)
             }
             if (mapped.isNotEmpty()) {
                 preloadedPublicChannelsFlow.value =
@@ -513,12 +539,19 @@ class VexoraRepository(
                 .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
                 .toHashSet()
 
+            val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
             val uniqueChannels = parsedChannels.filter { entity ->
                 val urlKey = ChannelDeduplicator.normalizeStreamUrl(entity.streamUrl)
                 val nameKey = ChannelDeduplicator.canonicalNameKey(entity.name)
                 val newUrl = urlKey.isEmpty() || existingUrls.add(urlKey)
                 val newName = ChannelDeduplicator.isGenericPlaceholderName(nameKey) || existingNames.add(nameKey)
+                if (newUrl && !newName) {
+                    mirrorUpdates.getOrPut(nameKey) { mutableListOf() }.add(entity.streamUrl)
+                }
                 newUrl && newName
+            }
+            if (mirrorUpdates.isNotEmpty()) {
+                recordMirrors(mirrorUpdates)
             }
 
             dao.deleteChannelsForPlaylist(playlistId)
@@ -604,5 +637,15 @@ class VexoraRepository(
                 )
             )
         )
+    }
+
+    private fun recordMirrors(updates: Map<String, List<String>>) {
+        if (updates.isEmpty()) return
+        val current = extraMirrorsByCanonicalNameFlow.value.toMutableMap()
+        updates.forEach { (key, urls) ->
+            val merged = ((current[key] ?: emptyList()) + urls).distinct().take(6)
+            current[key] = merged
+        }
+        extraMirrorsByCanonicalNameFlow.value = current
     }
 }

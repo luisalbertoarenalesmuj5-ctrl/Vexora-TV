@@ -66,7 +66,7 @@ object ChannelDeduplicator {
     fun deduplicate(channels: List<TvChannel>): List<TvChannel> {
         if (channels.size <= 1) return channels
         val seenUrls = HashSet<String>(channels.size * 2)
-        val seenNames = HashSet<String>(channels.size * 2)
+        val resultIndexByName = HashMap<String, Int>(channels.size * 2)
         val result = ArrayList<TvChannel>(channels.size)
 
         for (channel in channels) {
@@ -75,8 +75,37 @@ object ChannelDeduplicator {
                 continue
             }
             val nameKey = canonicalNameKey(channel.name)
-            if (!isGenericPlaceholderName(nameKey) && !seenNames.add(nameKey)) {
-                continue
+            if (!isGenericPlaceholderName(nameKey)) {
+                val existingIdx = resultIndexByName[nameKey]
+                if (existingIdx != null) {
+                    val existing = result[existingIdx]
+                    val incomingMirrors = listOf(channel.streamUrl) +
+                        StreamResilienceEngine.parseMirrorUrls(channel.fallbackStreamUrl)
+
+                    // Prefer HTTPS primary stream if existing primary is HTTP and incoming is HTTPS
+                    val upgradeToHttps = existing.streamUrl.startsWith("http://", ignoreCase = true) &&
+                        channel.streamUrl.startsWith("https://", ignoreCase = true)
+
+                    val newPrimary = if (upgradeToHttps) channel.streamUrl else existing.streamUrl
+                    val combinedExtra = if (upgradeToHttps) {
+                        listOf(existing.streamUrl) +
+                            StreamResilienceEngine.parseMirrorUrls(existing.fallbackStreamUrl) +
+                            StreamResilienceEngine.parseMirrorUrls(channel.fallbackStreamUrl)
+                    } else {
+                        incomingMirrors
+                    }
+                    val mergedFallback = StreamResilienceEngine.mergeBackupUrls(
+                        primaryUrl = newPrimary,
+                        existingFallback = if (upgradeToHttps) null else existing.fallbackStreamUrl,
+                        additionalUrls = combinedExtra
+                    )
+                    result[existingIdx] = existing.copy(
+                        streamUrl = newPrimary,
+                        fallbackStreamUrl = mergedFallback
+                    )
+                    continue
+                }
+                resultIndexByName[nameKey] = result.size
             }
             result.add(channel)
         }

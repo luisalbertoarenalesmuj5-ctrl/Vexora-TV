@@ -151,14 +151,14 @@ fun LiveTvScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Televisión en Vivo • Logos Oficiales",
+                        text = "Centro de Emisión PRO ULTRA",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${uiState.channels.size} canales únicos • IPTV ORG, Free-TV y LaLiga",
+                        text = "Señal anti-cortes • ${uiState.channels.size} canales • Respaldo CDN",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                         maxLines = 1,
