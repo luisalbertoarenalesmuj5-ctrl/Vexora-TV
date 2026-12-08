@@ -74,7 +74,6 @@ jobs:
 
       - name: Set up JDK 21
         if: steps.precheck.outputs.need_gradle == 'true'
-        continue-on-error: true
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -90,22 +89,35 @@ jobs:
         if: steps.precheck.outputs.need_gradle == 'true'
         run: |
           set -euo pipefail
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -noprompt \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
           if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
             mkdir -p "$ANDROID_HOME/licenses"
-            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e" >> "$ANDROID_HOME/licenses/android-sdk-license"
-            if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-              yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n" >> "$ANDROID_HOME/licenses/android-sdk-license"
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+            if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
+              set +o pipefail
+              yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+              set -o pipefail
             fi
           fi
           chmod +x gradlew
           mkdir -p apk-distribution
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
           BUILT_APK="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$BUILT_APK" ] || [ ! -s "$BUILT_APK" ]; then
             echo "Error: Gradle finished without producing $BUILT_APK"
