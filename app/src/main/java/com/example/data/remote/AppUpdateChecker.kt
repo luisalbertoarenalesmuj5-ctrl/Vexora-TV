@@ -400,8 +400,15 @@ class AppUpdateChecker(
 
         val dateA = parseUtcIsoToSeconds(a.str("published_at").ifBlank { a.str("created_at") }) ?: 0L
         val dateB = parseUtcIsoToSeconds(b.str("published_at").ifBlank { b.str("created_at") }) ?: 0L
-        return dateA.compareTo(dateB)
+        if (dateA != dateB) return dateA.compareTo(dateB)
+
+        val buildA = parseTagBuildNumber(a.str("tag_name")) ?: 0
+        val buildB = parseTagBuildNumber(b.str("tag_name")) ?: 0
+        return buildA.compareTo(buildB)
     }
+
+    private fun parseTagBuildNumber(tagName: String): Int? =
+        Regex("""-b(\d+)""", RegexOption.IGNORE_CASE).find(tagName)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
     internal fun parseBestAtomReleaseAsJson(atomXml: String?): String? {
         if (atomXml.isNullOrBlank()) return null
@@ -1000,7 +1007,7 @@ class AppUpdateChecker(
         private const val REPO_OWNER = "luisalbertoarenalesmuj5-ctrl"
         private const val REPO_NAME = "Vexora-TV"
         private const val GITHUB_RELEASES_LIST_API =
-            "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases?per_page=10"
+            "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases?per_page=20"
         private const val GITHUB_LATEST_RELEASE_API =
             "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
         private const val GITHUB_TAGS_API =

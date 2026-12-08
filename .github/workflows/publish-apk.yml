@@ -15,12 +15,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 25
 
       - name: Precheck prebuilt APK and version metadata
         id: precheck
         run: |
           set -euo pipefail
           APK_PATH="apk-distribution/app-debug.apk"
+          SHA_PATH="apk-distribution/app-debug.apk.sha256"
           VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n 1 | grep -oE '[0-9]+' || echo "1")
           VERSION_NAME=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' || echo "1.0")
 
@@ -32,12 +35,34 @@ jobs:
             echo "Prebuilt APK failed zip check -> Gradle build needed."
             NEED_GRADLE="true"
           else
+            if [ -f "$SHA_PATH" ]; then
+              ACTUAL_SHA=$(sha256sum "$APK_PATH" | awk '{print tolower($1)}')
+              EXPECTED_SHA=$(awk '{print tolower($1)}' "$SHA_PATH" | head -n 1)
+              if [ -n "$EXPECTED_SHA" ] && [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+                echo "Prebuilt APK SHA mismatch ($ACTUAL_SHA vs $EXPECTED_SHA) -> Gradle build needed."
+                NEED_GRADLE="true"
+              fi
+            fi
+
+            SRC_TS=$(git log -1 --format=%ct -- app/src app/build.gradle.kts gradle/ 2>/dev/null || echo "0")
+            APK_TS=$(git log -1 --format=%ct -- "$APK_PATH" 2>/dev/null || echo "0")
+            if [ "${SRC_TS:-0}" -gt "${APK_TS:-0}" ]; then
+              echo "Source code commit ($SRC_TS) is newer than prebuilt APK commit ($APK_TS) -> Gradle build needed."
+              NEED_GRADLE="true"
+            fi
+
             AAPT2_BIN=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -maxdepth 2 -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)
             if [ -n "$AAPT2_BIN" ] && [ -x "$AAPT2_BIN" ]; then
-              APK_VER_CODE=$("$AAPT2_BIN" dump badging "$APK_PATH" 2>/dev/null | grep -oE "versionCode='[0-9]+'" | head -n 1 | grep -oE '[0-9]+' || true)
-              echo "Prebuilt APK versionCode=$APK_VER_CODE, gradle versionCode=$VERSION_CODE"
+              BADGING=$("$AAPT2_BIN" dump badging "$APK_PATH" 2>/dev/null || true)
+              APK_VER_CODE=$(echo "$BADGING" | grep -oE "versionCode='[0-9]+'" | head -n 1 | grep -oE '[0-9]+' || true)
+              APK_VER_NAME=$(echo "$BADGING" | grep -oE "versionName='[^']+'" | head -n 1 | sed -E "s/versionName='([^']+)'/\1/" || true)
+              echo "Prebuilt APK versionCode=$APK_VER_CODE versionName=$APK_VER_NAME | gradle versionCode=$VERSION_CODE versionName=$VERSION_NAME"
               if [ -n "$APK_VER_CODE" ] && [ "$APK_VER_CODE" != "$VERSION_CODE" ]; then
                 echo "Prebuilt APK versionCode differs from app/build.gradle.kts -> Gradle build needed."
+                NEED_GRADLE="true"
+              fi
+              if [ -n "$APK_VER_NAME" ] && [ "$APK_VER_NAME" != "$VERSION_NAME" ]; then
+                echo "Prebuilt APK versionName differs from app/build.gradle.kts -> Gradle build needed."
                 NEED_GRADLE="true"
               fi
             fi
@@ -80,15 +105,14 @@ jobs:
           fi
           chmod +x gradlew
           mkdir -p apk-distribution
-          if ./gradlew :app:assembleDebug --no-daemon; then
-            BUILT_APK="app/build/outputs/apk/debug/app-debug.apk"
-            if [ -f "$BUILT_APK" ] && [ -s "$BUILT_APK" ]; then
-              cp "$BUILT_APK" apk-distribution/app-debug.apk
-              echo "Built fresh APK from source."
-            fi
-          else
-            echo "Warning: Gradle build failed, falling back to prebuilt apk-distribution/app-debug.apk if valid."
+          ./gradlew :app:assembleDebug --no-daemon
+          BUILT_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$BUILT_APK" ] || [ ! -s "$BUILT_APK" ]; then
+            echo "Error: Gradle finished without producing $BUILT_APK"
+            exit 1
           fi
+          cp "$BUILT_APK" apk-distribution/app-debug.apk
+          echo "Built fresh APK v${{ steps.precheck.outputs.version_name }} (${{ steps.precheck.outputs.version_code }}) from source."
 
       - name: Validate APK, checksum, and version metadata
         id: validate
