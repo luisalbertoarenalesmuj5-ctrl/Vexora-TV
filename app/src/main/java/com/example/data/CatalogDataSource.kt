@@ -10,6 +10,9 @@ import com.example.model.TvSeries
 object CatalogDataSource {
 
     const val PUBLIC_SPANISH_M3U_URL = "https://iptv-org.github.io/iptv/languages/spa.m3u"
+    const val PUBLIC_MOVIES_M3U_URL = "https://iptv-org.github.io/iptv/categories/movies.m3u"
+    const val PUBLIC_SERIES_M3U_URL = "https://iptv-org.github.io/iptv/categories/series.m3u"
+    const val PUBLIC_CLASSIC_M3U_URL = "https://iptv-org.github.io/iptv/categories/classic.m3u"
     const val IPTV_ORG_INDEX_M3U_URL = "https://iptv-org.github.io/iptv/index.m3u"
     const val FREE_TV_IPTV_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"
 
@@ -72,13 +75,13 @@ object CatalogDataSource {
         TvChannel(
             id = "ch_vexora_cine",
             number = "201",
-            name = "Vexora Cine Sci-Fi",
+            name = "Vexora Cine 24/7 HD",
             category = ChannelCategory.MOVIES,
             country = "Global",
             language = "Español / VO",
-            streamUrl = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
-            fallbackStreamUrl = "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8",
-            currentProgram = "Maratón de cortometrajes y cine abierto en HD"
+            streamUrl = "https://run-rt-uh-roku.otteravision.com/run/rt_uh/rt_uh.m3u8",
+            fallbackStreamUrl = "https://jmp2.uk/plu-5dcde437229eff00091b6c30.m3u8||https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+            currentProgram = "Cine abierto 24 horas: acción, thriller y ciencia ficción HD"
         ),
         TvChannel(
             id = "ch_vexora_anim",

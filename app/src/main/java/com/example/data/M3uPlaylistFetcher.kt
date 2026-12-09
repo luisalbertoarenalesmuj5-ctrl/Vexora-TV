@@ -27,9 +27,10 @@ class M3uPlaylistFetcher {
         url: String,
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
-        prioritizeSports: Boolean = false
+        prioritizeSports: Boolean = false,
+        prioritizeCategory: ChannelCategory? = null
     ): Result<List<CustomChannelEntity>> =
-        fetchAndParseWithMirrors(playlistId, url, maxChannels, skipGeoBlocked, prioritizeSports)
+        fetchAndParseWithMirrors(playlistId, url, maxChannels, skipGeoBlocked, prioritizeSports, prioritizeCategory)
             .map { it.channels }
 
     suspend fun fetchAndParseWithMirrors(
@@ -37,7 +38,8 @@ class M3uPlaylistFetcher {
         url: String,
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
-        prioritizeSports: Boolean = false
+        prioritizeSports: Boolean = false,
+        prioritizeCategory: ChannelCategory? = null
     ): Result<M3uParseOutput> = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
@@ -57,7 +59,8 @@ class M3uPlaylistFetcher {
                     content = body,
                     maxChannels = maxChannels,
                     skipGeoBlocked = skipGeoBlocked,
-                    prioritizeSports = prioritizeSports
+                    prioritizeSports = prioritizeSports,
+                    prioritizeCategory = prioritizeCategory
                 )
                 if (parsed.channels.isEmpty()) {
                     throw IllegalStateException("No se encontraron canales válidos en la lista M3U")
@@ -72,13 +75,15 @@ class M3uPlaylistFetcher {
         content: String,
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
-        prioritizeSports: Boolean = false
+        prioritizeSports: Boolean = false,
+        prioritizeCategory: ChannelCategory? = null
     ): List<CustomChannelEntity> = parseM3uContentWithMirrors(
         playlistId = playlistId,
         content = content,
         maxChannels = maxChannels,
         skipGeoBlocked = skipGeoBlocked,
-        prioritizeSports = prioritizeSports
+        prioritizeSports = prioritizeSports,
+        prioritizeCategory = prioritizeCategory
     ).channels
 
     internal fun parseM3uContentWithMirrors(
@@ -86,8 +91,10 @@ class M3uPlaylistFetcher {
         content: String,
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
-        prioritizeSports: Boolean = false
+        prioritizeSports: Boolean = false,
+        prioritizeCategory: ChannelCategory? = null
     ): M3uParseOutput {
+        val hasPriorityMode = prioritizeSports || prioritizeCategory != null
         val prioritized = mutableListOf<CustomChannelEntity>()
         val secondary = mutableListOf<CustomChannelEntity>()
         val seenUrls = HashSet<String>()
@@ -105,7 +112,7 @@ class M3uPlaylistFetcher {
         var pendingTvgId: String? = null
 
         var index = 0
-        while (index < lines.size && (prioritizeSports || prioritized.size < maxChannels)) {
+        while (index < lines.size && (hasPriorityMode || prioritized.size < maxChannels)) {
             val line = lines[index]
             if (line.startsWith("#EXTINF", ignoreCase = true)) {
                 pendingLogo = extractAttribute(line, "tvg-logo")
@@ -141,7 +148,7 @@ class M3uPlaylistFetcher {
                             if (!ChannelDeduplicator.isGenericPlaceholderName(canonicalName)) {
                                 seenNames.add(canonicalName)
                             }
-                            val category = mapGroupToCategory(pendingGroup)
+                            val category = mapGroupToCategory(pendingGroup, cleanName)
                             val resolvedCountry = pendingCountry?.takeIf { it.isNotBlank() }
                                 ?: inferCountryLabelFromTvgId(pendingTvgId)
                                 ?: "Global"
@@ -184,8 +191,15 @@ class M3uPlaylistFetcher {
                             } else {
                                 entity
                             }
-                            val isPriority = !prioritizeSports ||
-                                resolvedEntity.categoryName == ChannelCategory.SPORTS.name
+                            val isPriority = when {
+                                prioritizeCategory != null ->
+                                    resolvedEntity.categoryName == prioritizeCategory.name ||
+                                        (prioritizeCategory == ChannelCategory.HORROR &&
+                                            resolvedEntity.categoryName == ChannelCategory.MOVIES.name &&
+                                            ("pluto" in lowerName || "amc" in lowerName || "cine" in lowerName || "runtime" in lowerName))
+                                prioritizeSports -> resolvedEntity.categoryName == ChannelCategory.SPORTS.name
+                                else -> true
+                            }
                             if (isPriority) {
                                 if (prioritized.size < maxChannels) {
                                     prioritized.add(resolvedEntity)
@@ -208,7 +222,7 @@ class M3uPlaylistFetcher {
             }
             index++
         }
-        val finalChannels = if (prioritizeSports) {
+        val finalChannels = if (hasPriorityMode) {
             (prioritized + secondary).take(maxChannels)
         } else {
             prioritized
@@ -248,17 +262,36 @@ class M3uPlaylistFetcher {
         }
     }
 
-    private fun mapGroupToCategory(group: String?): ChannelCategory {
+    private fun mapGroupToCategory(group: String?, channelName: String? = null): ChannelCategory {
         val g = group?.lowercase().orEmpty()
+        val n = channelName?.lowercase().orEmpty()
+        val combined = "$g $n"
         return when {
+            "horror" in combined || "terror" in combined || "gore" in combined ||
+                "slasher" in combined || "zombi" in combined || "psycho" in combined ||
+                "thriller" in combined || "suspens" in combined || "ultratumba" in combined ||
+                "scream" in combined || "fright" in combined || "scary" in combined ||
+                "haunt" in combined || "ghost" in combined || "crimen" in combined ||
+                "crime" in combined || "misterio" in combined || "mystery" in combined ->
+                ChannelCategory.HORROR
+            "series" in g || "novela" in n || "k-drama" in n || "pluto tv series" in n ||
+                "serie " in n || "series" in n || "star trek" in n || "andromeda" in n ||
+                "comisario" in n || "midsomer" in n || "csi" in n || "blue bloods" in n ||
+                "drama" in combined || "classic" in g ->
+                ChannelCategory.SERIES
             "news" in g || "notic" in g -> ChannelCategory.NEWS
-            "movie" in g || "cine" in g || "film" in g || "classic" in g -> ChannelCategory.MOVIES
-            "doc" in g || "scien" in g || "cultur" in g || "educat" in g -> ChannelCategory.DOCUMENTARY
+            "movie" in g || "cine" in combined || "film" in combined ||
+                "pelic" in combined || "pelíc" in combined || "runtime" in n ->
+                ChannelCategory.MOVIES
+            "doc" in g || "scien" in g || "cultur" in g || "educat" in g ->
+                ChannelCategory.DOCUMENTARY
             "sport" in g || "deport" in g || "football" in g || "futbol" in g ||
-                "fútbol" in g || "soccer" in g -> ChannelCategory.SPORTS
+                "fútbol" in g || "soccer" in g ->
+                ChannelCategory.SPORTS
             "music" in g || "músic" in g -> ChannelCategory.MUSIC
             "entertain" in g || "entreten" in g || "general" in g ||
-                "kid" in g || "anim" in g || "comedy" in g || "family" in g -> ChannelCategory.ENTERTAINMENT
+                "kid" in g || "anim" in g || "comedy" in g || "family" in g ->
+                ChannelCategory.ENTERTAINMENT
             else -> ChannelCategory.ENTERTAINMENT
         }
     }

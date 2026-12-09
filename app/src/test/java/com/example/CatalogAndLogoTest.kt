@@ -3,6 +3,7 @@ package com.example
 import com.example.data.CatalogDataSource
 import com.example.data.CatalogExpandedMoviesAndSeries
 import com.example.data.ChannelLogoResolver
+import com.example.model.ChannelCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -42,7 +43,12 @@ class CatalogAndLogoTest {
             "ch_uk_dazn_combat",
             "ch_de_redbull_tv",
             "ch_us_golazo_network",
-            "ch_nasa_cosmos"
+            "ch_nasa_cosmos",
+            "ch_hor_cine_terror",
+            "ch_hor_pluto_gore",
+            "ch_ser_pluto_series",
+            "ch_ser_bbc_drama_es",
+            "ch_mov_runtime_es"
         )
         val byId = CatalogDataSource.curatedChannels.associateBy { it.id }
         mustHaveLogos.forEach { id ->
@@ -51,6 +57,20 @@ class CatalogAndLogoTest {
             val logo = ChannelLogoResolver.resolveLogoUrl(channel!!)
             assertFalse("Expected real logo URL for $id", logo.isNullOrBlank())
             assertTrue("Logo URL for $id must be HTTPS: $logo", logo!!.startsWith("https://"))
+        }
+    }
+
+    @Test
+    fun curatedCatalogHasHorrorAndSeriesIptvWithHttpsStreams() {
+        val channels = CatalogDataSource.curatedChannels
+        val horrorChannels = channels.filter { it.category == ChannelCategory.HORROR }
+        val seriesChannels = channels.filter { it.category == ChannelCategory.SERIES }
+
+        assertTrue("Expected at least 10 horror IPTV channels, got ${horrorChannels.size}", horrorChannels.size >= 10)
+        assertTrue("Expected at least 10 series IPTV channels, got ${seriesChannels.size}", seriesChannels.size >= 10)
+
+        (horrorChannels + seriesChannels).forEach { ch ->
+            assertTrue("Channel ${ch.id} stream must be HTTPS: ${ch.streamUrl}", ch.streamUrl.startsWith("https://"))
         }
     }
 

@@ -9,10 +9,12 @@ import com.google.firebase.firestore.ServerTimestamp
 
 enum class ChannelCategory(val labelEs: String) {
     ALL("Todos"),
+    HORROR("Terror y Suspenso"),
+    SERIES("Series IPTV"),
+    MOVIES("Cine"),
     SPORTS("Deportes"),
     SPANISH_LEAGUE("Liga Española"),
     NEWS("Noticias"),
-    MOVIES("Cine"),
     DOCUMENTARY("Documentales"),
     ENTERTAINMENT("Entretenimiento"),
     MUSIC("Música")

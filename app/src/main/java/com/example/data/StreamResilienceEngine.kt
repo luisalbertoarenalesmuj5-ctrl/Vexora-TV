@@ -55,10 +55,20 @@ object StreamResilienceEngine {
             "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8",
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8"
         ),
+        ChannelCategory.HORROR to listOf(
+            "https://jmp2.uk/plu-5d8d180092e97a5e107638d3.m3u8",
+            "https://jmp2.uk/plu-66b0dfa1d512590008bfa7fd.m3u8",
+            "https://jmp2.uk/plu-5ddc4e8bcbb9010009b4e84f.m3u8"
+        ),
+        ChannelCategory.SERIES to listOf(
+            "https://jmp2.uk/plu-5dcde1317578340009b751d0.m3u8",
+            "https://jmp2.uk/plu-6479ff1c17f5e10008ad2797.m3u8",
+            "https://amg00793-amg00793c40-rakuten-es-5444.playouts.now.amagi.tv/playlist.m3u8"
+        ),
         ChannelCategory.MOVIES to listOf(
-            "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
-            "https://cdn.theoplayer.com/video/sintel/nosubs.m3u8",
-            "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+            "https://run-rt-uh-roku.otteravision.com/run/rt_uh/rt_uh.m3u8",
+            "https://jmp2.uk/plu-5dcde437229eff00091b6c30.m3u8",
+            "https://jmp2.uk/plu-5dcb62e63d4d8f0009f36881.m3u8"
         ),
         ChannelCategory.MUSIC to listOf(
             "https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8",
@@ -66,13 +76,13 @@ object StreamResilienceEngine {
         ),
         ChannelCategory.ENTERTAINMENT to listOf(
             "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
-            "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+            "https://jmp2.uk/plu-5dcde1317578340009b751d0.m3u8",
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8"
         ),
         ChannelCategory.ALL to listOf(
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8",
             "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
-            "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+            "https://run-rt-uh-roku.otteravision.com/run/rt_uh/rt_uh.m3u8"
         )
     )
 

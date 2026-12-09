@@ -70,6 +70,7 @@ import coil.compose.AsyncImage
 import com.example.data.remote.AppUpdateCheckResult
 import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdateUiState
+import com.example.model.ChannelCategory
 import com.example.model.FootballLeagueFilter
 import com.example.model.SeriesGenre
 import com.example.model.TvChannel
@@ -113,6 +114,7 @@ fun HomeScreen(
     onSeeAllSeries: (SeriesGenre?) -> Unit,
     onOpenFootballLeague: (FootballLeagueFilter) -> Unit = {},
     onOpenSportsChannels: () -> Unit = {},
+    onOpenChannelCategory: (ChannelCategory) -> Unit = {},
     onLoadMoreSeries: () -> Unit,
     onCountryClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -660,6 +662,112 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(footballChannels.take(16), key = { "foot_${it.id}" }) { channel ->
+                            CompactLiveChannelTile(
+                                channel = channel,
+                                onClick = { onPlayChannel(channel) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // TV en Vivo: Terror y Series IPTV
+        val horrorAndSeriesChannels = uiState.horrorAndSeriesLiveChannels
+        if (horrorAndSeriesChannels.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "TV en Vivo: Terror y Series IPTV",
+                        actionLabel = "Ver terror y series",
+                        onActionClick = { onOpenChannelCategory(ChannelCategory.HORROR) },
+                        actionTestTag = "see_horror_series_iptv_button"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.HORROR) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Whatshot,
+                                        contentDescription = null,
+                                        tint = VexoraLiveRed,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Terror IPTV") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraLiveRed.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_horror_chip")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.SERIES) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Tv,
+                                        contentDescription = null,
+                                        tint = VexoraCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Series IPTV") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraCyan.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_series_chip")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.MOVIES) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Movie,
+                                        contentDescription = null,
+                                        tint = VexoraAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Cine HD IPTV") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraAmber.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_movies_chip")
+                            )
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(horrorAndSeriesChannels.take(16), key = { "hs_${it.id}" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }

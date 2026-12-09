@@ -259,4 +259,43 @@ class M3uParserTest {
         assertTrue(mergedNames.contains("France 24 English"))
         assertEquals(7, merged.size)
     }
+
+    @Test
+    fun parseM3uContent_classifiesAndPrioritizesHorrorAndSeriesIptv() {
+        val sampleM3u = """
+            #EXTM3U
+            #EXTINF:-1 group-title="General",Canal Variedades Alfa
+            https://example.com/gen1.m3u8
+            #EXTINF:-1 group-title="Kids",Canal Dibujos Beta
+            https://example.com/kids.m3u8
+            #EXTINF:-1 group-title="Horror",Pluto TV Cine Terror HD
+            https://example.com/terror.m3u8
+            #EXTINF:-1 group-title="Movies",Scream'In Gore Zombies
+            https://example.com/scream.m3u8
+            #EXTINF:-1 group-title="Series",BBC Drama Series Español
+            https://example.com/bbc_drama.m3u8
+        """.trimIndent()
+
+        val fetcher = M3uPlaylistFetcher()
+        val parsedHorror = fetcher.parseM3uContent(
+            playlistId = "pub_movies",
+            content = sampleM3u,
+            maxChannels = 2,
+            prioritizeCategory = ChannelCategory.HORROR
+        )
+
+        assertEquals(2, parsedHorror.size)
+        assertTrue(parsedHorror.all { it.categoryName == ChannelCategory.HORROR.name })
+
+        val parsedSeries = fetcher.parseM3uContent(
+            playlistId = "pub_series",
+            content = sampleM3u,
+            maxChannels = 1,
+            prioritizeCategory = ChannelCategory.SERIES
+        )
+
+        assertEquals(1, parsedSeries.size)
+        assertEquals(ChannelCategory.SERIES.name, parsedSeries[0].categoryName)
+        assertEquals("BBC Drama Series Español", parsedSeries[0].name)
+    }
 }

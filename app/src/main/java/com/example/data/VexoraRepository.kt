@@ -278,14 +278,16 @@ class VexoraRepository(
         defaultCategory: ChannelCategory,
         languageLabel: String = "Español / Internacional",
         maxChannels: Int = 120,
-        prioritizeSports: Boolean = false
+        prioritizeSports: Boolean = false,
+        prioritizeCategory: ChannelCategory? = null
     ): Result<Int> {
         return fetcher.fetchAndParseWithMirrors(
             playlistId = "pub_$feedKey",
             url = url,
             maxChannels = maxChannels,
             skipGeoBlocked = true,
-            prioritizeSports = prioritizeSports
+            prioritizeSports = prioritizeSports,
+            prioritizeCategory = prioritizeCategory
         ).map { parsedOutput ->
             val parsed = parsedOutput.channels
             val currentPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
@@ -522,6 +524,9 @@ class VexoraRepository(
         val cleanUrl = url.trim()
         val playlistId = when (cleanUrl) {
             CatalogDataSource.PUBLIC_SPANISH_M3U_URL -> "iptv_org_es"
+            CatalogDataSource.PUBLIC_MOVIES_M3U_URL -> "iptv_org_movies"
+            CatalogDataSource.PUBLIC_SERIES_M3U_URL -> "iptv_org_series"
+            CatalogDataSource.PUBLIC_CLASSIC_M3U_URL -> "iptv_org_classic"
             CatalogDataSource.IPTV_ORG_INDEX_M3U_URL -> "iptv_org_index"
             CatalogDataSource.FREE_TV_IPTV_M3U_URL -> "free_tv_iptv"
             else -> {

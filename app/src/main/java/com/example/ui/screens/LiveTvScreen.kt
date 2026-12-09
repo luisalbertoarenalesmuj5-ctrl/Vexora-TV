@@ -24,7 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +39,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -59,6 +65,22 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
+import com.example.ui.theme.VexoraLiveRed
+import com.example.ui.theme.VexoraViolet
+
+private enum class HorrorSubFilter(val labelEs: String) {
+    ALL("Todo Terror"),
+    SPANISH("En Español"),
+    GORE_ZOMBIES("Gore y Zombis"),
+    SUSPENSE_CRIME("Suspenso y Crimen")
+}
+
+private enum class SeriesSubFilter(val labelEs: String) {
+    ALL("Todas"),
+    SPANISH("En Español"),
+    ACTION_CRIME("Acción y Crimen"),
+    SCIFI_RETRO("Sci-Fi y Retro")
+}
 
 @Composable
 fun LiveTvScreen(
@@ -72,10 +94,15 @@ fun LiveTvScreen(
     onPlayChannel: (TvChannel) -> Unit,
     onToggleFavorite: (TvChannel) -> Unit,
     onLoadPublicChannels: () -> Unit,
+    onLoadHorrorSeriesIptv: () -> Unit = {},
     onCountryClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var horrorSubFilter by remember { mutableStateOf(HorrorSubFilter.ALL) }
+    var seriesSubFilter by remember { mutableStateOf(SeriesSubFilter.ALL) }
+    val isSyncing = uiState.importState is ImportPlaylistUiState.Loading
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -327,9 +354,251 @@ fun LiveTvScreen(
                     }
                 }
             }
+        } else if (uiState.selectedCategory == ChannelCategory.HORROR) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(HorrorSubFilter.entries) { sub ->
+                    val selected = horrorSubFilter == sub
+                    FilterChip(
+                        selected = selected,
+                        onClick = { horrorSubFilter = sub },
+                        label = { Text(sub.labelEs) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VexoraLiveRed,
+                            selectedLabelColor = TextPrimary,
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = DividerSubtle,
+                            selectedBorderColor = VexoraLiveRed
+                        ),
+                        modifier = Modifier.testTag("horror_subfilter_${sub.name.lowercase()}")
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("horror_iptv_banner"),
+                shape = RoundedCornerShape(16.dp),
+                color = ObsidianSurfaceElevated,
+                border = BorderStroke(
+                    1.dp,
+                    Brush.horizontalGradient(
+                        listOf(VexoraLiveRed.copy(alpha = 0.72f), VexoraAmber.copy(alpha = 0.6f))
+                    )
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    VexoraLiveRed.copy(alpha = 0.16f),
+                                    ObsidianSurfaceElevated,
+                                    VexoraAmber.copy(alpha = 0.1f)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = VexoraLiveRed.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, VexoraLiveRed.copy(alpha = 0.55f)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Whatshot,
+                                contentDescription = null,
+                                tint = VexoraLiveRed,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Cine de Terror y Suspenso 24/7 • IPTV",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Gore • Zombis • Paranormal • Crimen • En Español y HD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VexoraAmber,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Button(
+                        onClick = onLoadHorrorSeriesIptv,
+                        enabled = !isSyncing,
+                        colors = ButtonDefaults.buttonColors(containerColor = VexoraLiveRed),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("horror_load_iptv_button")
+                    ) {
+                        Text(
+                            text = if (isSyncing) "Sync…" else "Más IPTV",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        } else if (uiState.selectedCategory == ChannelCategory.SERIES) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(SeriesSubFilter.entries) { sub ->
+                    val selected = seriesSubFilter == sub
+                    FilterChip(
+                        selected = selected,
+                        onClick = { seriesSubFilter = sub },
+                        label = { Text(sub.labelEs) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VexoraViolet,
+                            selectedLabelColor = TextPrimary,
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = DividerSubtle,
+                            selectedBorderColor = VexoraViolet
+                        ),
+                        modifier = Modifier.testTag("series_subfilter_${sub.name.lowercase()}")
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("series_iptv_banner"),
+                shape = RoundedCornerShape(16.dp),
+                color = ObsidianSurfaceElevated,
+                border = BorderStroke(
+                    1.dp,
+                    Brush.horizontalGradient(
+                        listOf(VexoraCyan.copy(alpha = 0.65f), VexoraViolet.copy(alpha = 0.65f))
+                    )
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    VexoraViolet.copy(alpha = 0.16f),
+                                    ObsidianSurfaceElevated,
+                                    VexoraCyan.copy(alpha = 0.12f)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = VexoraViolet.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.55f)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Movie,
+                                contentDescription = null,
+                                tint = VexoraCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Series 24/7 en Español y HD • IPTV",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Drama • Acción • Crimen • Sci-Fi • K-Drama • Clásicos TV",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VexoraCyan,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Button(
+                        onClick = onLoadHorrorSeriesIptv,
+                        enabled = !isSyncing,
+                        colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("series_load_iptv_button")
+                    ) {
+                        Text(
+                            text = if (isSyncing) "Sync…" else "Más IPTV",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = ObsidianBg,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
         }
 
-        val channels = uiState.filteredChannels
+        val channels = when (uiState.selectedCategory) {
+            ChannelCategory.HORROR -> uiState.filteredChannels.filter { ch ->
+                val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
+                when (horrorSubFilter) {
+                    HorrorSubFilter.ALL -> true
+                    HorrorSubFilter.SPANISH -> "español" in text || "latam" in ch.country.lowercase() || "españa" in ch.country.lowercase()
+                    HorrorSubFilter.GORE_ZOMBIES -> "gore" in text || "zombi" in text || "ultratumba" in text || "xtrema" in text || "scream" in text || "fright" in text
+                    HorrorSubFilter.SUSPENSE_CRIME -> "suspens" in text || "crimen" in text || "psycho" in text || "thriller" in text || "mister" in text || "haunt" in text
+                }
+            }
+            ChannelCategory.SERIES -> uiState.filteredChannels.filter { ch ->
+                val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
+                when (seriesSubFilter) {
+                    SeriesSubFilter.ALL -> true
+                    SeriesSubFilter.SPANISH -> "español" in text || "españa" in ch.country.lowercase()
+                    SeriesSubFilter.ACTION_CRIME -> "acción" in text || "accion" in text || "crimen" in text || "mister" in text || "midsomer" in text || "comisario" in text
+                    SeriesSubFilter.SCIFI_RETRO -> "sci-fi" in text || "scifi" in text || "retro" in text || "andromeda" in text || "k-drama" in text || "clásic" in text || "classic" in text
+                }
+            }
+            else -> uiState.filteredChannels
+        }
         Text(
             text = "${channels.size} canales en vivo gratis • ${uiState.selectedCountry.labelEs}",
             style = MaterialTheme.typography.labelMedium,

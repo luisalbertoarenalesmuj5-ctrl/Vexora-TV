@@ -658,6 +658,10 @@ fun VexoraTvApp(
                                     viewModel.selectChannelCategory(ChannelCategory.SPORTS)
                                     navigateTopLevel(LiveTvRoute)
                                 },
+                                onOpenChannelCategory = { category ->
+                                    viewModel.selectChannelCategory(category)
+                                    navigateTopLevel(LiveTvRoute)
+                                },
                                 onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() },
                                 onCountryClick = { showCountrySheet = true },
                                 onSettingsClick = { showSettingsSheet = true },
@@ -686,6 +690,7 @@ fun VexoraTvApp(
                                 },
                                 onToggleFavorite = viewModel::toggleChannelFavorite,
                                 onLoadPublicChannels = viewModel::loadPublicSpanishChannels,
+                                onLoadHorrorSeriesIptv = viewModel::loadHorrorAndSeriesIptv,
                                 onCountryClick = { showCountrySheet = true },
                                 onSettingsClick = { showSettingsSheet = true }
                             )
@@ -703,6 +708,10 @@ fun VexoraTvApp(
                                     navController.navigate(SeriesDetailRoute(seriesId = series.id))
                                 },
                                 onLoadMoreSeries = { viewModel.loadMoreArchiveSeries() },
+                                onOpenIptvChannels = { category ->
+                                    viewModel.selectChannelCategory(category)
+                                    navigateTopLevel(LiveTvRoute)
+                                },
                                 onCountryClick = { showCountrySheet = true },
                                 onSettingsClick = { showSettingsSheet = true }
                             )

@@ -66,7 +66,42 @@ object ChannelLogoResolver {
         "ch_ca_cbc_sports" to "https://i.imgur.com/3mEdjuq.png",
         "ch_us_fifa_usa" to "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png",
         "ch_asia_arirang" to "https://i.imgur.com/Asu5pE9.png",
-        "ch_asia_cna" to "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/CNA_new_logo.svg/500px-CNA_new_logo.svg.png"
+        "ch_asia_cna" to "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/CNA_new_logo.svg/500px-CNA_new_logo.svg.png",
+        // Horror / Terror & Suspenso IPTV
+        "ch_hor_cine_terror" to "https://images.pluto.tv/channels/5f12111c9e6c2c00078ef3bb/colorLogoPNG.png",
+        "ch_hor_pluto_gore" to "https://images.pluto.tv/channels/66b0dfa1d512590008bfa7fd/colorLogoPNG.png",
+        "ch_hor_pluto_zombies" to "https://images.pluto.tv/channels/65786888b228b7000843ad9a/colorLogoPNG.png",
+        "ch_hor_pluto_suspenso" to "https://images.pluto.tv/channels/5ddc4e8bcbb9010009b4e84f/colorLogoPNG.png",
+        "ch_hor_pluto_psycho" to "https://images.pluto.tv/channels/65ce480a78df2200131c597b/colorLogoPNG.png",
+        "ch_hor_ultratumba" to "https://images.pluto.tv/channels/5f4d3696d938c900072679fd/colorLogoPNG.png",
+        "ch_hor_cine_crimen" to "https://images.pluto.tv/channels/624af40c004f8000079b784d/colorLogoPNG.png",
+        "ch_hor_xtrema_terror" to "https://i.imgur.com/FcaTUym.png",
+        "ch_hor_invasion_alien" to "https://images.pluto.tv/channels/654a35ce346f420008d5c36e/colorLogoPNG.png",
+        "ch_hor_amc_thrillers" to "https://i.imgur.com/EVD0aIt.png",
+        "ch_hor_screamin" to "https://i.imgur.com/tGmKbil.png",
+        "ch_hor_frightflix" to "https://i.imgur.com/rgNQYAl.png",
+        "ch_hor_pluto_horror_en" to "https://images.pluto.tv/channels/569546031a619b8f07ce6e25/colorLogoPNG.png",
+        "ch_hor_haunttv" to "https://images.pluto.tv/channels/63934c218ef524000757b122/colorLogoPNG.png",
+        // Series IPTV 24/7
+        "ch_ser_pluto_series" to "https://images.pluto.tv/channels/5dcde1317578340009b751d0/colorLogoPNG.png",
+        "ch_ser_pluto_accion" to "https://images.pluto.tv/channels/6479ff1c17f5e10008ad2797/colorLogoPNG.png",
+        "ch_ser_pluto_crimen" to "https://images.pluto.tv/channels/655f62ff954b020008c91ec6/colorLogoPNG.png",
+        "ch_ser_pluto_scifi" to "https://images.pluto.tv/channels/65662f8a2c46f300088a84cc/colorLogoPNG.png",
+        "ch_ser_misterios_es" to "https://i.imgur.com/8mnvubb.png",
+        "ch_ser_pluto_drama" to "https://images.pluto.tv/channels/655f636d954b020008c93299/colorLogoPNG_1765466171343.png",
+        "ch_ser_pluto_retro" to "https://images.pluto.tv/channels/5de802659167b10009e7deba/colorLogoPNG.png",
+        "ch_ser_bbc_drama_es" to "https://i.imgur.com/HctHhLL.png",
+        "ch_ser_kdrama_es" to "https://images.pluto.tv/channels/6185a9a88b2ce30007de5128/colorLogoPNG_1765467371603.png",
+        "ch_ser_andromeda_es" to "https://i.imgur.com/6ot2lmd.png",
+        "ch_ser_midsomer_es" to "https://images.pluto.tv/channels/5f1aca8310a30e00074fab92/colorLogoPNG.png",
+        "ch_ser_comisario_es" to "https://images.pluto.tv/channels/60c343007bcabe0007242aa6/colorLogoPNG.png",
+        // Cine IPTV 24/7
+        "ch_mov_runtime_es" to "https://i.imgur.com/OMQq19N.png",
+        "ch_mov_pluto_estelar" to "https://images.pluto.tv/channels/5dcde437229eff00091b6c30/colorLogoPNG_1769014514491.png",
+        "ch_mov_pluto_accion" to "https://images.pluto.tv/channels/5dcb62e63d4d8f0009f36881/colorLogoPNG_1760378798093.png",
+        "ch_mov_sensacine_es" to "https://images.pluto.tv/channels/676e7b4a4bd636000819c6a7/colorLogoPNG_1748957675934.png",
+        "ch_mov_nuestro_cine" to "https://images.pluto.tv/channels/5defde6d6c07b50009cf0757/colorLogoPNG.png",
+        "ch_mov_paramount_es" to "https://images.pluto.tv/channels/68d566603d3a9580eb461251/colorLogoPNG.png"
     )
 
     private val keywordLogoRules: List<Pair<Regex, String>> = listOf(
@@ -96,7 +131,19 @@ object ChannelLogoResolver {
         Regex("cbc\\s*sport") to "https://i.imgur.com/3mEdjuq.png",
         Regex("arirang") to "https://i.imgur.com/Asu5pE9.png",
         Regex("\\bcna\\b") to "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/CNA_new_logo.svg/500px-CNA_new_logo.svg.png",
-        Regex("7tv") to "https://i.imgur.com/rnzMR9R.png"
+        Regex("7tv") to "https://i.imgur.com/rnzMR9R.png",
+        Regex("cine\\s*terror") to "https://images.pluto.tv/channels/5f12111c9e6c2c00078ef3bb/colorLogoPNG.png",
+        Regex("gore\\s*&\\s*slasher") to "https://images.pluto.tv/channels/66b0dfa1d512590008bfa7fd/colorLogoPNG.png",
+        Regex("pluto\\s*tv\\s*zombies") to "https://images.pluto.tv/channels/65786888b228b7000843ad9a/colorLogoPNG.png",
+        Regex("cine\\s*suspenso") to "https://images.pluto.tv/channels/5ddc4e8bcbb9010009b4e84f/colorLogoPNG.png",
+        Regex("amc\\s*thrillers") to "https://i.imgur.com/EVD0aIt.png",
+        Regex("screamin") to "https://i.imgur.com/tGmKbil.png",
+        Regex("frightflix") to "https://i.imgur.com/rgNQYAl.png",
+        Regex("xtrema\\s*terror") to "https://i.imgur.com/FcaTUym.png",
+        Regex("runtime") to "https://i.imgur.com/OMQq19N.png",
+        Regex("bbc\\s*drama") to "https://i.imgur.com/HctHhLL.png",
+        Regex("misterios\\s*sin\\s*resolver") to "https://i.imgur.com/8mnvubb.png",
+        Regex("pluto\\s*tv\\s*series") to "https://images.pluto.tv/channels/5dcde1317578340009b751d0/colorLogoPNG.png"
     )
 
     fun resolveLogoUrl(channel: TvChannel): String? {
@@ -282,6 +329,8 @@ object ChannelLogoResolver {
                     else -> channel.number.take(3)
                 }
                 val (c1, c2) = when (channel.category) {
+                    ChannelCategory.HORROR -> 0xFF991B1B to 0xFFEF4444
+                    ChannelCategory.SERIES -> 0xFF6D28D9 to 0xFFEC4899
                     ChannelCategory.SPORTS, ChannelCategory.SPANISH_LEAGUE -> 0xFF059669 to 0xFF10B981
                     ChannelCategory.NEWS -> 0xFFDC2626 to 0xFFF97316
                     ChannelCategory.MOVIES -> 0xFF7C3AED to 0xFFC084FC

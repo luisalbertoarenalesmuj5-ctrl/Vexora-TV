@@ -26,8 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,7 +53,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.ChannelCategory
 import com.example.model.SeriesGenre
 import com.example.model.TvSeries
 import com.example.ui.VexoraUiState
@@ -65,6 +69,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
+import com.example.ui.theme.VexoraLiveRed
 import com.example.ui.theme.VexoraViolet
 
 @Composable
@@ -77,6 +82,7 @@ fun SeriesScreen(
     onSelectGenre: (SeriesGenre) -> Unit,
     onOpenSeries: (TvSeries) -> Unit,
     onLoadMoreSeries: () -> Unit,
+    onOpenIptvChannels: (ChannelCategory) -> Unit = {},
     onCountryClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -244,6 +250,90 @@ fun SeriesScreen(
                         modifier = Modifier.testTag("genre_chip_${genre.name.lowercase()}")
                     )
                 }
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("series_to_iptv_banner"),
+            shape = RoundedCornerShape(14.dp),
+            color = ObsidianSurfaceElevated,
+            border = BorderStroke(
+                1.dp,
+                Brush.horizontalGradient(
+                    listOf(VexoraLiveRed.copy(alpha = 0.55f), DividerSubtle, VexoraCyan.copy(alpha = 0.55f))
+                )
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.LiveTv,
+                    contentDescription = "Canales IPTV en vivo",
+                    tint = VexoraCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "IPTV 24/7 en vivo:",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = false,
+                    onClick = { onOpenIptvChannels(ChannelCategory.HORROR) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Whatshot,
+                            contentDescription = null,
+                            tint = VexoraLiveRed,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    label = { Text("Terror IPTV", maxLines = 1) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = ObsidianBg,
+                        labelColor = TextPrimary
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = false,
+                        borderColor = VexoraLiveRed.copy(alpha = 0.6f)
+                    ),
+                    modifier = Modifier.testTag("series_open_horror_iptv")
+                )
+                FilterChip(
+                    selected = false,
+                    onClick = { onOpenIptvChannels(ChannelCategory.SERIES) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.LiveTv,
+                            contentDescription = null,
+                            tint = VexoraCyan,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    label = { Text("Series IPTV", maxLines = 1) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = ObsidianBg,
+                        labelColor = TextPrimary
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = false,
+                        borderColor = VexoraCyan.copy(alpha = 0.6f)
+                    ),
+                    modifier = Modifier.testTag("series_open_series_iptv")
+                )
             }
         }
 

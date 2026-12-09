@@ -109,6 +109,19 @@ data class VexoraUiState(
             .filter { it.category == ChannelCategory.SPORTS || isSpanishLeagueChannel(it) }
             .sortedByDescending { isSpanishLeagueChannel(it) }
 
+    val horrorAndSeriesLiveChannels: List<TvChannel>
+        get() = channels
+            .filter {
+                it.category == ChannelCategory.HORROR ||
+                    it.category == ChannelCategory.SERIES ||
+                    it.category == ChannelCategory.MOVIES
+            }
+            .sortedWith(
+                compareByDescending<TvChannel> { it.category == ChannelCategory.HORROR }
+                    .thenByDescending { it.category == ChannelCategory.SERIES }
+                    .thenByDescending { "español" in it.language.lowercase() }
+            )
+
     val filteredChannels: List<TvChannel>
         get() = when (selectedCategory) {
             ChannelCategory.ALL -> countryChannels
@@ -237,12 +250,15 @@ class VexoraViewModel(
 
     private fun preloadPublicChannels() {
         val feeds = listOf(
+            PublicFeedSpec("spa", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 450),
+            PublicFeedSpec("movies", CatalogDataSource.PUBLIC_MOVIES_M3U_URL, ChannelCategory.MOVIES, "Español / Internacional", 280, prioritizeCategory = ChannelCategory.HORROR),
+            PublicFeedSpec("series", CatalogDataSource.PUBLIC_SERIES_M3U_URL, ChannelCategory.SERIES, "Español / Internacional", 260, prioritizeCategory = ChannelCategory.SERIES),
+            PublicFeedSpec("classic", CatalogDataSource.PUBLIC_CLASSIC_M3U_URL, ChannelCategory.SERIES, "Internacional", 90),
             PublicFeedSpec("iptv_org_index", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Global", 400, prioritizeSports = true),
             PublicFeedSpec("free_tv_iptv", CatalogDataSource.FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 500, prioritizeSports = true),
             PublicFeedSpec("tdt_es", "https://www.tdtchannels.com/lists/tv.m3u", ChannelCategory.ENTERTAINMENT, "Español", 140),
             PublicFeedSpec("es", "https://iptv-org.github.io/iptv/countries/es.m3u", ChannelCategory.SPORTS, "Español", 140),
             PublicFeedSpec("sports", "https://iptv-org.github.io/iptv/categories/sports.m3u", ChannelCategory.SPORTS, "Internacional", 350),
-            PublicFeedSpec("spa", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 250),
             PublicFeedSpec("gt", "https://iptv-org.github.io/iptv/countries/gt.m3u", ChannelCategory.ENTERTAINMENT, "Español", 80),
             PublicFeedSpec("mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español", 120),
             PublicFeedSpec("uk", "https://iptv-org.github.io/iptv/countries/uk.m3u", ChannelCategory.SPORTS, "Inglés", 100),
@@ -251,7 +267,6 @@ class VexoraViewModel(
             PublicFeedSpec("fr", "https://iptv-org.github.io/iptv/countries/fr.m3u", ChannelCategory.SPORTS, "Francés", 100),
             PublicFeedSpec("ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español", 100),
             PublicFeedSpec("co", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.SPORTS, "Español", 80),
-            PublicFeedSpec("movies", "https://iptv-org.github.io/iptv/categories/movies.m3u", ChannelCategory.MOVIES, "Multilingüe", 150),
             PublicFeedSpec("music", "https://iptv-org.github.io/iptv/categories/music.m3u", ChannelCategory.MUSIC, "Internacional", 120),
             PublicFeedSpec("news", "https://iptv-org.github.io/iptv/categories/news.m3u", ChannelCategory.NEWS, "Español / Internacional", 120),
             PublicFeedSpec("entertainment", "https://iptv-org.github.io/iptv/categories/entertainment.m3u", ChannelCategory.ENTERTAINMENT, "Internacional", 150),
@@ -271,7 +286,8 @@ class VexoraViewModel(
                     defaultCategory = spec.category,
                     languageLabel = spec.languageLabel,
                     maxChannels = spec.maxChannels,
-                    prioritizeSports = spec.prioritizeSports
+                    prioritizeSports = spec.prioritizeSports,
+                    prioritizeCategory = spec.prioritizeCategory
                 )
             }
         }
@@ -794,6 +810,10 @@ class VexoraViewModel(
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
             val extraFeeds = listOf(
+                PublicFeedSpec("spa_all", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 450),
+                PublicFeedSpec("movies_more", CatalogDataSource.PUBLIC_MOVIES_M3U_URL, ChannelCategory.MOVIES, "Cine y Terror", 300, prioritizeCategory = ChannelCategory.HORROR),
+                PublicFeedSpec("series_more", CatalogDataSource.PUBLIC_SERIES_M3U_URL, ChannelCategory.SERIES, "Series IPTV", 300, prioritizeCategory = ChannelCategory.SERIES),
+                PublicFeedSpec("classic_more", CatalogDataSource.PUBLIC_CLASSIC_M3U_URL, ChannelCategory.SERIES, "Clásicos TV", 90),
                 PublicFeedSpec("iptv_org_main", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Global", 450, prioritizeSports = true),
                 PublicFeedSpec("free_tv_iptv_more", CatalogDataSource.FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 500, prioritizeSports = true),
                 PublicFeedSpec("sports_more", "https://iptv-org.github.io/iptv/categories/sports.m3u", ChannelCategory.SPORTS, "Deportes", 350),
@@ -804,9 +824,7 @@ class VexoraViewModel(
                 PublicFeedSpec("it_more", "https://iptv-org.github.io/iptv/countries/it.m3u", ChannelCategory.SPORTS, "Italiano", 120),
                 PublicFeedSpec("fr_more", "https://iptv-org.github.io/iptv/countries/fr.m3u", ChannelCategory.SPORTS, "Francés", 120),
                 PublicFeedSpec("mx_more", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español", 150),
-                PublicFeedSpec("spa_all", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 300),
                 PublicFeedSpec("gt_more", "https://iptv-org.github.io/iptv/countries/gt.m3u", ChannelCategory.ENTERTAINMENT, "Español", 100),
-                PublicFeedSpec("movies_more", "https://iptv-org.github.io/iptv/categories/movies.m3u", ChannelCategory.MOVIES, "Internacional", 150),
                 PublicFeedSpec("ar_more", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150),
                 PublicFeedSpec("co_more", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.ENTERTAINMENT, "Español", 150)
             )
@@ -817,7 +835,8 @@ class VexoraViewModel(
                     defaultCategory = spec.category,
                     languageLabel = spec.languageLabel,
                     maxChannels = spec.maxChannels,
-                    prioritizeSports = spec.prioritizeSports
+                    prioritizeSports = spec.prioritizeSports,
+                    prioritizeCategory = spec.prioritizeCategory
                 ).onSuccess { count ->
                     addedTotal += count
                 }
@@ -826,6 +845,36 @@ class VexoraViewModel(
                 ImportPlaylistUiState.Success("IPTV ORG y Free-TV sincronizados: $addedTotal canales únicos nuevos (sin repetidos)")
             } else {
                 ImportPlaylistUiState.Success("Catálogo IPTV ORG y Free-TV al día sin canales repetidos")
+            }
+        }
+    }
+
+    fun loadHorrorAndSeriesIptv() {
+        viewModelScope.launch {
+            importState.value = ImportPlaylistUiState.Loading
+            var addedTotal = 0
+            val targetedFeeds = listOf(
+                PublicFeedSpec("horror_movies_iptv", CatalogDataSource.PUBLIC_MOVIES_M3U_URL, ChannelCategory.HORROR, "Español / Terror IPTV", 320, prioritizeCategory = ChannelCategory.HORROR),
+                PublicFeedSpec("series_iptv_main", CatalogDataSource.PUBLIC_SERIES_M3U_URL, ChannelCategory.SERIES, "Series IPTV", 320, prioritizeCategory = ChannelCategory.SERIES),
+                PublicFeedSpec("classic_iptv_main", CatalogDataSource.PUBLIC_CLASSIC_M3U_URL, ChannelCategory.SERIES, "Series Retro", 90),
+                PublicFeedSpec("spa_terror_series", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 450)
+            )
+            targetedFeeds.forEach { spec ->
+                repository.loadPublicChannelFeed(
+                    feedKey = spec.key,
+                    url = spec.url,
+                    defaultCategory = spec.category,
+                    languageLabel = spec.languageLabel,
+                    maxChannels = spec.maxChannels,
+                    prioritizeCategory = spec.prioritizeCategory
+                ).onSuccess { count ->
+                    addedTotal += count
+                }
+            }
+            importState.value = if (addedTotal > 0) {
+                ImportPlaylistUiState.Success("IPTV de Terror y Series listo: $addedTotal canales nuevos cargados")
+            } else {
+                ImportPlaylistUiState.Success("IPTV de Terror y Series actualizado al 100%")
             }
         }
     }
@@ -911,6 +960,7 @@ class VexoraViewModel(
         val category: ChannelCategory,
         val languageLabel: String,
         val maxChannels: Int,
-        val prioritizeSports: Boolean = false
+        val prioritizeSports: Boolean = false,
+        val prioritizeCategory: ChannelCategory? = null
     )
 }
