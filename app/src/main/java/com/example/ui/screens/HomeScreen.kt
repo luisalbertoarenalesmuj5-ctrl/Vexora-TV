@@ -187,9 +187,10 @@ fun HomeScreen(
                     if (highlights.isNotEmpty()) {
                         HorizontalPager(
                             state = pagerState,
+                            key = { idx -> highlights.getOrNull(idx)?.id ?: "hero_$idx" },
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
-                            val featured = highlights[page]
+                            val featured = highlights.getOrNull(page) ?: highlights.firstOrNull() ?: return@HorizontalPager
                             val isFeaturedFav = uiState.favoriteIds.contains(featured.id)
 
                             Box(
@@ -499,7 +500,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(uiState.watchHistory.take(8), key = { it.itemId }) { item ->
+                        items(uiState.watchHistory.distinctBy { it.itemId }.take(8), key = { it.itemId }) { item ->
                             ContinueWatchingCard(
                                 progress = item,
                                 onClick = { onContinueWatchingClick(item) }
@@ -528,7 +529,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        itemsIndexed(activeSeries.take(10), key = { _, s -> "top_${s.id}" }) { idx, series ->
+                        itemsIndexed(activeSeries.distinctBy { it.id }.take(10), key = { _, s -> "top_${s.id}" }) { idx, series ->
                             TopTrendingSeriesCard(
                                 rank = idx + 1,
                                 series = series,
@@ -661,7 +662,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(footballChannels.take(16), key = { "foot_${it.id}" }) { channel ->
+                        items(footballChannels.distinctBy { it.id }.take(16), key = { "foot_${it.id}" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }
@@ -767,7 +768,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(horrorAndSeriesChannels.take(16), key = { "hs_${it.id}" }) { channel ->
+                        items(horrorAndSeriesChannels.distinctBy { it.id }.take(16), key = { "hs_${it.id}" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }
@@ -795,7 +796,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(activeChannels.take(14), key = { it.id }) { channel ->
+                    items(activeChannels.distinctBy { it.id }.take(14), key = { it.id }) { channel ->
                         CompactLiveChannelTile(
                             channel = channel,
                             onClick = { onPlayChannel(channel) }
@@ -1235,7 +1236,7 @@ private fun SeriesRailSection(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(seriesList.take(14), key = { "${keyPrefix}_${it.id}" }) { series ->
+            items(seriesList.distinctBy { it.id }.take(14), key = { "${keyPrefix}_${it.id}" }) { series ->
                 SeriesPosterCard(
                     series = series,
                     onClick = { onOpenSeries(series) },

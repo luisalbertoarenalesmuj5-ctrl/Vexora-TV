@@ -367,7 +367,7 @@ fun SeriesScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(list, key = { "grp_${genre.name}_${it.id}" }) { series ->
+                            items(list.distinctBy { it.id }, key = { "grp_${genre.name}_${it.id}" }) { series ->
                                 SeriesPosterCard(
                                     series = series,
                                     onClick = { onOpenSeries(series) },
@@ -401,7 +401,7 @@ fun SeriesScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(displayedSeries, key = { it.id }) { series ->
+                    items(displayedSeries.distinctBy { it.id }, key = { it.id }) { series ->
                         SeriesPosterCard(
                             series = series,
                             onClick = { onOpenSeries(series) }

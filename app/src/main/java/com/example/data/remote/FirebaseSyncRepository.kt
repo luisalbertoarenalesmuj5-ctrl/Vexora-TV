@@ -23,10 +23,10 @@ import kotlinx.coroutines.tasks.await
 
 class FirebaseSyncRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth? = runCatching { Firebase.auth }.getOrNull()
 ) {
     private fun requireUserId(): String {
-        return auth.currentUser?.uid
+        return auth?.currentUser?.uid
             ?: throw IllegalStateException("El usuario debe iniciar sesión con Google antes de acceder a Firestore.")
     }
 
@@ -369,7 +369,7 @@ class FirebaseSyncRepository(
             .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
         val exceptionToLog = firestoreError ?: (error as? Exception)
-        if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+        if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
             handleFirestoreError(exceptionToLog, operationType, path)
         }
     }

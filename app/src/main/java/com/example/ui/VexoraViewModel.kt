@@ -39,6 +39,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 
 sealed interface ImportPlaylistUiState {
     data object Idle : ImportPlaylistUiState
@@ -231,8 +234,9 @@ class VexoraViewModel(
     private val appUpdateStateFlow = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
     private val appUpdateDownloadStateFlow = MutableStateFlow<AppUpdateDownloadState>(AppUpdateDownloadState.Idle)
     private val appUpdateChecker = AppUpdateChecker()
-    private val genrePageMap = mutableMapOf<SeriesGenre, Int>()
-    private val countryPageMap = mutableMapOf<CountryRegion, Int>()
+    private val genrePageMap = ConcurrentHashMap<SeriesGenre, Int>()
+    private val countryPageMap = ConcurrentHashMap<CountryRegion, Int>()
+    private val preloadSemaphore = Semaphore(4)
     private var archiveSearchJob: Job? = null
 
     init {
@@ -243,9 +247,12 @@ class VexoraViewModel(
                 }
             }
         }
-        // Preload massive public-domain series and live TV channels in parallel
-        preloadInitialCatalog()
-        preloadPublicChannels()
+        // Let the first Compose frame settle before launching throttled background catalog preloads
+        viewModelScope.launch {
+            delay(350L)
+            preloadInitialCatalog()
+            preloadPublicChannels()
+        }
     }
 
     private fun preloadPublicChannels() {
@@ -280,48 +287,55 @@ class VexoraViewModel(
         )
         feeds.forEach { spec ->
             viewModelScope.launch {
-                repository.loadPublicChannelFeed(
-                    feedKey = spec.key,
-                    url = spec.url,
-                    defaultCategory = spec.category,
-                    languageLabel = spec.languageLabel,
-                    maxChannels = spec.maxChannels,
-                    prioritizeSports = spec.prioritizeSports,
-                    prioritizeCategory = spec.prioritizeCategory
-                )
+                preloadSemaphore.withPermit {
+                    repository.loadPublicChannelFeed(
+                        feedKey = spec.key,
+                        url = spec.url,
+                        defaultCategory = spec.category,
+                        languageLabel = spec.languageLabel,
+                        maxChannels = spec.maxChannels,
+                        prioritizeSports = spec.prioritizeSports,
+                        prioritizeCategory = spec.prioritizeCategory
+                    )
+                }
             }
         }
     }
 
     private fun preloadInitialCatalog() {
-        // Preload modern non-classic horror (~1,500 ready) and modern action (~1,000 ready) in parallel
         val horrorPageChunks = listOf(1..5, 6..10, 11..15)
         horrorPageChunks.forEach { range ->
             viewModelScope.launch {
-                for (page in range) {
-                    repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.HORROR)
-                        .onSuccess {
-                            val currentMax = genrePageMap[SeriesGenre.HORROR] ?: 0
-                            if (page > currentMax) genrePageMap[SeriesGenre.HORROR] = page
-                            archiveUiState.update { state ->
-                                state.copy(pagesLoaded = genrePageMap.values.sum())
+                preloadSemaphore.withPermit {
+                    for (page in range) {
+                        repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.HORROR)
+                            .onSuccess {
+                                genrePageMap.compute(SeriesGenre.HORROR) { _, prev ->
+                                    maxOf(prev ?: 0, page)
+                                }
+                                archiveUiState.update { state ->
+                                    state.copy(pagesLoaded = genrePageMap.values.sum())
+                                }
                             }
-                        }
+                    }
                 }
             }
         }
         val actionPageChunks = listOf(1..5, 6..10)
         actionPageChunks.forEach { range ->
             viewModelScope.launch {
-                for (page in range) {
-                    repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.ACTION)
-                        .onSuccess {
-                            val currentMax = genrePageMap[SeriesGenre.ACTION] ?: 0
-                            if (page > currentMax) genrePageMap[SeriesGenre.ACTION] = page
-                            archiveUiState.update { state ->
-                                state.copy(pagesLoaded = genrePageMap.values.sum())
+                preloadSemaphore.withPermit {
+                    for (page in range) {
+                        repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.ACTION)
+                            .onSuccess {
+                                genrePageMap.compute(SeriesGenre.ACTION) { _, prev ->
+                                    maxOf(prev ?: 0, page)
+                                }
+                                archiveUiState.update { state ->
+                                    state.copy(pagesLoaded = genrePageMap.values.sum())
+                                }
                             }
-                        }
+                    }
                 }
             }
         }
@@ -335,16 +349,19 @@ class VexoraViewModel(
         )
         otherGenresToLoad.forEach { (genre, pageCount) ->
             viewModelScope.launch {
-                for (offset in 1..pageCount) {
-                    val page = (genrePageMap[genre] ?: 0) + 1
-                    repository.loadArchiveSeriesPage(page = page, genre = genre)
-                        .onSuccess {
-                            val currentMax = genrePageMap[genre] ?: 0
-                            if (page > currentMax) genrePageMap[genre] = page
-                            archiveUiState.update { state ->
-                                state.copy(pagesLoaded = genrePageMap.values.sum())
+                preloadSemaphore.withPermit {
+                    for (offset in 1..pageCount) {
+                        val page = (genrePageMap[genre] ?: 0) + 1
+                        repository.loadArchiveSeriesPage(page = page, genre = genre)
+                            .onSuccess {
+                                genrePageMap.compute(genre) { _, prev ->
+                                    maxOf(prev ?: 0, page)
+                                }
+                                archiveUiState.update { state ->
+                                    state.copy(pagesLoaded = genrePageMap.values.sum())
+                                }
                             }
-                        }
+                    }
                 }
             }
         }

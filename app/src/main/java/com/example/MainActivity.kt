@@ -87,7 +87,9 @@ import com.example.ui.ImportPlaylistUiState
 import com.example.ui.VexoraViewModel
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.attemptAutoSignIn
-import com.example.ui.auth.authStateFlow
+import com.example.ui.auth.ensureFirebaseInitialized
+import com.example.ui.auth.safeAuthStateFlow
+import com.example.ui.auth.safeFirebaseAuth
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountProfileDialog
 import com.example.ui.components.ChristmasHairlineDivider
@@ -128,6 +130,7 @@ class MainActivity : ComponentActivity() {
     private var openUpdatesFromNotification by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ensureFirebaseInitialized(this)
         val prefs = getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE)
         val initialChristmas = prefs.getBoolean("christmas_mode_enabled", false)
         VexoraThemeState.christmasMode = initialChristmas
@@ -164,7 +167,9 @@ private fun VexoraRoot(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
     val prefs = remember(context) { context.getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE) }
 
     var christmasModeEnabled by rememberSaveable {
@@ -174,14 +179,15 @@ private fun VexoraRoot(
         mutableStateOf(prefs.getBoolean("snowfall_enabled", true))
     }
 
-    val authFlow = remember { Firebase.auth.authStateFlow() }
-    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val firebaseAuth = remember(context) { safeFirebaseAuth(context) }
+    val authFlow = remember(firebaseAuth) { firebaseAuth.safeAuthStateFlow() }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
     var guestModeEnabled by rememberSaveable {
         mutableStateOf(prefs.getBoolean("guest_mode_enabled", false))
     }
 
-    LaunchedEffect(Unit) {
-        if (Firebase.auth.currentUser == null && !guestModeEnabled) {
+    LaunchedEffect(firebaseAuth) {
+        if (firebaseAuth?.currentUser == null && !guestModeEnabled) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -273,10 +279,12 @@ fun VexoraTvApp(
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
                 val syncRepo = if (currentUser != null) {
-                    val db = FirebaseFirestore.getInstance(
-                        app.getString(R.string.firestore_database_id)
-                    )
-                    FirebaseSyncRepository(db)
+                    runCatching {
+                        val db = FirebaseFirestore.getInstance(
+                            app.getString(R.string.firestore_database_id)
+                        )
+                        FirebaseSyncRepository(db)
+                    }.getOrNull()
                 } else {
                     null
                 }
@@ -622,14 +630,18 @@ fun VexoraTvApp(
                                     navController.navigate(SeriesDetailRoute(seriesId = series.id))
                                 },
                                 onPlayFeaturedFirstEpisode = { series ->
-                                    val firstEp = series.episodes.first()
-                                    navController.navigate(
-                                        PlayerRoute(
-                                            itemType = "EPISODE",
-                                            itemId = firstEp.id,
-                                            seriesId = series.id
+                                    val firstEp = series.episodes.firstOrNull()
+                                    if (firstEp != null) {
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "EPISODE",
+                                                itemId = firstEp.id,
+                                                seriesId = series.id
+                                            )
                                         )
-                                    )
+                                    } else {
+                                        navController.navigate(SeriesDetailRoute(seriesId = series.id))
+                                    }
                                 },
                                 onToggleFeaturedFavorite = { series ->
                                     viewModel.toggleSeriesFavorite(series)
@@ -846,87 +858,99 @@ fun VexoraTvApp(
                             val route = backStackEntry.toRoute<PlayerRoute>()
                             if (route.itemType == "CHANNEL") {
                                 val channel = uiState.channels.find { it.id == route.itemId }
-                                    ?: uiState.channels.first()
-                                VideoPlayerScreen(
-                                    isChannel = true,
-                                    title = channel.name,
-                                    subtitle = channel.currentProgram,
-                                    streamUrl = channel.streamUrl,
-                                    fallbackStreamUrl = channel.fallbackStreamUrl,
-                                    initialPositionMs = 0L,
-                                    isFavorite = uiState.favoriteIds.contains(channel.id),
-                                    channelsForZapping = uiState.channels,
-                                    seriesForEpisodes = null,
-                                    currentItemId = channel.id,
-                                    voiceSettings = uiState.voiceSettings,
-                                    onSelectAudioLanguage = viewModel::selectAudioLanguage,
-                                    onSelectVoicePreset = viewModel::selectVoicePresetForLanguage,
-                                    onSelectTtsVoice = viewModel::selectTtsVoiceForLanguage,
-                                    onResetVoiceSettings = viewModel::resetVoiceSettings,
-                                    onBackClick = { navController.popBackStack() },
-                                    onToggleFavorite = { viewModel.toggleChannelFavorite(channel) },
-                                    onSelectChannel = { nextChannel ->
-                                        viewModel.saveChannelWatch(nextChannel)
-                                        navController.navigate(
-                                            PlayerRoute(
-                                                itemType = "CHANNEL",
-                                                itemId = nextChannel.id
-                                            )
-                                        ) {
-                                            popUpTo<PlayerRoute> { inclusive = true }
-                                        }
-                                    },
-                                    onSelectEpisode = {},
-                                    onSaveProgress = { _, _ -> },
-                                    keepScreenOnEnabled = keepScreenOn
-                                )
+                                    ?: uiState.channels.firstOrNull()
+                                if (channel == null) {
+                                    LaunchedEffect(Unit) { navController.popBackStack() }
+                                } else {
+                                    VideoPlayerScreen(
+                                        isChannel = true,
+                                        title = channel.name,
+                                        subtitle = channel.currentProgram,
+                                        streamUrl = channel.streamUrl,
+                                        fallbackStreamUrl = channel.fallbackStreamUrl,
+                                        initialPositionMs = 0L,
+                                        isFavorite = uiState.favoriteIds.contains(channel.id),
+                                        channelsForZapping = uiState.channels,
+                                        seriesForEpisodes = null,
+                                        currentItemId = channel.id,
+                                        voiceSettings = uiState.voiceSettings,
+                                        onSelectAudioLanguage = viewModel::selectAudioLanguage,
+                                        onSelectVoicePreset = viewModel::selectVoicePresetForLanguage,
+                                        onSelectTtsVoice = viewModel::selectTtsVoiceForLanguage,
+                                        onResetVoiceSettings = viewModel::resetVoiceSettings,
+                                        onBackClick = { navController.popBackStack() },
+                                        onToggleFavorite = { viewModel.toggleChannelFavorite(channel) },
+                                        onSelectChannel = { nextChannel ->
+                                            viewModel.saveChannelWatch(nextChannel)
+                                            navController.navigate(
+                                                PlayerRoute(
+                                                    itemType = "CHANNEL",
+                                                    itemId = nextChannel.id
+                                                )
+                                            ) {
+                                                popUpTo<PlayerRoute> { inclusive = true }
+                                            }
+                                        },
+                                        onSelectEpisode = {},
+                                        onSaveProgress = { _, _ -> },
+                                        keepScreenOnEnabled = keepScreenOn
+                                    )
+                                }
                             } else {
                                 val series = route.seriesId?.let { id ->
                                     uiState.series.find { it.id == id } ?: viewModel.getSeries(id)
-                                } ?: uiState.series.first()
-                                LaunchedEffect(series.id, series.episodesLoaded) {
-                                    if (!series.episodesLoaded) {
-                                        viewModel.ensureSeriesEpisodesLoaded(series.id)
+                                } ?: uiState.series.firstOrNull()
+                                if (series == null) {
+                                    LaunchedEffect(Unit) { navController.popBackStack() }
+                                } else {
+                                    LaunchedEffect(series.id, series.episodesLoaded) {
+                                        if (!series.episodesLoaded) {
+                                            viewModel.ensureSeriesEpisodesLoaded(series.id)
+                                        }
+                                    }
+                                    val episode = series.episodes.find { it.id == route.itemId }
+                                        ?: series.episodes.firstOrNull()
+                                        ?: uiState.series.firstNotNullOfOrNull { it.episodes.firstOrNull() }
+                                    if (episode == null) {
+                                        LaunchedEffect(Unit) { navController.popBackStack() }
+                                    } else {
+                                        VideoPlayerScreen(
+                                            isChannel = false,
+                                            title = "${series.title} • ${episode.title}",
+                                            subtitle = "Temporada ${episode.season}, Episodio ${episode.episodeNumber}",
+                                            streamUrl = episode.streamUrl,
+                                            fallbackStreamUrl = episode.fallbackStreamUrl,
+                                            initialPositionMs = viewModel.getSavedPositionForEpisode(episode.id),
+                                            isFavorite = uiState.favoriteIds.contains(series.id),
+                                            channelsForZapping = emptyList(),
+                                            seriesForEpisodes = series,
+                                            currentItemId = episode.id,
+                                            voiceSettings = uiState.voiceSettings,
+                                            onSelectAudioLanguage = viewModel::selectAudioLanguage,
+                                            onSelectVoicePreset = viewModel::selectVoicePresetForLanguage,
+                                            onSelectTtsVoice = viewModel::selectTtsVoiceForLanguage,
+                                            onResetVoiceSettings = viewModel::resetVoiceSettings,
+                                            onBackClick = { navController.popBackStack() },
+                                            onToggleFavorite = { viewModel.toggleSeriesFavorite(series) },
+                                            onSelectChannel = {},
+                                            onSelectEpisode = { nextEp ->
+                                                navController.navigate(
+                                                    PlayerRoute(
+                                                        itemType = "EPISODE",
+                                                        itemId = nextEp.id,
+                                                        seriesId = series.id
+                                                    )
+                                                ) {
+                                                    popUpTo<PlayerRoute> { inclusive = true }
+                                                }
+                                            },
+                                            onSaveProgress = { pos, dur ->
+                                                viewModel.saveEpisodeProgress(series, episode, pos, dur)
+                                            },
+                                            keepScreenOnEnabled = keepScreenOn
+                                        )
                                     }
                                 }
-                                val episode = series.episodes.find { it.id == route.itemId }
-                                    ?: series.episodes.firstOrNull()
-                                    ?: uiState.series.first().episodes.first()
-                                VideoPlayerScreen(
-                                    isChannel = false,
-                                    title = "${series.title} • ${episode.title}",
-                                    subtitle = "Temporada ${episode.season}, Episodio ${episode.episodeNumber}",
-                                    streamUrl = episode.streamUrl,
-                                    fallbackStreamUrl = episode.fallbackStreamUrl,
-                                    initialPositionMs = viewModel.getSavedPositionForEpisode(episode.id),
-                                    isFavorite = uiState.favoriteIds.contains(series.id),
-                                    channelsForZapping = emptyList(),
-                                    seriesForEpisodes = series,
-                                    currentItemId = episode.id,
-                                    voiceSettings = uiState.voiceSettings,
-                                    onSelectAudioLanguage = viewModel::selectAudioLanguage,
-                                    onSelectVoicePreset = viewModel::selectVoicePresetForLanguage,
-                                    onSelectTtsVoice = viewModel::selectTtsVoiceForLanguage,
-                                    onResetVoiceSettings = viewModel::resetVoiceSettings,
-                                    onBackClick = { navController.popBackStack() },
-                                    onToggleFavorite = { viewModel.toggleSeriesFavorite(series) },
-                                    onSelectChannel = {},
-                                    onSelectEpisode = { nextEp ->
-                                        navController.navigate(
-                                            PlayerRoute(
-                                                itemType = "EPISODE",
-                                                itemId = nextEp.id,
-                                                seriesId = series.id
-                                            )
-                                        ) {
-                                            popUpTo<PlayerRoute> { inclusive = true }
-                                        }
-                                    },
-                                    onSaveProgress = { pos, dur ->
-                                        viewModel.saveEpisodeProgress(series, episode, pos, dur)
-                                    },
-                                    keepScreenOnEnabled = keepScreenOn
-                                )
                             }
                         }
                     }

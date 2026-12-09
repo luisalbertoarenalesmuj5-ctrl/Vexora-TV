@@ -18,11 +18,16 @@ import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 class VexoraRepository(
@@ -34,6 +39,7 @@ class VexoraRepository(
 ) {
     val curatedSeries: List<TvSeries> = CatalogDataSource.curatedSeries
 
+    private val stateMutationMutex = Mutex()
     private val archiveSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
     private val resolvedCuratedFlow = MutableStateFlow<Map<String, List<com.example.model.Episode>>>(emptyMap())
     private val countryLiveChannelsFlow = MutableStateFlow<Map<String, List<TvChannel>>>(emptyMap())
@@ -63,7 +69,7 @@ class VexoraRepository(
             }
         }
         (ownMedia + updatedCurated + dynamicSeries).distinctBy { it.id }
-    }
+    }.flowOn(Dispatchers.Default)
 
     val archiveTotalAvailable: Flow<Int> = archiveTotalFlow
 
@@ -97,7 +103,7 @@ class VexoraRepository(
             }
             .distinctBy { it.id }
         ChannelDeduplicator.deduplicate(enriched)
-    }
+    }.flowOn(Dispatchers.Default)
 
     val userProfile: Flow<CloudUserProfile?> =
         if (cloudSync != null && !currentUserId.isNullOrBlank()) {
@@ -246,15 +252,17 @@ class VexoraRepository(
             genreFilter = genre,
             rows = 100
         ).map { pageResult ->
-            if (pageResult.totalAvailable > archiveTotalFlow.value) {
-                archiveTotalFlow.value = pageResult.totalAvailable
+            stateMutationMutex.withLock {
+                if (pageResult.totalAvailable > archiveTotalFlow.value) {
+                    archiveTotalFlow.value = pageResult.totalAvailable
+                }
+                val existingIds = (curatedSeries.map { it.id } + archiveSeriesFlow.value.map { it.id }).toSet()
+                val newItems = pageResult.items.filter { it.id !in existingIds }
+                if (newItems.isNotEmpty()) {
+                    archiveSeriesFlow.update { current -> current + newItems }
+                }
+                newItems.size
             }
-            val existingIds = (curatedSeries.map { it.id } + archiveSeriesFlow.value.map { it.id }).toSet()
-            val newItems = pageResult.items.filter { it.id !in existingIds }
-            if (newItems.isNotEmpty()) {
-                archiveSeriesFlow.value = archiveSeriesFlow.value + newItems
-            }
-            newItems.size
         }
     }
 
@@ -263,12 +271,14 @@ class VexoraRepository(
             searchTerm = query,
             rows = 35
         ).map { pageResult ->
-            val existingIds = (curatedSeries.map { it.id } + archiveSeriesFlow.value.map { it.id }).toSet()
-            val newItems = pageResult.items.filter { it.id !in existingIds }
-            if (newItems.isNotEmpty()) {
-                archiveSeriesFlow.value = archiveSeriesFlow.value + newItems
+            stateMutationMutex.withLock {
+                val existingIds = (curatedSeries.map { it.id } + archiveSeriesFlow.value.map { it.id }).toSet()
+                val newItems = pageResult.items.filter { it.id !in existingIds }
+                if (newItems.isNotEmpty()) {
+                    archiveSeriesFlow.update { current -> current + newItems }
+                }
+                newItems.size
             }
-            newItems.size
         }
     }
 
@@ -289,62 +299,66 @@ class VexoraRepository(
             prioritizeSports = prioritizeSports,
             prioritizeCategory = prioritizeCategory
         ).map { parsedOutput ->
-            val parsed = parsedOutput.channels
-            val currentPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
-            val existingUrls = currentPool
-                .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
-                .filter { it.isNotEmpty() }
-                .toHashSet()
-            val existingNames = currentPool
-                .map { ChannelDeduplicator.canonicalNameKey(it.name) }
-                .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
-                .toHashSet()
+            stateMutationMutex.withLock {
+                val parsed = parsedOutput.channels
+                val currentPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
+                val existingUrls = currentPool
+                    .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
+                    .filter { it.isNotEmpty() }
+                    .toHashSet()
+                val existingNames = currentPool
+                    .map { ChannelDeduplicator.canonicalNameKey(it.name) }
+                    .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
+                    .toHashSet()
 
-            val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
-            parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
-                mirrorUpdates.getOrPut(k) { mutableListOf() }.addAll(urls)
-            }
-            val mapped = parsed.mapIndexedNotNull { idx, entity ->
-                val urlKey = ChannelDeduplicator.normalizeStreamUrl(entity.streamUrl)
-                val nameKey = ChannelDeduplicator.canonicalNameKey(entity.name)
-                if (urlKey.isNotEmpty() && !existingUrls.add(urlKey)) return@mapIndexedNotNull null
-                if (!ChannelDeduplicator.isGenericPlaceholderName(nameKey) && !existingNames.add(nameKey)) {
-                    mirrorUpdates.getOrPut(nameKey) { mutableListOf() }.add(entity.streamUrl)
-                    return@mapIndexedNotNull null
+                val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
+                parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
+                    mirrorUpdates.getOrPut(k) { mutableListOf() }.addAll(urls)
                 }
-                val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
-                    .getOrDefault(defaultCategory)
-                val finalCategory = if (parsedCategory == ChannelCategory.ENTERTAINMENT) {
-                    defaultCategory
-                } else {
-                    parsedCategory
-                }
-                val baseChannel = TvChannel(
-                    id = "pub_${feedKey}_${idx + 1}",
-                    number = (700 + preloadedPublicChannelsFlow.value.size + idx + 1).toString(),
-                    name = entity.name,
-                    category = finalCategory,
-                    country = entity.country,
-                    language = languageLabel,
-                    streamUrl = entity.streamUrl,
-                    logoUrl = entity.logoUrl,
-                    currentProgram = "Señal en vivo • ${finalCategory.labelEs}",
-                    isLive = true
-                )
-                ChannelLogoResolver.enrichChannel(
-                    baseChannel.copy(
-                        countryCode = CatalogCountryExtensions.inferChannelCountryCode(baseChannel)
+                val baseIndex = preloadedPublicChannelsFlow.value.size
+                val mapped = parsed.mapIndexedNotNull { idx, entity ->
+                    val urlKey = ChannelDeduplicator.normalizeStreamUrl(entity.streamUrl)
+                    val nameKey = ChannelDeduplicator.canonicalNameKey(entity.name)
+                    if (urlKey.isNotEmpty() && !existingUrls.add(urlKey)) return@mapIndexedNotNull null
+                    if (!ChannelDeduplicator.isGenericPlaceholderName(nameKey) && !existingNames.add(nameKey)) {
+                        mirrorUpdates.getOrPut(nameKey) { mutableListOf() }.add(entity.streamUrl)
+                        return@mapIndexedNotNull null
+                    }
+                    val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
+                        .getOrDefault(defaultCategory)
+                    val finalCategory = if (parsedCategory == ChannelCategory.ENTERTAINMENT) {
+                        defaultCategory
+                    } else {
+                        parsedCategory
+                    }
+                    val baseChannel = TvChannel(
+                        id = "pub_${feedKey}_${idx + 1}",
+                        number = (700 + baseIndex + idx + 1).toString(),
+                        name = entity.name,
+                        category = finalCategory,
+                        country = entity.country,
+                        language = languageLabel,
+                        streamUrl = entity.streamUrl,
+                        logoUrl = entity.logoUrl,
+                        currentProgram = "Señal en vivo • ${finalCategory.labelEs}",
+                        isLive = true
                     )
-                )
+                    ChannelLogoResolver.enrichChannel(
+                        baseChannel.copy(
+                            countryCode = CatalogCountryExtensions.inferChannelCountryCode(baseChannel)
+                        )
+                    )
+                }
+                if (mirrorUpdates.isNotEmpty()) {
+                    recordMirrors(mirrorUpdates)
+                }
+                if (mapped.isNotEmpty()) {
+                    preloadedPublicChannelsFlow.update { existing ->
+                        ChannelDeduplicator.deduplicate(existing + mapped)
+                    }
+                }
+                mapped.size
             }
-            if (mirrorUpdates.isNotEmpty()) {
-                recordMirrors(mirrorUpdates)
-            }
-            if (mapped.isNotEmpty()) {
-                preloadedPublicChannelsFlow.value =
-                    ChannelDeduplicator.deduplicate(preloadedPublicChannelsFlow.value + mapped)
-            }
-            mapped.size
         }
     }
 
@@ -658,11 +672,13 @@ class VexoraRepository(
 
     private fun recordMirrors(updates: Map<String, List<String>>) {
         if (updates.isEmpty()) return
-        val current = extraMirrorsByCanonicalNameFlow.value.toMutableMap()
-        updates.forEach { (key, urls) ->
-            val merged = ((current[key] ?: emptyList()) + urls).distinct().take(6)
-            current[key] = merged
+        extraMirrorsByCanonicalNameFlow.update { existing ->
+            val current = existing.toMutableMap()
+            updates.forEach { (key, urls) ->
+                val merged = ((current[key] ?: emptyList()) + urls).distinct().take(6)
+                current[key] = merged
+            }
+            current
         }
-        extraMirrorsByCanonicalNameFlow.value = current
     }
 }

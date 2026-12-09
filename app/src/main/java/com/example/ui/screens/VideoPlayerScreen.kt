@@ -431,9 +431,11 @@ fun VideoPlayerScreen(
         exoPlayer.addListener(listener)
 
         onDispose {
-            onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
-            exoPlayer.removeListener(listener)
-            exoPlayer.release()
+            runCatching {
+                onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+            }
+            runCatching { exoPlayer.removeListener(listener) }
+            runCatching { exoPlayer.release() }
         }
     }
 
@@ -443,9 +445,10 @@ fun VideoPlayerScreen(
         var stalledSeconds = 0
         while (true) {
             delay(1_000L)
-            val posMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val posMs = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+            val playerPlaying = runCatching { exoPlayer.isPlaying }.getOrDefault(false)
             if (isChannel && !userPaused && errorMessage == null) {
-                val frameFrozen = isBuffering || !exoPlayer.isPlaying || (lastObservedPosMs >= 0L && posMs == lastObservedPosMs)
+                val frameFrozen = isBuffering || !playerPlaying || (lastObservedPosMs >= 0L && posMs == lastObservedPosMs)
                 if (frameFrozen) {
                     stalledSeconds++
                     if (stalledSeconds >= 9 && StreamResilienceEngine.hasNetworkConnection(context)) {
@@ -461,9 +464,11 @@ fun VideoPlayerScreen(
                         } else {
                             isRecoveringSignal = true
                             recoveryHint = "Refrescando señal en vivo…"
-                            exoPlayer.seekToDefaultPosition()
-                            exoPlayer.prepare()
-                            exoPlayer.playWhenReady = true
+                            runCatching {
+                                exoPlayer.seekToDefaultPosition()
+                                exoPlayer.prepare()
+                                exoPlayer.playWhenReady = true
+                            }
                         }
                     }
                 } else {
@@ -482,10 +487,14 @@ fun VideoPlayerScreen(
         if (cm == null) {
             onDispose {}
         } else {
+            var disposed = false
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
+                    if (disposed) return
                     hostView.post {
-                        if (errorMessage != null || exoPlayer.playbackState == Player.STATE_IDLE) {
+                        if (disposed || !hostView.isAttachedToWindow) return@post
+                        val idle = runCatching { exoPlayer.playbackState == Player.STATE_IDLE }.getOrDefault(false)
+                        if (errorMessage != null || idle) {
                             errorMessage = null
                             isRecoveringSignal = true
                             recoveryHint = "Red recuperada • Conectando…"
@@ -499,6 +508,7 @@ fun VideoPlayerScreen(
                 .build()
             runCatching { cm.registerNetworkCallback(request, callback) }
             onDispose {
+                disposed = true
                 runCatching { cm.unregisterNetworkCallback(callback) }
             }
         }
@@ -508,8 +518,8 @@ fun VideoPlayerScreen(
     LaunchedEffect(exoPlayer, currentItemId) {
         var tick = 0
         while (true) {
-            currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-            val dur = exoPlayer.duration
+            currentPositionMs = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(currentPositionMs)
+            val dur = runCatching { exoPlayer.duration }.getOrDefault(-1L)
             if (dur > 0L) durationMs = dur
             tick++
             if (tick % 5 == 0 && !isChannel && currentPositionMs > 0L) {
@@ -531,22 +541,26 @@ fun VideoPlayerScreen(
     DisposableEffect(isFullscreen) {
         val window = activity?.window
         if (activity != null && window != null) {
-            val controller = WindowCompat.getInsetsController(window, window.decorView)
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (isFullscreen) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                controller.hide(WindowInsetsCompat.Type.systemBars())
-            } else {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                controller.show(WindowInsetsCompat.Type.systemBars())
+            runCatching {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (isFullscreen) {
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                }
             }
         }
         onDispose {
             if (activity != null && activity.window != null) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-                    .show(WindowInsetsCompat.Type.systemBars())
+                runCatching {
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                        .show(WindowInsetsCompat.Type.systemBars())
+                }
             }
         }
     }

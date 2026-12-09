@@ -233,7 +233,8 @@ fun LiveTvScreen(
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.testTag("category_chips_row")
         ) {
             items(ChannelCategory.entries) { category ->
                 val selected = uiState.selectedCategory == category
@@ -645,7 +646,7 @@ fun LiveTvScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(channels, key = { it.id }) { channel ->
+                    items(channels.distinctBy { it.id }, key = { it.id }) { channel ->
                         ChannelCard(
                             channel = channel,
                             isFavorite = uiState.favoriteIds.contains(channel.id),

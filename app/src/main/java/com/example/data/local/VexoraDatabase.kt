@@ -51,6 +51,7 @@ abstract class VexoraDatabase : RoomDatabase() {
                     "vexora_tv_db"
                 )
                     .addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigrationOnDowngrade(true)
                     .build()
                     .also { INSTANCE = it }
             }

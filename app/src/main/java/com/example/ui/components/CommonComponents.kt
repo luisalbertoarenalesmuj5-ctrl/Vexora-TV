@@ -280,7 +280,7 @@ fun VexoraTopBar(
                         )
                     } else if (!userEmail.isNullOrBlank()) {
                         Text(
-                            text = userEmail.first().uppercaseChar().toString(),
+                            text = userEmail.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V",
                             style = MaterialTheme.typography.titleMedium,
                             color = VexoraCyan
                         )

@@ -4,6 +4,7 @@ import com.example.data.local.CustomChannelEntity
 import com.example.model.ChannelCategory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.UUID
@@ -16,11 +17,36 @@ data class M3uParseOutput(
 
 class M3uPlaylistFetcher {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    companion object {
+        private const val MAX_M3U_BYTES = 5 * 1024 * 1024L
+        private const val MAX_SCANNED_CHANNELS_PRIORITY = 4_500
+
+        private val sharedDispatcher = Dispatcher().apply {
+            maxRequests = 8
+            maxRequestsPerHost = 3
+        }
+
+        private val sharedClient = OkHttpClient.Builder()
+            .dispatcher(sharedDispatcher)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(16, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+
+        private val attrLogoRegex = Regex("""tvg-logo="([^"]*)"""", RegexOption.IGNORE_CASE)
+        private val attrGroupRegex = Regex("""group-title="([^"]*)"""", RegexOption.IGNORE_CASE)
+        private val attrCountryRegex = Regex("""tvg-country="([^"]*)"""", RegexOption.IGNORE_CASE)
+        private val attrTvgIdRegex = Regex("""tvg-id="([^"]*)"""", RegexOption.IGNORE_CASE)
+        private val attrTvgNameRegex = Regex("""tvg-name="([^"]*)"""", RegexOption.IGNORE_CASE)
+
+        private val attributeRegexMap = mapOf(
+            "tvg-logo" to attrLogoRegex,
+            "group-title" to attrGroupRegex,
+            "tvg-country" to attrCountryRegex,
+            "tvg-id" to attrTvgIdRegex,
+            "tvg-name" to attrTvgNameRegex
+        )
+    }
 
     suspend fun fetchAndParse(
         playlistId: String,
@@ -47,16 +73,29 @@ class M3uPlaylistFetcher {
                 .header("User-Agent", "VexoraTV/1.0 Android")
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            sharedClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     throw IllegalStateException("Error HTTP ${response.code} al cargar la lista")
                 }
-                val body = response.body?.string()
+                val rawBody = response.body
                     ?: throw IllegalStateException("La lista M3U está vacía")
+                val source = rawBody.source()
+                val peek = source.peek()
+                val bodyText = buildString {
+                    var bytesRead = 0L
+                    while (bytesRead < MAX_M3U_BYTES) {
+                        val line = peek.readUtf8Line() ?: break
+                        bytesRead += line.length + 1L
+                        append(line).append('\n')
+                    }
+                }
+                if (bodyText.isBlank()) {
+                    throw IllegalStateException("La lista M3U está vacía")
+                }
 
                 val parsed = parseM3uContentWithMirrors(
                     playlistId = playlistId,
-                    content = body,
+                    content = bodyText,
                     maxChannels = maxChannels,
                     skipGeoBlocked = skipGeoBlocked,
                     prioritizeSports = prioritizeSports,
@@ -111,8 +150,15 @@ class M3uPlaylistFetcher {
         var pendingCountry: String? = null
         var pendingTvgId: String? = null
 
+        var scannedStreams = 0
         var index = 0
-        while (index < lines.size && (hasPriorityMode || prioritized.size < maxChannels)) {
+        while (index < lines.size &&
+            if (hasPriorityMode) {
+                prioritized.size < maxChannels && scannedStreams < MAX_SCANNED_CHANNELS_PRIORITY
+            } else {
+                prioritized.size < maxChannels
+            }
+        ) {
             val line = lines[index]
             if (line.startsWith("#EXTINF", ignoreCase = true)) {
                 pendingLogo = extractAttribute(line, "tvg-logo")
@@ -129,6 +175,7 @@ class M3uPlaylistFetcher {
                     extractAttribute(line, "tvg-name") ?: "Canal ${prioritized.size + secondary.size + 1}"
                 }
             } else if (!line.startsWith("#")) {
+                scannedStreams++
                 if (line.startsWith("http://", ignoreCase = true) ||
                     line.startsWith("https://", ignoreCase = true)
                 ) {
@@ -234,7 +281,8 @@ class M3uPlaylistFetcher {
     }
 
     private fun extractAttribute(line: String, key: String): String? {
-        val regex = Regex("""$key="([^"]*)"""", RegexOption.IGNORE_CASE)
+        val regex = attributeRegexMap[key.lowercase()]
+            ?: Regex("""${Regex.escape(key)}="([^"]*)"""", RegexOption.IGNORE_CASE)
         return regex.find(line)?.groupValues?.getOrNull(1)?.trim()
     }
 

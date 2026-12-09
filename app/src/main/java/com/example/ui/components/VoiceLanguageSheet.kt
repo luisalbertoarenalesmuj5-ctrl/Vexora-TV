@@ -87,18 +87,20 @@ fun VoiceLanguageSheet(
 
     DisposableEffect(context) {
         var engineRef: TextToSpeech? = null
-        engineRef = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
-                availableTtsVoices = runCatching {
-                    engineRef?.voices?.toList().orEmpty()
-                }.getOrDefault(emptyList())
+        engineRef = runCatching {
+            TextToSpeech(context) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    ttsReady = true
+                    availableTtsVoices = runCatching {
+                        engineRef?.voices?.toList().orEmpty()
+                    }.getOrDefault(emptyList())
+                }
             }
-        }
+        }.getOrNull()
         ttsEngine = engineRef
         onDispose {
-            engineRef?.stop()
-            engineRef?.shutdown()
+            runCatching { engineRef?.stop() }
+            runCatching { engineRef?.shutdown() }
             ttsEngine = null
         }
     }
