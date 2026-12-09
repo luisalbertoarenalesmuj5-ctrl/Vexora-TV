@@ -354,7 +354,7 @@ fun SeriesDetailScreen(
             }
         }
 
-        items(series.episodes, key = { it.id }) { episode ->
+        items(series.episodes.distinctBy { it.id }, key = { it.id }) { episode ->
             val progress = historyByEpisode[episode.id]
             EpisodeRowCard(
                 episode = episode,
@@ -380,7 +380,7 @@ fun SeriesDetailScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(similarSeries, key = { "sim_${it.id}" }) { other ->
+                        items(similarSeries.distinctBy { it.id }, key = { "sim_${it.id}" }) { other ->
                             SeriesPosterCard(
                                 series = other,
                                 onClick = { onOpenSeries(other) },

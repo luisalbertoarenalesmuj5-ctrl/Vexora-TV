@@ -251,7 +251,7 @@ class VexoraRepository(
             page = page,
             genreFilter = genre,
             rows = 100
-        ).map { pageResult ->
+        ).mapCatching { pageResult ->
             stateMutationMutex.withLock {
                 if (pageResult.totalAvailable > archiveTotalFlow.value) {
                     archiveTotalFlow.value = pageResult.totalAvailable
@@ -270,7 +270,7 @@ class VexoraRepository(
         return archiveFetcher.searchPublicDomainSeries(
             searchTerm = query,
             rows = 35
-        ).map { pageResult ->
+        ).mapCatching { pageResult ->
             stateMutationMutex.withLock {
                 val existingIds = (curatedSeries.map { it.id } + archiveSeriesFlow.value.map { it.id }).toSet()
                 val newItems = pageResult.items.filter { it.id !in existingIds }
@@ -298,7 +298,7 @@ class VexoraRepository(
             skipGeoBlocked = true,
             prioritizeSports = prioritizeSports,
             prioritizeCategory = prioritizeCategory
-        ).map { parsedOutput ->
+        ).mapCatching { parsedOutput ->
             stateMutationMutex.withLock {
                 val parsed = parsedOutput.channels
                 val currentPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
@@ -397,7 +397,9 @@ class VexoraRepository(
                         )
                     }
                 )
-                countryLiveChannelsFlow.value = countryLiveChannelsFlow.value + (country.code to mapped)
+                stateMutationMutex.withLock {
+                    countryLiveChannelsFlow.update { it + (country.code to mapped) }
+                }
             }
         }
 
@@ -405,21 +407,25 @@ class VexoraRepository(
             country = country,
             page = page,
             rows = 40
-        ).map { pageResult ->
-            if (pageResult.totalAvailable > archiveTotalFlow.value) {
-                archiveTotalFlow.value = pageResult.totalAvailable
-            }
-            val fetchedById = pageResult.items.associateBy { it.id }
-            val updatedExisting = archiveSeriesFlow.value.map { existing ->
-                if (existing.id in fetchedById && existing.countryCode == "all") {
-                    existing.copy(countryCode = country.code)
-                } else {
-                    existing
+        ).mapCatching { pageResult ->
+            stateMutationMutex.withLock {
+                if (pageResult.totalAvailable > archiveTotalFlow.value) {
+                    archiveTotalFlow.value = pageResult.totalAvailable
+                }
+                val fetchedById = pageResult.items.associateBy { it.id }
+                archiveSeriesFlow.update { current ->
+                    val updatedExisting = current.map { existing ->
+                        if (existing.id in fetchedById && existing.countryCode == "all") {
+                            existing.copy(countryCode = country.code)
+                        } else {
+                            existing
+                        }
+                    }
+                    val existingIds = (curatedSeries.map { it.id } + updatedExisting.map { it.id }).toSet()
+                    val newItems = pageResult.items.filter { it.id !in existingIds }
+                    updatedExisting + newItems
                 }
             }
-            val existingIds = (curatedSeries.map { it.id } + updatedExisting.map { it.id }).toSet()
-            val newItems = pageResult.items.filter { it.id !in existingIds }
-            archiveSeriesFlow.value = updatedExisting + newItems
         }
     }
 
@@ -432,20 +438,25 @@ class VexoraRepository(
             seriesId = target.id,
             identifier = identifier,
             fallbackTitle = target.title
-        ).map { resolvedEpisodes ->
-            val isCurated = curatedSeries.any { it.id == seriesId }
-            if (isCurated) {
-                resolvedCuratedFlow.value = resolvedCuratedFlow.value + (seriesId to resolvedEpisodes)
-            } else {
-                archiveSeriesFlow.value = archiveSeriesFlow.value.map { item ->
-                    if (item.id == seriesId) {
-                        item.copy(
-                            episodes = resolvedEpisodes,
-                            episodesLoaded = true,
-                            creator = "Archive.org • ${resolvedEpisodes.size} ep."
-                        )
-                    } else {
-                        item
+        ).mapCatching { resolvedEpisodes ->
+            if (resolvedEpisodes.isEmpty()) return@mapCatching
+            stateMutationMutex.withLock {
+                val isCurated = curatedSeries.any { it.id == seriesId }
+                if (isCurated) {
+                    resolvedCuratedFlow.update { it + (seriesId to resolvedEpisodes) }
+                } else {
+                    archiveSeriesFlow.update { current ->
+                        current.map { item ->
+                            if (item.id == seriesId) {
+                                item.copy(
+                                    episodes = resolvedEpisodes,
+                                    episodesLoaded = true,
+                                    creator = "Archive.org • ${resolvedEpisodes.size} ep."
+                                )
+                            } else {
+                                item
+                            }
+                        }
                     }
                 }
             }
@@ -555,7 +566,7 @@ class VexoraRepository(
             maxChannels = 450,
             skipGeoBlocked = true,
             prioritizeSports = true
-        ).map { parsedOutput ->
+        ).mapCatching { parsedOutput ->
             val parsedChannels = parsedOutput.channels
             val existingPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
             val existingUrls = existingPool
@@ -610,13 +621,11 @@ class VexoraRepository(
         }
     }
 
-    suspend fun deletePlaylist(playlistId: String): Result<Unit> {
+    suspend fun deletePlaylist(playlistId: String): Result<Unit> = runCatching {
         dao.deleteChannelsForPlaylist(playlistId)
         dao.deletePlaylist(playlistId)
-        return if (cloudSync != null && !currentUserId.isNullOrBlank()) {
-            cloudSync.deletePlaylist(currentUserId, playlistId)
-        } else {
-            Result.success(Unit)
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.deletePlaylist(currentUserId, playlistId).getOrThrow()
         }
     }
 

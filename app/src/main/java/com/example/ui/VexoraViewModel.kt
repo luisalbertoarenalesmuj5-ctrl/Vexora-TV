@@ -29,6 +29,8 @@ import com.example.model.WatchProgress
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -239,16 +241,24 @@ class VexoraViewModel(
     private val preloadSemaphore = Semaphore(4)
     private var archiveSearchJob: Job? = null
 
+    private val bgExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        if (throwable is CancellationException) throw throwable
+        Log.e("VexoraVM", "Recovered background coroutine exception", throwable)
+    }
+
+    private fun safeLaunch(block: suspend CoroutineScope.() -> Unit): Job =
+        viewModelScope.launch(bgExceptionHandler, block = block)
+
     init {
         if (currentUser != null) {
-            viewModelScope.launch {
+            safeLaunch {
                 repository.syncUserProfile(currentUser).onFailure { err ->
                     cloudErrorState.value = err.localizedMessage ?: "No se pudo sincronizar el perfil"
                 }
             }
         }
         // Let the first Compose frame settle before launching throttled background catalog preloads
-        viewModelScope.launch {
+        safeLaunch {
             delay(350L)
             preloadInitialCatalog()
             preloadPublicChannels()
@@ -286,7 +296,7 @@ class VexoraViewModel(
             PublicFeedSpec("fra", "https://iptv-org.github.io/iptv/languages/fra.m3u", ChannelCategory.ENTERTAINMENT, "Francés", 100)
         )
         feeds.forEach { spec ->
-            viewModelScope.launch {
+            safeLaunch {
                 preloadSemaphore.withPermit {
                     repository.loadPublicChannelFeed(
                         feedKey = spec.key,
@@ -305,7 +315,7 @@ class VexoraViewModel(
     private fun preloadInitialCatalog() {
         val horrorPageChunks = listOf(1..5, 6..10, 11..15)
         horrorPageChunks.forEach { range ->
-            viewModelScope.launch {
+            safeLaunch {
                 preloadSemaphore.withPermit {
                     for (page in range) {
                         repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.HORROR)
@@ -323,7 +333,7 @@ class VexoraViewModel(
         }
         val actionPageChunks = listOf(1..5, 6..10)
         actionPageChunks.forEach { range ->
-            viewModelScope.launch {
+            safeLaunch {
                 preloadSemaphore.withPermit {
                     for (page in range) {
                         repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.ACTION)
@@ -348,7 +358,7 @@ class VexoraViewModel(
             SeriesGenre.DOCUMENTARY to 2
         )
         otherGenresToLoad.forEach { (genre, pageCount) ->
-            viewModelScope.launch {
+            safeLaunch {
                 preloadSemaphore.withPermit {
                     for (offset in 1..pageCount) {
                         val page = (genrePageMap[genre] ?: 0) + 1
@@ -506,7 +516,7 @@ class VexoraViewModel(
     fun checkForAppUpdates(context: Context) {
         if (appUpdateStateFlow.value is AppUpdateUiState.Checking) return
         val appContext = context.applicationContext
-        viewModelScope.launch {
+        safeLaunch {
             appUpdateStateFlow.value = AppUpdateUiState.Checking
             appUpdateChecker.checkForUpdates(appContext)
                 .onSuccess { result ->
@@ -554,7 +564,7 @@ class VexoraViewModel(
         UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
 
         val versionName = currentState.info.remoteVersionName
-        viewModelScope.launch {
+        safeLaunch {
             appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Downloading(
                 downloadedBytes = 0L,
                 totalBytes = 0L,
@@ -586,7 +596,7 @@ class VexoraViewModel(
 
     fun saveDownloadedApkToUri(context: Context, localFilePath: String, targetUri: Uri) {
         val appContext = context.applicationContext
-        viewModelScope.launch {
+        safeLaunch {
             appUpdateChecker.copyLocalApkToUri(appContext, localFilePath, targetUri)
                 .onSuccess {
                     archiveUiState.update {
@@ -636,19 +646,22 @@ class VexoraViewModel(
     fun selectCountry(country: CountryRegion) {
         selectedCountryFlow.value = country
         if (country == CountryRegion.ALL) return
-        viewModelScope.launch {
+        safeLaunch {
             isLoadingCountryFlow.value = true
-            val page = (countryPageMap[country] ?: 0).coerceAtLeast(1)
-            repository.loadCountryCatalog(country = country, page = page)
-                .onSuccess {
-                    if ((countryPageMap[country] ?: 0) == 0) {
-                        countryPageMap[country] = 1
+            try {
+                val page = (countryPageMap[country] ?: 0).coerceAtLeast(1)
+                repository.loadCountryCatalog(country = country, page = page)
+                    .onSuccess {
+                        if ((countryPageMap[country] ?: 0) == 0) {
+                            countryPageMap[country] = 1
+                        }
                     }
-                }
-                .onFailure { err ->
-                    Log.w("VexoraVM", "Error loading country catalog for ${country.code}", err)
-                }
-            isLoadingCountryFlow.value = false
+                    .onFailure { err ->
+                        Log.w("VexoraVM", "Error loading country catalog for ${country.code}", err)
+                    }
+            } finally {
+                isLoadingCountryFlow.value = false
+            }
         }
     }
 
@@ -682,7 +695,7 @@ class VexoraViewModel(
         archiveSearchJob?.cancel()
         val trimmed = query.trim()
         if (trimmed.length >= 3) {
-            archiveSearchJob = viewModelScope.launch {
+            archiveSearchJob = safeLaunch {
                 delay(450L)
                 performArchiveSearch(trimmed)
             }
@@ -695,18 +708,21 @@ class VexoraViewModel(
         val trimmed = searchQuery.value.trim()
         if (trimmed.length < 2) return
         archiveSearchJob?.cancel()
-        archiveSearchJob = viewModelScope.launch {
+        archiveSearchJob = safeLaunch {
             performArchiveSearch(trimmed)
         }
     }
 
     private suspend fun performArchiveSearch(query: String) {
         archiveUiState.update { it.copy(isSearchingArchive = true) }
-        repository.searchArchiveSeries(query)
-            .onFailure { err ->
-                Log.w("VexoraVM", "Archive search failed for $query", err)
-            }
-        archiveUiState.update { it.copy(isSearchingArchive = false) }
+        try {
+            repository.searchArchiveSeries(query)
+                .onFailure { err ->
+                    Log.w("VexoraVM", "Archive search failed for $query", err)
+                }
+        } finally {
+            archiveUiState.update { it.copy(isSearchingArchive = false) }
+        }
     }
 
     fun loadMoreArchiveSeries(
@@ -714,72 +730,81 @@ class VexoraViewModel(
         silentOnFailure: Boolean = false
     ) {
         if (archiveUiState.value.isLoadingSeries) return
-        viewModelScope.launch {
+        safeLaunch {
             archiveUiState.update { it.copy(isLoadingSeries = true) }
-            val activeCountry = selectedCountryFlow.value
-            if (activeCountry != CountryRegion.ALL) {
-                val nextCountryPage = (countryPageMap[activeCountry] ?: 1) + 1
-                repository.loadCountryCatalog(country = activeCountry, page = nextCountryPage)
-                    .onSuccess { countryPageMap[activeCountry] = nextCountryPage }
-            }
-            val targetGenre = if (genre == SeriesGenre.ALL) {
-                val hPage = genrePageMap[SeriesGenre.HORROR] ?: 0
-                val aPage = genrePageMap[SeriesGenre.ACTION] ?: 0
-                if (aPage <= hPage) SeriesGenre.ACTION else SeriesGenre.HORROR
-            } else {
-                genre
-            }
-            val nextPage = (genrePageMap[targetGenre] ?: 0) + 1
-            repository.loadArchiveSeriesPage(page = nextPage, genre = targetGenre)
-                .onSuccess { addedCount ->
-                    genrePageMap[targetGenre] = nextPage
-                    val totalPages = genrePageMap.values.sum()
-                    val msg = if (!silentOnFailure) {
-                        if (addedCount > 0) {
-                            "Se agregaron $addedCount series gratis al catálogo"
-                        } else {
-                            "Catálogo al día con las series abiertas"
-                        }
-                    } else null
-                    archiveUiState.update {
-                        it.copy(
-                            isLoadingSeries = false,
-                            pagesLoaded = totalPages,
-                            statusMessage = msg
-                        )
-                    }
+            try {
+                val activeCountry = selectedCountryFlow.value
+                if (activeCountry != CountryRegion.ALL) {
+                    val nextCountryPage = (countryPageMap[activeCountry] ?: 1) + 1
+                    repository.loadCountryCatalog(country = activeCountry, page = nextCountryPage)
+                        .onSuccess { countryPageMap[activeCountry] = nextCountryPage }
                 }
-                .onFailure { err ->
-                    Log.w("VexoraVM", "Error loading Archive.org page $nextPage", err)
-                    archiveUiState.update {
-                        it.copy(
-                            isLoadingSeries = false,
-                            statusMessage = if (silentOnFailure) {
-                                null
+                val targetGenre = if (genre == SeriesGenre.ALL) {
+                    val hPage = genrePageMap[SeriesGenre.HORROR] ?: 0
+                    val aPage = genrePageMap[SeriesGenre.ACTION] ?: 0
+                    if (aPage <= hPage) SeriesGenre.ACTION else SeriesGenre.HORROR
+                } else {
+                    genre
+                }
+                val nextPage = (genrePageMap[targetGenre] ?: 0) + 1
+                repository.loadArchiveSeriesPage(page = nextPage, genre = targetGenre)
+                    .onSuccess { addedCount ->
+                        genrePageMap[targetGenre] = nextPage
+                        val totalPages = genrePageMap.values.sum()
+                        val msg = if (!silentOnFailure) {
+                            if (addedCount > 0) {
+                                "Se agregaron $addedCount series gratis al catálogo"
                             } else {
-                                err.localizedMessage ?: "No se pudieron cargar más series gratis"
+                                "Catálogo al día con las series abiertas"
                             }
-                        )
+                        } else null
+                        archiveUiState.update {
+                            it.copy(
+                                isLoadingSeries = false,
+                                pagesLoaded = totalPages,
+                                statusMessage = msg
+                            )
+                        }
                     }
-                }
+                    .onFailure { err ->
+                        Log.w("VexoraVM", "Error loading Archive.org page $nextPage", err)
+                        archiveUiState.update {
+                            it.copy(
+                                isLoadingSeries = false,
+                                statusMessage = if (silentOnFailure) {
+                                    null
+                                } else {
+                                    err.localizedMessage ?: "No se pudieron cargar más series gratis"
+                                }
+                            )
+                        }
+                    }
+            } catch (err: Exception) {
+                if (err is CancellationException) throw err
+                Log.w("VexoraVM", "Unexpected failure loading more archive series", err)
+                archiveUiState.update { it.copy(isLoadingSeries = false) }
+            }
         }
     }
 
     fun ensureSeriesEpisodesLoaded(seriesId: String) {
         val target = repository.getSeriesById(seriesId) ?: return
         if (target.archiveIdentifier == null || target.episodesLoaded) return
-        viewModelScope.launch {
+        safeLaunch {
             archiveUiState.update { it.copy(isLoadingEpisodes = true) }
-            repository.resolveArchiveEpisodes(seriesId)
-                .onFailure { err ->
-                    Log.w("VexoraVM", "Could not expand episodes for $seriesId", err)
-                }
-            archiveUiState.update { it.copy(isLoadingEpisodes = false) }
+            try {
+                repository.resolveArchiveEpisodes(seriesId)
+                    .onFailure { err ->
+                        Log.w("VexoraVM", "Could not expand episodes for $seriesId", err)
+                    }
+            } finally {
+                archiveUiState.update { it.copy(isLoadingEpisodes = false) }
+            }
         }
     }
 
     fun toggleChannelFavorite(channel: TvChannel) {
-        viewModelScope.launch {
+        safeLaunch {
             val currentlyFav = uiState.value.favoriteIds.contains(channel.id)
             repository.toggleFavorite(
                 itemId = channel.id,
@@ -794,7 +819,7 @@ class VexoraViewModel(
     }
 
     fun toggleSeriesFavorite(series: TvSeries) {
-        viewModelScope.launch {
+        safeLaunch {
             val currentlyFav = uiState.value.favoriteIds.contains(series.id)
             repository.toggleFavorite(
                 itemId = series.id,
@@ -809,7 +834,7 @@ class VexoraViewModel(
     }
 
     fun removeFavorite(favorite: FavoriteEntity) {
-        viewModelScope.launch {
+        safeLaunch {
             repository.toggleFavorite(
                 itemId = favorite.itemId,
                 itemType = favorite.itemType,
@@ -823,7 +848,7 @@ class VexoraViewModel(
     }
 
     fun loadPublicSpanishChannels() {
-        viewModelScope.launch {
+        safeLaunch {
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
             val extraFeeds = listOf(
@@ -867,7 +892,7 @@ class VexoraViewModel(
     }
 
     fun loadHorrorAndSeriesIptv() {
-        viewModelScope.launch {
+        safeLaunch {
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
             val targetedFeeds = listOf(
@@ -901,7 +926,7 @@ class VexoraViewModel(
     }
 
     fun saveChannelWatch(channel: TvChannel) {
-        viewModelScope.launch {
+        safeLaunch {
             repository.saveWatchProgress(
                 itemId = channel.id,
                 itemType = "CHANNEL",
@@ -921,7 +946,7 @@ class VexoraViewModel(
         positionMs: Long,
         durationMs: Long
     ) {
-        viewModelScope.launch {
+        safeLaunch {
             repository.saveWatchProgress(
                 itemId = episode.id,
                 itemType = "EPISODE",
@@ -936,7 +961,7 @@ class VexoraViewModel(
     }
 
     fun clearHistory() {
-        viewModelScope.launch {
+        safeLaunch {
             repository.clearHistory()
         }
     }

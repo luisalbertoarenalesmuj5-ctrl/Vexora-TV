@@ -80,16 +80,17 @@ fun VoiceLanguageSheet(
     onSelectAudioTrack: (AudioTrackOption) -> Unit,
     onResetAll: () -> Unit
 ) {
-    val context = LocalContext.current
+    val context = LocalContext.current.applicationContext
     var ttsReady by remember { mutableStateOf(false) }
     var ttsEngine by remember { mutableStateOf<TextToSpeech?>(null) }
     var availableTtsVoices by remember { mutableStateOf<List<Voice>>(emptyList()) }
 
     DisposableEffect(context) {
+        var disposed = false
         var engineRef: TextToSpeech? = null
         engineRef = runCatching {
             TextToSpeech(context) { status ->
-                if (status == TextToSpeech.SUCCESS) {
+                if (!disposed && status == TextToSpeech.SUCCESS) {
                     ttsReady = true
                     availableTtsVoices = runCatching {
                         engineRef?.voices?.toList().orEmpty()
@@ -99,6 +100,7 @@ fun VoiceLanguageSheet(
         }.getOrNull()
         ttsEngine = engineRef
         onDispose {
+            disposed = true
             runCatching { engineRef?.stop() }
             runCatching { engineRef?.shutdown() }
             ttsEngine = null
@@ -386,22 +388,24 @@ fun VoiceLanguageSheet(
                             onClick = {
                                 val engine = ttsEngine ?: return@Button
                                 if (!ttsReady) return@Button
-                                val locale = Locale.forLanguageTag(selectedLang.localeTag)
-                                engine.language = locale
-                                val chosenVoiceName = settings.activeTtsVoiceName(selectedLang)
-                                if (chosenVoiceName != null) {
-                                    matchingTtsVoices.find { it.name == chosenVoiceName }?.let {
-                                        engine.voice = it
+                                runCatching {
+                                    val locale = Locale.forLanguageTag(selectedLang.localeTag)
+                                    engine.language = locale
+                                    val chosenVoiceName = settings.activeTtsVoiceName(selectedLang)
+                                    if (chosenVoiceName != null) {
+                                        matchingTtsVoices.find { it.name == chosenVoiceName }?.let {
+                                            engine.voice = it
+                                        }
                                     }
+                                    engine.setPitch(activePreset.pitch.coerceIn(0.5f, 2.0f))
+                                    engine.setSpeechRate(1.0f)
+                                    val sampleText = buildSampleSpeech(
+                                        lang = selectedLang,
+                                        title = videoTitle,
+                                        subtitle = videoSubtitle
+                                    )
+                                    engine.speak(sampleText, TextToSpeech.QUEUE_FLUSH, null, "vexora_voice_preview")
                                 }
-                                engine.setPitch(activePreset.pitch)
-                                engine.setSpeechRate(1.0f)
-                                val sampleText = buildSampleSpeech(
-                                    lang = selectedLang,
-                                    title = videoTitle,
-                                    subtitle = videoSubtitle
-                                )
-                                engine.speak(sampleText, TextToSpeech.QUEUE_FLUSH, null, "vexora_voice_preview")
                             },
                             enabled = ttsReady,
                             colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),

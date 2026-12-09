@@ -181,7 +181,7 @@ private fun FavoritesTabContent(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(favorites, key = { it.itemId }) { fav ->
+            items(favorites.distinctBy { it.itemId }, key = { it.itemId }) { fav ->
                 val matchedChannel = if (fav.itemType == "CHANNEL") {
                     channels.find { it.id == fav.itemId }
                 } else {
@@ -308,7 +308,7 @@ private fun HistoryTabContent(
                     }
                 }
             }
-            items(history, key = { it.itemId }) { item ->
+            items(history.distinctBy { it.itemId }, key = { it.itemId }) { item ->
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -13,12 +13,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.CatalogDataSource
 import com.example.data.M3uPlaylistFetcher
 import com.example.model.ChannelCategory
+import com.example.model.CloudFavorite
+import com.example.model.CloudPlaylist
+import com.example.model.CloudUserProfile
+import com.example.model.CloudWatchHistory
 import com.example.model.SeriesGenre
 import com.example.ui.VexoraUiState
-import com.example.ui.screens.HomeScreen
-import com.example.ui.screens.LiveTvScreen
-import com.example.ui.screens.SeriesScreen
-import com.example.ui.theme.VexoraTvTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,6 +48,35 @@ class MainActivityUiStressTest {
         // Home screen renders
         composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
 
+        // Open Account dialog & close it
+        composeRule.onNodeWithTag("top_account_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("account_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Open Country Picker & toggle Spain then back to Global
+        composeRule.onNodeWithTag("top_country_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("country_picker_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("country_picker_sheet")
+            .performScrollToNode(hasTestTag("country_option_es"))
+        composeRule.onNodeWithTag("country_option_es").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("top_country_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("country_picker_sheet")
+            .performScrollToNode(hasTestTag("country_option_all"))
+        composeRule.onNodeWithTag("country_option_all").performClick()
+        composeRule.waitForIdle()
+
+        // Play Hero featured episode -> VideoPlayerScreen -> Back
+        composeRule.onNodeWithTag("hero_play_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("video_player_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
+
         // Navigate across all bottom tabs
         composeRule.onNodeWithTag("nav_channels").performClick()
         composeRule.waitForIdle()
@@ -60,10 +90,19 @@ class MainActivityUiStressTest {
             composeRule.waitForIdle()
         }
 
-        // Series tab
+        // Series tab -> open first SeriesDetailScreen -> toggle favorite -> Back
         composeRule.onNodeWithTag("nav_series").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("series_screen").assertIsDisplayed()
+        val firstSeriesId = CatalogDataSource.curatedSeries.first().id
+        composeRule.onNodeWithTag("series_card_$firstSeriesId").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("series_detail_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("series_detail_fav_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("series_detail_back_button").performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("series_marathon_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("series_view_mode_toggle").performClick()
@@ -71,7 +110,7 @@ class MainActivityUiStressTest {
         composeRule.onNodeWithTag("series_view_mode_toggle").performClick()
         composeRule.waitForIdle()
 
-        // My List tab
+        // My List tab (now has 1 favorite from series detail toggle!)
         composeRule.onNodeWithTag("nav_mylist").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("my_list_screen").assertIsDisplayed()
@@ -121,7 +160,16 @@ class MainActivityUiStressTest {
     }
 
     @Test
-    fun allCuratedChannelsAndSeriesHaveNonEmptyValidStreamsAndEpisodes() {
+    fun allCuratedChannelsAndSeriesHaveUniqueIdsAndValidStreams() {
+        val channelIds = CatalogDataSource.curatedChannels.map { it.id }
+        assertEquals("Duplicate channel IDs detected", channelIds.size, channelIds.toSet().size)
+
+        val seriesIds = CatalogDataSource.curatedSeries.map { it.id }
+        assertEquals("Duplicate series IDs detected", seriesIds.size, seriesIds.toSet().size)
+
+        val episodeIds = CatalogDataSource.curatedSeries.flatMap { it.episodes }.map { it.id }
+        assertEquals("Duplicate episode IDs detected", episodeIds.size, episodeIds.toSet().size)
+
         CatalogDataSource.curatedChannels.forEach { ch ->
             assertTrue("Channel ${ch.id} name blank", ch.name.isNotBlank())
             assertTrue("Channel ${ch.id} stream blank", ch.streamUrl.isNotBlank())
@@ -133,6 +181,18 @@ class MainActivityUiStressTest {
                 assertTrue("Episode ${ep.id} stream blank", ep.streamUrl.isNotBlank())
             }
         }
+    }
+
+    @Test
+    fun firestoreCloudModelsExposeNoArgConstructorsForDeserialization() {
+        val profile = CloudUserProfile()
+        val fav = CloudFavorite()
+        val hist = CloudWatchHistory()
+        val playlist = CloudPlaylist()
+        assertEquals("", profile.id)
+        assertEquals("", fav.id)
+        assertEquals("", hist.id)
+        assertEquals("", playlist.id)
     }
 
     @Test

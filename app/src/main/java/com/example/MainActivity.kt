@@ -851,6 +851,8 @@ fun VexoraTvApp(
                                         navController.navigate(SeriesDetailRoute(seriesId = other.id))
                                     }
                                 )
+                            } else {
+                                LaunchedEffect(Unit) { navController.popBackStack() }
                             }
                         }
 

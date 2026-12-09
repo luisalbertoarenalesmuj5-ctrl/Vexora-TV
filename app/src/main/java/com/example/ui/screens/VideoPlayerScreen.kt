@@ -217,6 +217,7 @@ fun VideoPlayerScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var currentPositionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var playerReleased by remember { mutableStateOf(false) }
 
     val exoPlayer = remember {
         val httpDataSourceFactory = StreamResilienceEngine.createResilientHttpDataSourceFactory()
@@ -274,44 +275,61 @@ fun VideoPlayerScreen(
 
     // Load media when activeUrl, reloadNonce, or HLS mime-type override changes
     LaunchedEffect(activeUrl, reloadNonce, forceHlsMime) {
+        if (playerReleased) return@LaunchedEffect
+        if (activeUrl.isBlank()) {
+            isBuffering = false
+            errorMessage = "La señal seleccionada no tiene una URL válida."
+            return@LaunchedEffect
+        }
         errorMessage = null
         isBuffering = true
         userPaused = false
-        exoPlayer.setMediaItem(
-            StreamResilienceEngine.buildResilientMediaItem(
-                url = activeUrl,
-                isChannel = isChannel,
-                forceHlsMime = forceHlsMime
+        runCatching {
+            exoPlayer.setMediaItem(
+                StreamResilienceEngine.buildResilientMediaItem(
+                    url = activeUrl,
+                    isChannel = isChannel,
+                    forceHlsMime = forceHlsMime
+                )
             )
-        )
-        if (!isChannel && initialPositionMs > 3_000L && !usingFallback) {
-            exoPlayer.seekTo(initialPositionMs)
+            if (!isChannel && initialPositionMs > 3_000L && !usingFallback) {
+                exoPlayer.seekTo(initialPositionMs)
+            }
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = true
+        }.onFailure {
+            switchToNextCandidateOrReload()
         }
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = true
     }
 
     // Apply playback speed & per-language voice pitch in real time
     val activeVoicePreset = voiceSettings.activeVoicePreset()
-    val currentPitch by rememberUpdatedState(activeVoicePreset.pitch)
-    val currentSpeedValue by rememberUpdatedState(if (isChannel) 1.0f else playbackSpeed)
+    val safePitch = activeVoicePreset.pitch.coerceIn(0.5f, 2.0f)
+    val currentPitch by rememberUpdatedState(safePitch)
+    val currentSpeedValue by rememberUpdatedState(if (isChannel) 1.0f else playbackSpeed.coerceIn(0.5f, 2.0f))
     val currentTargetLanguage by rememberUpdatedState(voiceSettings.selectedLanguage.code)
 
-    LaunchedEffect(playbackSpeed, isChannel, activeVoicePreset, activeUrl, reloadNonce) {
-        val speed = if (isChannel) 1.0f else playbackSpeed
-        exoPlayer.playbackParameters = PlaybackParameters(speed, activeVoicePreset.pitch)
+    LaunchedEffect(playbackSpeed, isChannel, safePitch, activeUrl, reloadNonce) {
+        if (playerReleased) return@LaunchedEffect
+        val speed = if (isChannel) 1.0f else playbackSpeed.coerceIn(0.5f, 2.0f)
+        runCatching {
+            exoPlayer.playbackParameters = PlaybackParameters(speed, safePitch)
+        }
     }
 
     // Apply preferred audio & subtitle language across multi-audio / captioned streams
     LaunchedEffect(voiceSettings.selectedLanguage, activeUrl) {
-        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-            .buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-            .setPreferredAudioLanguage(voiceSettings.selectedLanguage.code)
-            .setPreferredTextLanguage(voiceSettings.selectedLanguage.code)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            .build()
+        if (playerReleased) return@LaunchedEffect
+        runCatching {
+            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                .buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setPreferredAudioLanguage(voiceSettings.selectedLanguage.code)
+                .setPreferredTextLanguage(voiceSettings.selectedLanguage.code)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .build()
+        }
     }
 
     // Keep screen active during video playback
@@ -431,6 +449,7 @@ fun VideoPlayerScreen(
         exoPlayer.addListener(listener)
 
         onDispose {
+            playerReleased = true
             runCatching {
                 onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
             }
@@ -1227,13 +1246,20 @@ fun VideoPlayerScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
 
+                val uniqueChannelsForZapping = remember(channelsForZapping) {
+                    channelsForZapping.distinctBy { it.id }
+                }
+                val uniqueEpisodes = remember(seriesForEpisodes) {
+                    seriesForEpisodes?.episodes.orEmpty().distinctBy { it.id }
+                }
+
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (isChannel) {
-                        items(channelsForZapping, key = { it.id }) { channel ->
+                        items(uniqueChannelsForZapping, key = { it.id }) { channel ->
                             val isCurrent = channel.id == currentItemId
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -1298,7 +1324,7 @@ fun VideoPlayerScreen(
                             }
                         }
                     } else if (seriesForEpisodes != null) {
-                        items(seriesForEpisodes.episodes, key = { it.id }) { ep ->
+                        items(uniqueEpisodes, key = { it.id }) { ep ->
                             val isCurrent = ep.id == currentItemId
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -1368,7 +1394,7 @@ fun VideoPlayerScreen(
                     modifier = Modifier.fillMaxHeight(0.55f)
                 ) {
                     if (isChannel) {
-                        items(channelsForZapping, key = { it.id }) { channel ->
+                        items(channelsForZapping.distinctBy { it.id }, key = { "sheet_ch_${it.id}" }) { channel ->
                             val isCurrent = channel.id == currentItemId
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -1411,7 +1437,7 @@ fun VideoPlayerScreen(
                             }
                         }
                     } else if (seriesForEpisodes != null) {
-                        items(seriesForEpisodes.episodes, key = { it.id }) { ep ->
+                        items(seriesForEpisodes.episodes.distinctBy { it.id }, key = { "sheet_ep_${it.id}" }) { ep ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = ObsidianSurface,
