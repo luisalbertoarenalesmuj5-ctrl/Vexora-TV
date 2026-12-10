@@ -107,6 +107,7 @@ object ChannelLogoResolver {
     private val keywordLogoRules: List<Pair<Regex, String>> = listOf(
         Regex("teledeporte|\\btdp\\b") to "https://i.ibb.co/0jxLdjnY/TDP.png",
         Regex("real\\s*madrid") to "https://i.imgur.com/5pMo7dL.png",
+        Regex("top\\s*bar[cç]a|fc\\s*barcelona") to "https://upload.wikimedia.org/wikipedia/en/thumb/4/47/FC_Barcelona_%28crest%29.svg/512px-FC_Barcelona_%28crest%29.svg.png",
         Regex("esport\\s*3") to "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/Esport3.svg/960px-Esport3.svg.png",
         Regex("\\bla\\s*1\\b") to "https://i.ibb.co/MxJNPHsn/La-1.png",
         Regex("\\bla\\s*2\\b") to "https://i.ibb.co/rfsr9PSh/La-2.png",
@@ -246,6 +247,24 @@ object ChannelLogoResolver {
                 primaryColorHex = 0xFFDA291C,
                 secondaryColorHex = 0xFFFB7185
             )
+            "azteca guate" in nameLower || idLower == "ch_gt_tv_azteca_guate" -> ChannelBrandBadgeSpec(
+                monogram = "AZTECA",
+                sublabel = "GUATE",
+                primaryColorHex = 0xFF0077B6,
+                secondaryColorHex = 0xFF38BDF8
+            )
+            "guatemala" in nameLower || "antigua" in nameLower || channel.countryCode == "gt" -> ChannelBrandBadgeSpec(
+                monogram = "GT",
+                sublabel = "GUATEMALA",
+                primaryColorHex = 0xFF0284C7,
+                secondaryColorHex = 0xFF7DD3FC
+            )
+            "acc" in nameLower || idLower == "ch_us_acc_sports" -> ChannelBrandBadgeSpec(
+                monogram = "ACC",
+                sublabel = "USA SPORTS",
+                primaryColorHex = 0xFF1D4ED8,
+                secondaryColorHex = 0xFFEF4444
+            )
             "golazo" in nameLower || "cbs" in nameLower -> ChannelBrandBadgeSpec(
                 monogram = "CBS",
                 sublabel = "GOLAZO",
@@ -329,9 +348,11 @@ object ChannelLogoResolver {
                     else -> channel.number.take(3)
                 }
                 val (c1, c2) = when (channel.category) {
+                    ChannelCategory.GUATEMALA_IPTV, ChannelCategory.LIGA_GUATEMALA -> 0xFF0284C7 to 0xFF7DD3FC
+                    ChannelCategory.USA_IPTV -> 0xFF1D4ED8 to 0xFFEF4444
                     ChannelCategory.HORROR -> 0xFF991B1B to 0xFFEF4444
                     ChannelCategory.SERIES -> 0xFF6D28D9 to 0xFFEC4899
-                    ChannelCategory.SPORTS, ChannelCategory.SPANISH_LEAGUE -> 0xFF059669 to 0xFF10B981
+                    ChannelCategory.SPORTS, ChannelCategory.SPANISH_LEAGUE, ChannelCategory.CHAMPIONS_LEAGUE -> 0xFF059669 to 0xFF10B981
                     ChannelCategory.NEWS -> 0xFFDC2626 to 0xFFF97316
                     ChannelCategory.MOVIES -> 0xFF7C3AED to 0xFFC084FC
                     ChannelCategory.DOCUMENTARY -> 0xFF0284C7 to 0xFF22D3EE

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tv
@@ -617,13 +618,257 @@ fun HomeScreen(
             }
         }
 
+        // IPTV Solo Guatemala y Liga Nacional (sección separada)
+        val guatemalaChannels = uiState.guatemalaChannels
+        if (guatemalaChannels.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "IPTV Solo Guatemala y Liga Nacional",
+                        actionLabel = "Abrir Guatemala",
+                        onActionClick = { onOpenChannelCategory(ChannelCategory.GUATEMALA_IPTV) },
+                        actionTestTag = "see_guatemala_iptv_button"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.GUATEMALA_IPTV) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Public,
+                                        contentDescription = null,
+                                        tint = VexoraCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Guatemala IPTV") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraCyan.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_guatemala_chip")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.LIGA_GUATEMALA) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.SportsSoccer,
+                                        contentDescription = null,
+                                        tint = VexoraAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Liga Guatemala") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraAmber.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_liga_gt_chip")
+                            )
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(guatemalaChannels.distinctBy { it.id }.take(12), key = { "gt_${it.id}" }) { channel ->
+                            CompactLiveChannelTile(
+                                channel = channel,
+                                onClick = { onPlayChannel(channel) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // IPTV Solo Estados Unidos (sección separada)
+        val usaChannels = uiState.usaChannels
+        if (usaChannels.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "IPTV Solo Estados Unidos",
+                        actionLabel = "Abrir EE. UU.",
+                        onActionClick = { onOpenChannelCategory(ChannelCategory.USA_IPTV) },
+                        actionTestTag = "see_usa_iptv_button"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.USA_IPTV) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Public,
+                                        contentDescription = null,
+                                        tint = VexoraViolet,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("EE. UU. IPTV") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraViolet.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_usa_chip")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenFootballLeague(FootballLeagueFilter.USA_SPORTS) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.SportsSoccer,
+                                        contentDescription = null,
+                                        tint = VexoraAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Deportes EE. UU.") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraAmber.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_usa_sports_chip")
+                            )
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(usaChannels.distinctBy { it.id }.take(12), key = { "us_${it.id}" }) { channel ->
+                            CompactLiveChannelTile(
+                                channel = channel,
+                                onClick = { onPlayChannel(channel) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // IPTV Solo Liga España y UEFA Champions League (sección separada)
+        val laLigaAndChampionsChannels = (uiState.spanishLeagueChannels + uiState.championsLeagueChannels)
+            .distinctBy { it.id }
+        if (laLigaAndChampionsChannels.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "IPTV Liga España y Champions",
+                        actionLabel = "Ver Liga ES",
+                        onActionClick = { onOpenChannelCategory(ChannelCategory.SPANISH_LEAGUE) },
+                        actionTestTag = "see_laliga_champions_button"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.SPANISH_LEAGUE) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.SportsSoccer,
+                                        contentDescription = null,
+                                        tint = VexoraAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Liga Española") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraAmber.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_laliga_chip")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.CHAMPIONS_LEAGUE) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.SportsSoccer,
+                                        contentDescription = null,
+                                        tint = VexoraCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Champions IPTV") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraCyan.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_champions_chip")
+                            )
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(laLigaAndChampionsChannels.take(12), key = { "es_ucl_${it.id}" }) { channel ->
+                            CompactLiveChannelTile(
+                                channel = channel,
+                                onClick = { onPlayChannel(channel) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Fútbol, LaLiga Española y Ligas Europeas / MX (IPTV ORG)
         val footballChannels = uiState.footballLeaguesChannels
         if (footballChannels.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Fútbol y Ligas • IPTV ORG",
+                        title = "Fútbol, Guatemala y EE. UU. • IPTV",
                         actionLabel = "Ver ligas",
                         onActionClick = onOpenSportsChannels,
                         actionTestTag = "see_sports_leagues_button"
@@ -779,12 +1024,18 @@ fun HomeScreen(
             }
         }
 
-        // Live Channels Rail
+        // Live Channels Rail (general world/Latino channels, separated from GT & US dedicated rails)
+        val generalActiveChannels = if (uiState.selectedCountry.code == "all") {
+            val separatedIds = (uiState.guatemalaChannels.map { it.id } + uiState.usaChannels.map { it.id }).toSet()
+            activeChannels.filterNot { it.id in separatedIds }.ifEmpty { activeChannels }
+        } else {
+            activeChannels
+        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
                     title = if (uiState.selectedCountry.code == "all") {
-                        "Canales en vivo gratis"
+                        "Otros canales en vivo gratis"
                     } else {
                         "Canales de ${uiState.selectedCountry.labelEs}"
                     },
@@ -796,7 +1047,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(activeChannels.distinctBy { it.id }.take(14), key = { it.id }) { channel ->
+                    items(generalActiveChannels.distinctBy { it.id }.take(14), key = { it.id }) { channel ->
                         CompactLiveChannelTile(
                             channel = channel,
                             onClick = { onPlayChannel(channel) }

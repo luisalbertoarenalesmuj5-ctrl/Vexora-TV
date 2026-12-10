@@ -13,8 +13,23 @@ object CatalogDataSource {
     const val PUBLIC_MOVIES_M3U_URL = "https://iptv-org.github.io/iptv/categories/movies.m3u"
     const val PUBLIC_SERIES_M3U_URL = "https://iptv-org.github.io/iptv/categories/series.m3u"
     const val PUBLIC_CLASSIC_M3U_URL = "https://iptv-org.github.io/iptv/categories/classic.m3u"
+    const val PUBLIC_SPORTS_M3U_URL = "https://iptv-org.github.io/iptv/categories/sports.m3u"
+    const val PUBLIC_SPAIN_M3U_URL = "https://iptv-org.github.io/iptv/countries/es.m3u"
+    const val TDT_CHANNELS_SPAIN_M3U8_URL = "https://www.tdtchannels.com/lists/tv.m3u8"
+    const val FREE_TV_SPAIN_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_spain.m3u8"
+    const val FREE_TV_UK_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_uk.m3u8"
+    const val FREE_TV_GERMANY_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_germany.m3u8"
+    const val FREE_TV_ITALY_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_italy.m3u8"
+    const val FREE_TV_FRANCE_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_france.m3u8"
+    const val PUBLIC_GUATEMALA_M3U_URL = "https://iptv-org.github.io/iptv/countries/gt.m3u"
+    const val PUBLIC_USA_M3U_URL = "https://iptv-org.github.io/iptv/countries/us.m3u"
+    const val PUBLIC_EL_SALVADOR_M3U_URL = "https://iptv-org.github.io/iptv/countries/sv.m3u"
+    const val PUBLIC_HONDURAS_M3U_URL = "https://iptv-org.github.io/iptv/countries/hn.m3u"
+    const val PUBLIC_COSTA_RICA_M3U_URL = "https://iptv-org.github.io/iptv/countries/cr.m3u"
+    const val PUBLIC_PANAMA_M3U_URL = "https://iptv-org.github.io/iptv/countries/pa.m3u"
     const val IPTV_ORG_INDEX_M3U_URL = "https://iptv-org.github.io/iptv/index.m3u"
     const val FREE_TV_IPTV_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"
+    const val FREE_TV_USA_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa.m3u8"
 
     val curatedChannels: List<TvChannel> = (listOf(
         TvChannel(

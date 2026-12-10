@@ -180,6 +180,10 @@ class M3uPlaylistFetcher {
                     line.startsWith("https://", ignoreCase = true)
                 ) {
                     val isGeoBlocked = pendingName?.contains("[Geo-blocked]", ignoreCase = true) == true
+                    val hasUnresolvedMacros = "[DEVICE_ID]" in line ||
+                        "[IP]" in line ||
+                        "[UA]" in line ||
+                        "[APP_BUNDLE]" in line
                     val normalizedUrl = ChannelDeduplicator.normalizeStreamUrl(line)
                     val channelNum = (600 + prioritized.size + secondary.size + 1).toString()
                     val cleanName = ChannelDeduplicator.cleanDisplayName(
@@ -189,7 +193,7 @@ class M3uPlaylistFetcher {
                     val isUniqueName = ChannelDeduplicator.isGenericPlaceholderName(canonicalName) ||
                         canonicalName !in seenNames
 
-                    if ((!skipGeoBlocked || !isGeoBlocked) && normalizedUrl !in seenUrls) {
+                    if (!hasUnresolvedMacros && (!skipGeoBlocked || !isGeoBlocked) && normalizedUrl !in seenUrls) {
                         if (isUniqueName) {
                             seenUrls.add(normalizedUrl)
                             if (!ChannelDeduplicator.isGenericPlaceholderName(canonicalName)) {
@@ -218,8 +222,15 @@ class M3uPlaylistFetcher {
                                 "football" in lowerName ||
                                 "soccer" in lowerName ||
                                 "gol" in lowerName ||
+                                "golazo" in lowerName ||
                                 "laliga" in lowerName ||
+                                "liga nacional" in lowerName ||
+                                "liga guate" in lowerName ||
+                                "antigua sports" in lowerName ||
+                                "tigo sports" in lowerName ||
                                 "champions" in lowerName ||
+                                "uefa" in lowerName ||
+                                "europa league" in lowerName ||
                                 "premier" in lowerName ||
                                 "bundesliga" in lowerName ||
                                 "serie a" in lowerName ||
@@ -228,11 +239,29 @@ class M3uPlaylistFetcher {
                                 "fifa" in lowerName ||
                                 "madrid" in lowerName ||
                                 "barca" in lowerName ||
+                                "barça" in lowerName ||
+                                "barcelona" in lowerName ||
+                                "sevilla" in lowerName ||
+                                "atleti" in lowerName ||
+                                "vinx" in lowerName ||
+                                "rfef" in lowerName ||
                                 "betis" in lowerName ||
                                 "teledeporte" in lowerName ||
                                 "esport3" in lowerName ||
                                 "bein" in lowerName ||
-                                "claro sports" in lowerName
+                                "claro sports" in lowerName ||
+                                "cbs sports" in lowerName ||
+                                "fox sports" in lowerName ||
+                                "nbc sports" in lowerName ||
+                                "espn" in lowerName ||
+                                "stadium" in lowerName ||
+                                "tudn" in lowerName ||
+                                "acc digital" in lowerName ||
+                                "mls" in lowerName ||
+                                "nfl" in lowerName ||
+                                "mlb" in lowerName ||
+                                "nba" in lowerName ||
+                                "nhl" in lowerName
                             val resolvedEntity = if (matchesSportsName && category != ChannelCategory.SPORTS) {
                                 entity.copy(categoryName = ChannelCategory.SPORTS.name)
                             } else {
@@ -294,18 +323,36 @@ class M3uPlaylistFetcher {
             ?.trim()
             ?: return null
         return when (code) {
+            "gt" -> "Guatemala"
+            "sv" -> "El Salvador"
+            "hn" -> "Honduras"
+            "cr" -> "Costa Rica"
+            "pa" -> "Panamá"
+            "ni" -> "Nicaragua"
+            "do" -> "Rep. Dominicana"
             "mx" -> "México"
             "es" -> "España"
             "ar" -> "Argentina"
             "co" -> "Colombia"
             "cl" -> "Chile"
             "pe" -> "Perú"
+            "ec" -> "Ecuador"
+            "uy" -> "Uruguay"
+            "py" -> "Paraguay"
+            "ve" -> "Venezuela"
             "us" -> "Estados Unidos"
+            "ca" -> "Canadá"
             "uk", "gb" -> "Reino Unido"
             "fr" -> "Francia"
             "de" -> "Alemania"
             "it" -> "Italia"
+            "pt" -> "Portugal"
             "br" -> "Brasil"
+            "jp" -> "Japón"
+            "kr" -> "Corea del Sur"
+            "in" -> "India"
+            "au" -> "Australia"
+            "za" -> "Sudáfrica / África"
             else -> null
         }
     }

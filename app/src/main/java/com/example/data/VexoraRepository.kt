@@ -289,7 +289,9 @@ class VexoraRepository(
         languageLabel: String = "Español / Internacional",
         maxChannels: Int = 120,
         prioritizeSports: Boolean = false,
-        prioritizeCategory: ChannelCategory? = null
+        prioritizeCategory: ChannelCategory? = null,
+        forcedCountryCode: String? = null,
+        forcedCountryLabel: String? = null
     ): Result<Int> {
         return fetcher.fetchAndParseWithMirrors(
             playlistId = "pub_$feedKey",
@@ -331,21 +333,30 @@ class VexoraRepository(
                     } else {
                         parsedCategory
                     }
+                    val resolvedCountryName = forcedCountryLabel
+                        ?: if (entity.country == "Global" && forcedCountryCode != null) {
+                            forcedCountryCode.uppercase()
+                        } else {
+                            entity.country
+                        }
                     val baseChannel = TvChannel(
                         id = "pub_${feedKey}_${idx + 1}",
                         number = (700 + baseIndex + idx + 1).toString(),
                         name = entity.name,
                         category = finalCategory,
-                        country = entity.country,
+                        country = resolvedCountryName,
                         language = languageLabel,
                         streamUrl = entity.streamUrl,
                         logoUrl = entity.logoUrl,
-                        currentProgram = "Señal en vivo • ${finalCategory.labelEs}",
-                        isLive = true
+                        currentProgram = "Señal en vivo • ${forcedCountryLabel ?: finalCategory.labelEs}",
+                        isLive = true,
+                        playlistId = "pub_$feedKey",
+                        countryCode = forcedCountryCode ?: "all"
                     )
                     ChannelLogoResolver.enrichChannel(
                         baseChannel.copy(
-                            countryCode = CatalogCountryExtensions.inferChannelCountryCode(baseChannel)
+                            countryCode = forcedCountryCode
+                                ?: CatalogCountryExtensions.inferChannelCountryCode(baseChannel)
                         )
                     )
                 }
@@ -552,8 +563,16 @@ class VexoraRepository(
             CatalogDataSource.PUBLIC_MOVIES_M3U_URL -> "iptv_org_movies"
             CatalogDataSource.PUBLIC_SERIES_M3U_URL -> "iptv_org_series"
             CatalogDataSource.PUBLIC_CLASSIC_M3U_URL -> "iptv_org_classic"
+            CatalogDataSource.PUBLIC_SPORTS_M3U_URL -> "iptv_org_sports"
+            CatalogDataSource.PUBLIC_GUATEMALA_M3U_URL -> "iptv_org_gt"
+            CatalogDataSource.PUBLIC_USA_M3U_URL -> "iptv_org_us"
+            CatalogDataSource.PUBLIC_EL_SALVADOR_M3U_URL -> "iptv_org_sv"
+            CatalogDataSource.PUBLIC_HONDURAS_M3U_URL -> "iptv_org_hn"
+            CatalogDataSource.PUBLIC_COSTA_RICA_M3U_URL -> "iptv_org_cr"
+            CatalogDataSource.PUBLIC_PANAMA_M3U_URL -> "iptv_org_pa"
             CatalogDataSource.IPTV_ORG_INDEX_M3U_URL -> "iptv_org_index"
             CatalogDataSource.FREE_TV_IPTV_M3U_URL -> "free_tv_iptv"
+            CatalogDataSource.FREE_TV_USA_M3U_URL -> "free_tv_usa"
             else -> {
                 val cleaned = "pl_${UUID.randomUUID().toString().take(10)}"
                 cloudSync?.sanitizeDocId(cleaned) ?: cleaned

@@ -42,14 +42,35 @@ object StreamResilienceEngine {
             "https://live.france24.com/hls/live/2037220-b/F24_ES_HI_HLS/master_5000.m3u8",
             "https://rtvelivestream.rtve.es/rtvesec/24h/24h_main_dvr.m3u8"
         ),
+        ChannelCategory.GUATEMALA_IPTV to listOf(
+            "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
+            "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8"
+        ),
+        ChannelCategory.LIGA_GUATEMALA to listOf(
+            "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
+            "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8"
+        ),
+        ChannelCategory.USA_IPTV to listOf(
+            "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8",
+            "https://bein-xtra-bein.amagi.tv/playlist.m3u8",
+            "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8"
+        ),
         ChannelCategory.SPORTS to listOf(
             "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
             "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8"
         ),
         ChannelCategory.SPANISH_LEAGUE to listOf(
+            "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
+            "https://amg17560-fcb-amg17560c2-samsung-es-9803.playouts.now.amagi.tv/ts-eu-w1-n2/playlist/amg17560-fcbarcelona-topbarcaspanish-samsunges/playlist.m3u8",
             "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
             "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8"
+        ),
+        ChannelCategory.CHAMPIONS_LEAGUE to listOf(
+            "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8",
+            "https://dai.google.com/linear/hls/event/7f3Wv6f7QEKfQna22jHqLQ/master.m3u8",
+            "https://95cedebd.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/Vml6aW9fRklGQVBsdXNFbmdsaXNoX0hMUw/playlist.m3u8",
+            "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8"
         ),
         ChannelCategory.DOCUMENTARY to listOf(
             "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8",

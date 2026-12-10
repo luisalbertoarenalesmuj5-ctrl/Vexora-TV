@@ -9,11 +9,15 @@ import com.google.firebase.firestore.ServerTimestamp
 
 enum class ChannelCategory(val labelEs: String) {
     ALL("Todos"),
+    GUATEMALA_IPTV("Guatemala IPTV"),
+    LIGA_GUATEMALA("Liga Guatemala"),
+    USA_IPTV("EE. UU. IPTV"),
     HORROR("Terror y Suspenso"),
     SERIES("Series IPTV"),
     MOVIES("Cine"),
     SPORTS("Deportes"),
     SPANISH_LEAGUE("Liga Española"),
+    CHAMPIONS_LEAGUE("Champions IPTV"),
     NEWS("Noticias"),
     DOCUMENTARY("Documentales"),
     ENTERTAINMENT("Entretenimiento"),
@@ -23,6 +27,8 @@ enum class ChannelCategory(val labelEs: String) {
 enum class FootballLeagueFilter(val labelEs: String) {
     ALL("Todas las ligas"),
     LALIGA("LaLiga España"),
+    LIGA_GT("Liga Guatemala"),
+    USA_SPORTS("EE. UU. y MLS"),
     CHAMPIONS("Champions League"),
     PREMIER("Premier League"),
     BUNDESLIGA("Bundesliga"),

@@ -142,6 +142,18 @@ object CatalogCountryExtensions {
             countryCode = "gt"
         ),
         TvChannel(
+            id = "ch_gt_tv_azteca_guate",
+            number = "154",
+            name = "TV Azteca Guate (Guatemala)",
+            category = ChannelCategory.SPORTS,
+            country = "Guatemala",
+            language = "Español",
+            streamUrl = "https://ch1-tva.duin.dev/hls/stream.m3u8",
+            fallbackStreamUrl = "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8||https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8",
+            currentProgram = "Liga Nacional de Guatemala, Azteca Deportes, noticias y señal abierta",
+            countryCode = "gt"
+        ),
+        TvChannel(
             id = "ch_gt_bein_deportes",
             number = "151",
             name = "Deportes Centroamérica / Guatemala",
@@ -150,7 +162,7 @@ object CatalogCountryExtensions {
             language = "Español",
             streamUrl = "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
             fallbackStreamUrl = "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8",
-            currentProgram = "Fútbol y cobertura deportiva en español para Guatemala",
+            currentProgram = "Liga de Guatemala, fútbol internacional y cobertura deportiva en español",
             countryCode = "gt"
         ),
         TvChannel(
@@ -162,7 +174,7 @@ object CatalogCountryExtensions {
             language = "Español",
             streamUrl = "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8",
             fallbackStreamUrl = "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
-            currentProgram = "Partidos FIFA y documentales de fútbol en español",
+            currentProgram = "Selección de Guatemala, FIFA+ y resúmenes del fútbol centroamericano",
             countryCode = "gt"
         ),
         TvChannel(
@@ -185,8 +197,20 @@ object CatalogCountryExtensions {
             country = "España",
             language = "Español",
             streamUrl = "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
-            fallbackStreamUrl = "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
+            fallbackStreamUrl = "https://rmtv.akamaized.net/hls/live/2043154/rmtv-en-web/master.m3u8||https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
             currentProgram = "LaLiga EA Sports y UEFA Champions League: previas, análisis y resúmenes",
+            countryCode = "es"
+        ),
+        TvChannel(
+            id = "ch_es_top_barca",
+            number = "114",
+            name = "Top Barça • FC Barcelona (LaLiga / Champions)",
+            category = ChannelCategory.SPORTS,
+            country = "España",
+            language = "Español",
+            streamUrl = "https://amg17560-fcb-amg17560c2-samsung-es-9803.playouts.now.amagi.tv/ts-eu-w1-n2/playlist/amg17560-fcbarcelona-topbarcaspanish-samsunges/playlist.m3u8",
+            fallbackStreamUrl = "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8||https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
+            currentProgram = "FC Barcelona, LaLiga Española, UEFA Champions League y clásicos",
             countryCode = "es"
         ),
         TvChannel(
@@ -211,6 +235,18 @@ object CatalogCountryExtensions {
             streamUrl = "https://especial7tv.gestec-video.com/hls/7TVSEVILLA.m3u8",
             fallbackStreamUrl = "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8||https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
             currentProgram = "Real Betis, Sevilla FC y actualidad deportiva de LaLiga Española",
+            countryCode = "es"
+        ),
+        TvChannel(
+            id = "ch_es_vinx_deportes",
+            number = "120",
+            name = "Vinx Deportes España (LaLiga / Fútbol)",
+            category = ChannelCategory.SPORTS,
+            country = "España",
+            language = "Español",
+            streamUrl = "https://live.enfoque.media:5443/live/streams/vinxtv.m3u8",
+            fallbackStreamUrl = "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
+            currentProgram = "Actualidad futbolística de España, categorías nacionales y análisis",
             countryCode = "es"
         ),
         TvChannel(
@@ -627,9 +663,21 @@ object CatalogCountryExtensions {
             country = "EE. UU. / Europa",
             language = "Inglés",
             streamUrl = "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8",
-            fallbackStreamUrl = "https://bein-xtra-bein.amagi.tv/playlist.m3u8",
-            currentProgram = "UEFA Champions League, Serie A, LaLiga y Premier League 24/7",
+            fallbackStreamUrl = "https://dai.google.com/linear/hls/event/7f3Wv6f7QEKfQna22jHqLQ/master.m3u8||https://bein-xtra-bein.amagi.tv/playlist.m3u8",
+            currentProgram = "UEFA Champions League, Europa League, Serie A y LaLiga 24/7",
             countryCode = "us"
+        ),
+        TvChannel(
+            id = "ch_uk_dazn_women_champions",
+            number = "420",
+            name = "DAZN Fútbol Femenino • Champions (FAST)",
+            category = ChannelCategory.SPORTS,
+            country = "Reino Unido / Europa",
+            language = "Inglés / Alemán",
+            streamUrl = "https://jmp2.uk/plu-64afe50c5dc16600087f3227.m3u8",
+            fallbackStreamUrl = "https://cffda8ff.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1nYl9GSUZBUGx1c3dvbWVuX0hMUw/playlist.m3u8",
+            currentProgram = "UEFA Women's Champions League, ligas europeas y resúmenes oficiales",
+            countryCode = "uk"
         ),
         TvChannel(
             id = "ch_de_redbull_tv",
@@ -663,7 +711,7 @@ object CatalogCountryExtensions {
             country = "Reino Unido / Global",
             language = "Inglés",
             streamUrl = "https://jmp2.uk/plu-68ac5403de4a734954b5ab75.m3u8",
-            fallbackStreamUrl = "https://95cedebd.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/Vml6aW9fRklGQVBsdXNFbmdsaXNoX0hMUw/playlist.m3u8",
+            fallbackStreamUrl = "https://cffda8ff.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1nYl9GSUZBUGx1c3dvbWVuX0hMUw/playlist.m3u8",
             currentProgram = "Torneos, partidos y documentales de fútbol femenino FIFA+",
             countryCode = "uk"
         ),
@@ -713,7 +761,7 @@ object CatalogCountryExtensions {
             streamUrl = "https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8",
             fallbackStreamUrl = "https://amdlive-ch01-ctnd-com.akamaized.net/arirang_1ch/smil:arirang_1ch.smil/playlist.m3u8",
             currentProgram = "Noticias de Asia-Pacífico y reportajes globales",
-            countryCode = "us"
+            countryCode = "all"
         ),
 
         // IPTV Cine de Terror, Zombis, Gore y Suspenso 24/7 (Verificados HTTPS)
@@ -1639,7 +1687,8 @@ object CatalogCountryExtensions {
             "colombia" in text -> "co"
             "chile" in text -> "cl"
             "perú" in text || "peru" in text -> "pe"
-            "guatemala" in text || "aurora media" in text -> "gt"
+            "guatemala" in text || "guate" in text || "aurora media" in text ||
+                "chapin" in text || "chapín" in text || "antigua sports" in text -> "gt"
             "el salvador" in text -> "sv"
             "honduras" in text -> "hn"
             "costa rica" in text -> "cr"
@@ -1650,7 +1699,8 @@ object CatalogCountryExtensions {
             "paraguay" in text -> "py"
             "venezuela" in text -> "ve"
             "canadá" in text || "canada" in text -> "ca"
-            "ee. uu." in text || "estados unidos" in text || "nasa" in text -> "us"
+            "ee. uu." in text || "estados unidos" in text || "united states" in text ||
+                "nasa" in text || "cbs sports" in text || "acc digital" in text -> "us"
             "reino unido" in text || "uk" in text || "brit" in text -> "uk"
             "francia" in text || "france" in text -> "fr"
             "alemania" in text || "dw " in text || "germany" in text -> "de"
@@ -1662,7 +1712,7 @@ object CatalogCountryExtensions {
             "india" in text -> "in"
             "australia" in text -> "au"
             "áfrica" in text || "africa" in text || "sudáfrica" in text -> "za"
-            else -> "us"
+            else -> "all"
         }
     }
 

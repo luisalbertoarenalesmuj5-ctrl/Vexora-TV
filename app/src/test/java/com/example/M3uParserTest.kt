@@ -298,4 +298,173 @@ class M3uParserTest {
         assertEquals(ChannelCategory.SERIES.name, parsedSeries[0].categoryName)
         assertEquals("BBC Drama Series Español", parsedSeries[0].name)
     }
+
+    @Test
+    fun guatemalaAndUsaIptvUrlsAndCountryInferenceWork() {
+        assertEquals(
+            "https://iptv-org.github.io/iptv/countries/gt.m3u",
+            CatalogDataSource.PUBLIC_GUATEMALA_M3U_URL
+        )
+        assertEquals(
+            "https://iptv-org.github.io/iptv/countries/us.m3u",
+            CatalogDataSource.PUBLIC_USA_M3U_URL
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa.m3u8",
+            CatalogDataSource.FREE_TV_USA_M3U_URL
+        )
+        assertEquals(
+            "https://iptv-org.github.io/iptv/categories/sports.m3u",
+            CatalogDataSource.PUBLIC_SPORTS_M3U_URL
+        )
+
+        val gtAndUsM3u = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="AztecaGuate.gt@SD" group-title="General",TV Azteca Guate
+            https://example.com/azteca_gt.m3u8
+            #EXTINF:-1 tvg-id="AntiguaSports.gt@HD" group-title="General",Antigua Sports Liga Nacional
+            https://example.com/antigua.m3u8
+            #EXTINF:-1 tvg-id="Golazo.us@HD" group-title="General",CBS Sports Golazo Network
+            https://example.com/golazo.m3u8
+        """.trimIndent()
+
+        val parsed = M3uPlaylistFetcher().parseM3uContent(
+            playlistId = "pub_gt_us",
+            content = gtAndUsM3u,
+            maxChannels = 20,
+            prioritizeSports = true
+        )
+
+        assertEquals(3, parsed.size)
+        val gtChannels = parsed.filter { it.country == "Guatemala" }
+        assertEquals(2, gtChannels.size)
+        assertTrue(parsed.any { it.country == "Estados Unidos" && it.categoryName == ChannelCategory.SPORTS.name })
+        assertTrue(parsed.any { it.name.contains("Antigua Sports") && it.categoryName == ChannelCategory.SPORTS.name })
+
+        val uiState = com.example.ui.VexoraUiState(
+            selectedCategory = ChannelCategory.SPORTS,
+            selectedLeague = com.example.model.FootballLeagueFilter.LIGA_GT
+        )
+        assertTrue(uiState.filteredChannels.any { it.countryCode == "gt" })
+    }
+
+    @Test
+    fun guatemalaAndUsaCategoriesAreStrictlySeparated() {
+        val mixedChannel = com.example.model.TvChannel(
+            id = "global_spanish_generic",
+            number = "901",
+            name = "Cine Latino Abierto",
+            category = ChannelCategory.MOVIES,
+            country = "España",
+            language = "Español",
+            streamUrl = "https://example.com/cinelatino.m3u8",
+            currentProgram = "Cine HD",
+            countryCode = com.example.data.CatalogCountryExtensions.inferChannelCountryCode(
+                com.example.model.TvChannel(
+                    id = "tmp",
+                    number = "1",
+                    name = "Cine Latino Abierto",
+                    category = ChannelCategory.MOVIES,
+                    country = "Global",
+                    language = "Español",
+                    streamUrl = "https://example.com/cinelatino.m3u8",
+                    currentProgram = "Cine HD"
+                )
+            )
+        )
+        assertEquals("all", mixedChannel.countryCode)
+
+        val gtUiState = com.example.ui.VexoraUiState(
+            channels = CatalogDataSource.curatedChannels + mixedChannel,
+            selectedCategory = ChannelCategory.GUATEMALA_IPTV
+        )
+        assertTrue(gtUiState.filteredChannels.isNotEmpty())
+        assertTrue(gtUiState.filteredChannels.none { it.countryCode in setOf("es", "de", "uk", "fr", "it", "jp", "us") })
+        assertTrue(gtUiState.filteredChannels.any { it.countryCode == "gt" })
+
+        val ligaGtState = com.example.ui.VexoraUiState(
+            channels = CatalogDataSource.curatedChannels + mixedChannel,
+            selectedCategory = ChannelCategory.LIGA_GUATEMALA
+        )
+        assertTrue(ligaGtState.filteredChannels.any { it.countryCode == "gt" })
+        assertTrue(ligaGtState.filteredChannels.none { it.countryCode == "de" || it.id == "global_spanish_generic" })
+
+        val usaState = com.example.ui.VexoraUiState(
+            channels = CatalogDataSource.curatedChannels + mixedChannel,
+            selectedCategory = ChannelCategory.USA_IPTV
+        )
+        assertTrue(usaState.filteredChannels.isNotEmpty())
+        assertTrue(usaState.filteredChannels.none { it.id == "ch_asia_cna" || it.id == "global_spanish_generic" || it.countryCode == "gt" })
+        assertTrue(usaState.filteredChannels.all { it.countryCode == "us" })
+    }
+
+    @Test
+    fun laLigaAndChampionsIptvUrlsAndCategoriesWork() {
+        assertEquals(
+            "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_spain.m3u8",
+            CatalogDataSource.FREE_TV_SPAIN_M3U_URL
+        )
+        assertEquals(
+            "https://www.tdtchannels.com/lists/tv.m3u8",
+            CatalogDataSource.TDT_CHANNELS_SPAIN_M3U8_URL
+        )
+        assertEquals(
+            "https://iptv-org.github.io/iptv/countries/es.m3u",
+            CatalogDataSource.PUBLIC_SPAIN_M3U_URL
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_uk.m3u8",
+            CatalogDataSource.FREE_TV_UK_M3U_URL
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_germany.m3u8",
+            CatalogDataSource.FREE_TV_GERMANY_M3U_URL
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_italy.m3u8",
+            CatalogDataSource.FREE_TV_ITALY_M3U_URL
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_france.m3u8",
+            CatalogDataSource.FREE_TV_FRANCE_M3U_URL
+        )
+
+        val spainM3u = """
+            #EXTM3U
+            #EXTINF:-1 group-title="Deportes",Broken Ottera SSAI
+            https://stream.ottera.tv/live?did=[DEVICE_ID]&ip=[IP]
+            #EXTINF:-1 tvg-id="Teledeporte.es" group-title="Deportes",Teledeporte RTVE
+            https://example.com/tdp.m3u8
+            #EXTINF:-1 tvg-id="TopBarca.es" group-title="General",Top Barça TV
+            https://example.com/topbarca.m3u8
+        """.trimIndent()
+
+        val parsed = M3uPlaylistFetcher().parseM3uContent(
+            playlistId = "tdt_spain",
+            content = spainM3u,
+            maxChannels = 10,
+            prioritizeSports = true
+        )
+        assertEquals(2, parsed.size)
+        assertTrue(parsed.none { it.streamUrl.contains("[DEVICE_ID]") })
+        assertTrue(parsed.any { it.name == "Top Barça TV" && it.categoryName == ChannelCategory.SPORTS.name })
+
+        val spainLeagueState = com.example.ui.VexoraUiState(
+            selectedCategory = ChannelCategory.SPANISH_LEAGUE
+        )
+        val spainIds = spainLeagueState.filteredChannels.map { it.id }.toSet()
+        assertTrue(spainIds.contains("ch_es_realmadrid"))
+        assertTrue(spainIds.contains("ch_es_top_barca"))
+        assertTrue(spainLeagueState.filteredChannels.none { it.countryCode == "gt" })
+
+        val championsState = com.example.ui.VexoraUiState(
+            selectedCategory = ChannelCategory.CHAMPIONS_LEAGUE
+        )
+        val champIds = championsState.filteredChannels.map { it.id }.toSet()
+        assertTrue(champIds.contains("ch_es_realmadrid"))
+        assertTrue(champIds.contains("ch_es_top_barca"))
+        assertTrue(champIds.contains("ch_us_golazo_network"))
+        assertTrue(champIds.contains("ch_uk_dazn_women_champions"))
+        assertTrue(championsState.filteredChannels.none { it.countryCode == "gt" })
+    }
 }

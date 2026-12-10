@@ -703,6 +703,8 @@ fun VexoraTvApp(
                                 onToggleFavorite = viewModel::toggleChannelFavorite,
                                 onLoadPublicChannels = viewModel::loadPublicSpanishChannels,
                                 onLoadHorrorSeriesIptv = viewModel::loadHorrorAndSeriesIptv,
+                                onLoadSportsIptv = viewModel::loadGuatemalaAndUsaSportsIptv,
+                                onLoadLaLigaChampionsIptv = viewModel::loadLaLigaAndChampionsIptv,
                                 onCountryClick = { showCountrySheet = true },
                                 onSettingsClick = { showSettingsSheet = true }
                             )
