@@ -60,6 +60,8 @@ object ChannelLogoResolver {
         "ch_br_fifa_br" to "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png",
         "ch_fr_africa24_sport" to "https://i0.wp.com/africa24tv.com/wp-content/uploads/2023/12/LOGO-AFRICASPORT-4-HD-sans-fond.png?fit=512%2C107&ssl=1",
         "ch_us_golazo_network" to "https://images.pluto.tv/channels/63a0e33a45264d000850ed7e/colorLogoPNG_1731835813404.png",
+        "ch_us_espn_ocho" to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
+        "ch_us_fox_weather" to "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e4/Fox_Weather_logo.svg/512px-Fox_Weather_logo.svg.png",
         "ch_de_redbull_tv" to "https://images.pluto.tv/channels/5e7cb84a172a0f0007da69e4/colorLogoPNG.png",
         "ch_de_dazn_darts" to "https://images.pluto.tv/channels/64b67f0424ade50008a3be17/colorLogoPNG.png",
         "ch_uk_fifa_women" to "https://i.imgur.com/xy9ZxVO.png",
@@ -121,6 +123,15 @@ object ChannelLogoResolver {
         Regex("dazn\\s*darts") to "https://images.pluto.tv/channels/64b67f0424ade50008a3be17/colorLogoPNG.png",
         Regex("red\\s*bull") to "https://images.pluto.tv/channels/5e7cb84a172a0f0007da69e4/colorLogoPNG.png",
         Regex("golazo") to "https://images.pluto.tv/channels/63a0e33a45264d000850ed7e/colorLogoPNG_1731835813404.png",
+        Regex("espn.*deportes") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
+        Regex("espn.*8|the\\s*ocho") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
+        Regex("espn\\s*2") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
+        Regex("espn\\s*3") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
+        Regex("espn\\s*4|espnu|\\bespn\\b") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
+        Regex("fox\\s*sports|fox\\s*deportes|\\bfs[12]\\b") to "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/Fox_Sports_logo.svg/512px-Fox_Sports_logo.svg.png",
+        Regex("fox\\s*news") to "https://upload.wikimedia.org/wikipedia/commons/thumb/6/67/Fox_News_Channel_logo.svg/512px-Fox_News_Channel_logo.svg.png",
+        Regex("fox\\s*weather") to "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e4/Fox_Weather_logo.svg/512px-Fox_Weather_logo.svg.png",
+        Regex("livenow.*fox|fox\\s*soul|fox\\s*business|\\bfox\\b") to "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Fox_Broadcasting_Company_logo_%282019%29.svg/512px-Fox_Broadcasting_Company_logo_%282019%29.svg.png",
         Regex("france\\s*24") to "https://xstreamcp-assets-msp.streamready.in/assets/LIVETV/LIVECHANNEL/LIVETV_LIVETVCHANNEL_FRANCE_24/images/LOGO_HD/image.png",
         Regex("\\bdw\\b") to "https://i.imgur.com/8MRNFb9.png",
         Regex("nasa|espacio\\s*&\\s*ciencia") to "https://i.imgur.com/9rB4VZy.png",
@@ -265,6 +276,42 @@ object ChannelLogoResolver {
                 primaryColorHex = 0xFF1D4ED8,
                 secondaryColorHex = 0xFFEF4444
             )
+            "espn" in nameLower || "the ocho" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = when {
+                    "deportes" in nameLower -> "ESPN DEP"
+                    "ocho" in nameLower || "espn8" in nameLower || "espn 8" in nameLower -> "ESPN 8"
+                    "espn 2" in nameLower || "espn2" in nameLower -> "ESPN 2"
+                    "espn 3" in nameLower || "espn3" in nameLower -> "ESPN 3"
+                    "espn 4" in nameLower || "espn4" in nameLower -> "ESPN 4"
+                    "sur" in nameLower -> "ESPN SUR"
+                    else -> "ESPN"
+                },
+                sublabel = "PRO HD",
+                primaryColorHex = 0xFFD00000,
+                secondaryColorHex = 0xFFFF3B30
+            )
+            "fox sports" in nameLower || "fox deportes" in nameLower || "fs1" in nameLower || "fs2" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = when {
+                    "deportes" in nameLower -> "FOX DEP"
+                    "fs1" in nameLower -> "FS1"
+                    "fs2" in nameLower -> "FS2"
+                    else -> "FOX SP"
+                },
+                sublabel = "PRO HD",
+                primaryColorHex = 0xFF002B5C,
+                secondaryColorHex = 0xFFF59E0B
+            )
+            "fox news" in nameLower || "fox weather" in nameLower || "livenow" in nameLower || Regex("\\bfox\\b").containsMatchIn(nameLower) -> ChannelBrandBadgeSpec(
+                monogram = when {
+                    "weather" in nameLower -> "FOX WX"
+                    "news" in nameLower -> "FOX NW"
+                    "livenow" in nameLower -> "FOX LIVE"
+                    else -> "FOX"
+                },
+                sublabel = "OFICIAL HD",
+                primaryColorHex = 0xFF003366,
+                secondaryColorHex = 0xFFDC2626
+            )
             "golazo" in nameLower || "cbs" in nameLower -> ChannelBrandBadgeSpec(
                 monogram = "CBS",
                 sublabel = "GOLAZO",
@@ -351,6 +398,7 @@ object ChannelLogoResolver {
                     ChannelCategory.GUATEMALA_IPTV, ChannelCategory.LIGA_GUATEMALA -> 0xFF0284C7 to 0xFF7DD3FC
                     ChannelCategory.USA_IPTV -> 0xFF1D4ED8 to 0xFFEF4444
                     ChannelCategory.HORROR -> 0xFF991B1B to 0xFFEF4444
+                    ChannelCategory.ESPN_PRO -> 0xFFB91C1C to 0xFFEF4444
                     ChannelCategory.SERIES -> 0xFF6D28D9 to 0xFFEC4899
                     ChannelCategory.SPORTS, ChannelCategory.SPANISH_LEAGUE, ChannelCategory.CHAMPIONS_LEAGUE -> 0xFF059669 to 0xFF10B981
                     ChannelCategory.NEWS -> 0xFFDC2626 to 0xFFF97316

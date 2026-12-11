@@ -19,7 +19,7 @@ class M3uPlaylistFetcher {
 
     companion object {
         private const val MAX_M3U_BYTES = 5 * 1024 * 1024L
-        private const val MAX_SCANNED_CHANNELS_PRIORITY = 4_500
+        private const val MAX_SCANNED_CHANNELS_PRIORITY = 6_000
 
         private val sharedDispatcher = Dispatcher().apply {
             maxRequests = 8
@@ -38,13 +38,17 @@ class M3uPlaylistFetcher {
         private val attrCountryRegex = Regex("""tvg-country="([^"]*)"""", RegexOption.IGNORE_CASE)
         private val attrTvgIdRegex = Regex("""tvg-id="([^"]*)"""", RegexOption.IGNORE_CASE)
         private val attrTvgNameRegex = Regex("""tvg-name="([^"]*)"""", RegexOption.IGNORE_CASE)
+        private val attrHttpUaRegex = Regex("""http-user-agent="([^"]*)"""", RegexOption.IGNORE_CASE)
+        private val attrHttpRefRegex = Regex("""http-referr?er="([^"]*)"""", RegexOption.IGNORE_CASE)
 
         private val attributeRegexMap = mapOf(
             "tvg-logo" to attrLogoRegex,
             "group-title" to attrGroupRegex,
             "tvg-country" to attrCountryRegex,
             "tvg-id" to attrTvgIdRegex,
-            "tvg-name" to attrTvgNameRegex
+            "tvg-name" to attrTvgNameRegex,
+            "http-user-agent" to attrHttpUaRegex,
+            "http-referrer" to attrHttpRefRegex
         )
     }
 
@@ -149,6 +153,9 @@ class M3uPlaylistFetcher {
         var pendingGroup: String? = null
         var pendingCountry: String? = null
         var pendingTvgId: String? = null
+        var pendingUserAgent: String? = null
+        var pendingReferrer: String? = null
+        var pendingOrigin: String? = null
 
         var scannedStreams = 0
         var index = 0
@@ -165,6 +172,9 @@ class M3uPlaylistFetcher {
                 pendingGroup = extractAttribute(line, "group-title")
                 pendingCountry = extractAttribute(line, "tvg-country")
                 pendingTvgId = extractAttribute(line, "tvg-id")
+                pendingUserAgent = extractAttribute(line, "http-user-agent")?.takeIf { it.isNotBlank() }
+                pendingReferrer = extractAttribute(line, "http-referrer")?.takeIf { it.isNotBlank() }
+                pendingOrigin = null
                 val commaIdx = line.lastIndexOf(',')
                 val titleFromComma = if (commaIdx >= 0 && commaIdx + 1 < line.length) {
                     line.substring(commaIdx + 1).trim()
@@ -174,11 +184,49 @@ class M3uPlaylistFetcher {
                 pendingName = titleFromComma.ifBlank {
                     extractAttribute(line, "tvg-name") ?: "Canal ${prioritized.size + secondary.size + 1}"
                 }
+            } else if (line.startsWith("#EXTVLCOPT:", ignoreCase = true)) {
+                val opt = line.substringAfter(":", "").trim()
+                val lowerOpt = opt.lowercase()
+                when {
+                    lowerOpt.startsWith("http-user-agent=") -> {
+                        pendingUserAgent = opt.substringAfter("=").trim().trim('"').takeIf { it.isNotBlank() }
+                    }
+                    lowerOpt.startsWith("http-referrer=") || lowerOpt.startsWith("http-referer=") -> {
+                        pendingReferrer = opt.substringAfter("=").trim().trim('"').takeIf { it.isNotBlank() }
+                    }
+                    lowerOpt.startsWith("http-origin=") -> {
+                        pendingOrigin = opt.substringAfter("=").trim().trim('"').takeIf { it.isNotBlank() }
+                    }
+                }
+            } else if (line.startsWith("#KODIPROP:inputstream.adaptive.stream_headers=", ignoreCase = true)) {
+                val rawParams = line.substringAfter("=", "")
+                rawParams.split("&").forEach { pair ->
+                    val k = pair.substringBefore("=").trim().lowercase()
+                    val rawV = pair.substringAfter("=", "").trim().trim('"')
+                    val v = runCatching { java.net.URLDecoder.decode(rawV, "UTF-8") }
+                        .getOrDefault(rawV)
+                        .trim()
+                    if (v.isNotBlank()) {
+                        when (k) {
+                            "user-agent" -> pendingUserAgent = v
+                            "referer", "referrer" -> pendingReferrer = v
+                            "origin" -> pendingOrigin = v
+                        }
+                    }
+                }
             } else if (!line.startsWith("#")) {
                 scannedStreams++
                 if (line.startsWith("http://", ignoreCase = true) ||
                     line.startsWith("https://", ignoreCase = true)
                 ) {
+                    val requestHeaders = StreamRequestHeaders(
+                        userAgent = pendingUserAgent,
+                        referrer = pendingReferrer,
+                        origin = pendingOrigin
+                    )
+                    if (!requestHeaders.isEmpty()) {
+                        StreamResilienceEngine.registerStreamHeaders(line, requestHeaders)
+                    }
                     val isGeoBlocked = pendingName?.contains("[Geo-blocked]", ignoreCase = true) == true
                     val hasUnresolvedMacros = "[DEVICE_ID]" in line ||
                         "[IP]" in line ||
@@ -252,8 +300,12 @@ class M3uPlaylistFetcher {
                                 "claro sports" in lowerName ||
                                 "cbs sports" in lowerName ||
                                 "fox sports" in lowerName ||
+                                "fox deportes" in lowerName ||
+                                "fs1" in lowerName ||
+                                "fs2" in lowerName ||
                                 "nbc sports" in lowerName ||
                                 "espn" in lowerName ||
+                                "the ocho" in lowerName ||
                                 "stadium" in lowerName ||
                                 "tudn" in lowerName ||
                                 "acc digital" in lowerName ||
@@ -267,13 +319,17 @@ class M3uPlaylistFetcher {
                             } else {
                                 entity
                             }
+                            val isFoxSignal = "fox" in lowerName || "livenow" in lowerName
                             val isPriority = when {
+                                prioritizeCategory == ChannelCategory.ESPN_PRO ->
+                                    "espn" in lowerName || "the ocho" in lowerName
                                 prioritizeCategory != null ->
                                     resolvedEntity.categoryName == prioritizeCategory.name ||
+                                        isFoxSignal ||
                                         (prioritizeCategory == ChannelCategory.HORROR &&
                                             resolvedEntity.categoryName == ChannelCategory.MOVIES.name &&
                                             ("pluto" in lowerName || "amc" in lowerName || "cine" in lowerName || "runtime" in lowerName))
-                                prioritizeSports -> resolvedEntity.categoryName == ChannelCategory.SPORTS.name
+                                prioritizeSports -> resolvedEntity.categoryName == ChannelCategory.SPORTS.name || isFoxSignal
                                 else -> true
                             }
                             if (isPriority) {
@@ -295,6 +351,9 @@ class M3uPlaylistFetcher {
                 pendingGroup = null
                 pendingCountry = null
                 pendingTvgId = null
+                pendingUserAgent = null
+                pendingReferrer = null
+                pendingOrigin = null
             }
             index++
         }

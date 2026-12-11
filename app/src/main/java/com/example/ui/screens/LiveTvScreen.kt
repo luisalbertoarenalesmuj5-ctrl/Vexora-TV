@@ -90,6 +90,12 @@ private enum class UsaSubFilter(val labelEs: String) {
     SERIES_NEWS("Series y Noticias")
 }
 
+private enum class EspnSubFilter(val labelEs: String) {
+    ALL("Todo ESPN"),
+    LATAM_ES("Deportes / LATAM"),
+    USA_OCHO("EE. UU. / Ocho")
+}
+
 @Composable
 fun LiveTvScreen(
     uiState: VexoraUiState,
@@ -105,6 +111,7 @@ fun LiveTvScreen(
     onLoadHorrorSeriesIptv: () -> Unit = {},
     onLoadSportsIptv: () -> Unit = {},
     onLoadLaLigaChampionsIptv: () -> Unit = onLoadSportsIptv,
+    onLoadEspnProIptv: () -> Unit = onLoadSportsIptv,
     onCountryClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -112,6 +119,7 @@ fun LiveTvScreen(
     var horrorSubFilter by remember { mutableStateOf(HorrorSubFilter.ALL) }
     var seriesSubFilter by remember { mutableStateOf(SeriesSubFilter.ALL) }
     var usaSubFilter by remember { mutableStateOf(UsaSubFilter.ALL) }
+    var espnSubFilter by remember { mutableStateOf(EspnSubFilter.ALL) }
     val isSyncing = uiState.importState is ImportPlaylistUiState.Loading
 
     Box(
@@ -544,6 +552,117 @@ fun LiveTvScreen(
                             text = if (isSyncing) "Sync…" else "Sync US",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = ObsidianBg,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        } else if (uiState.selectedCategory == ChannelCategory.ESPN_PRO) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(EspnSubFilter.entries) { sub ->
+                    val selected = espnSubFilter == sub
+                    FilterChip(
+                        selected = selected,
+                        onClick = { espnSubFilter = sub },
+                        label = { Text(sub.labelEs) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VexoraLiveRed,
+                            selectedLabelColor = TextPrimary,
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = DividerSubtle,
+                            selectedBorderColor = VexoraLiveRed
+                        ),
+                        modifier = Modifier.testTag("espn_subfilter_${sub.name.lowercase()}")
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("espn_pro_banner"),
+                shape = RoundedCornerShape(16.dp),
+                color = ObsidianSurfaceElevated,
+                border = BorderStroke(
+                    1.dp,
+                    Brush.horizontalGradient(
+                        listOf(VexoraLiveRed.copy(alpha = 0.85f), VexoraAmber.copy(alpha = 0.72f))
+                    )
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    VexoraLiveRed.copy(alpha = 0.2f),
+                                    ObsidianSurfaceElevated,
+                                    VexoraAmber.copy(alpha = 0.12f)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = VexoraLiveRed.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, VexoraLiveRed.copy(alpha = 0.65f)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.SportsSoccer,
+                                contentDescription = null,
+                                tint = VexoraLiveRed,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Centro ESPN PRO • Señal Anti-Cortes",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Espejos automáticos, cabeceras VLC/Referer, watchdogs 6s y cambio de calidad HD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VexoraAmber,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Button(
+                        onClick = onLoadEspnProIptv,
+                        enabled = !isSyncing,
+                        colors = ButtonDefaults.buttonColors(containerColor = VexoraLiveRed),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("espn_load_iptv_button")
+                    ) {
+                        Text(
+                            text = if (isSyncing) "Sync…" else "Sync ESPN",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
                             maxLines = 1
                         )
                     }
@@ -1088,12 +1207,25 @@ fun LiveTvScreen(
                     SeriesSubFilter.SCIFI_RETRO -> "sci-fi" in text || "scifi" in text || "retro" in text || "andromeda" in text || "k-drama" in text || "clásic" in text || "classic" in text
                 }
             }
+            ChannelCategory.ESPN_PRO -> uiState.filteredChannels.filter { ch ->
+                val text = "${ch.name} ${ch.currentProgram} ${ch.language} ${ch.country}".lowercase()
+                when (espnSubFilter) {
+                    EspnSubFilter.ALL -> true
+                    EspnSubFilter.LATAM_ES -> "deportes" in text || "español" in text ||
+                        "espanol" in text || "latam" in text ||
+                        ch.countryCode in setOf("ar", "co", "mx", "pe", "cl", "gt")
+                    EspnSubFilter.USA_OCHO -> "ocho" in text || "espn8" in text ||
+                        "espn 2" in text || "espn2" in text ||
+                        "ee. uu." in text || "estados unidos" in text || ch.countryCode == "us"
+                }
+            }
             else -> uiState.filteredChannels
         }
         val activeRegionText = when (uiState.selectedCategory) {
             ChannelCategory.GUATEMALA_IPTV -> "Guatemala Exclusivo"
             ChannelCategory.LIGA_GUATEMALA -> "Liga Guatemala"
             ChannelCategory.USA_IPTV -> "EE. UU. Exclusivo"
+            ChannelCategory.ESPN_PRO -> "ESPN Señal PRO"
             ChannelCategory.SPANISH_LEAGUE -> "Liga Española"
             ChannelCategory.CHAMPIONS_LEAGUE -> "Champions y Europa"
             else -> uiState.selectedCountry.labelEs

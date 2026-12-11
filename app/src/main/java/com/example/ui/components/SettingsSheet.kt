@@ -72,6 +72,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -107,6 +108,8 @@ import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
 import com.example.ui.theme.VexoraLiveRed
 import com.example.ui.theme.VexoraViolet
+import com.example.util.DeviceFormFactor
+import com.example.util.rememberDeviceAnalysisReport
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -222,7 +225,7 @@ fun SettingsPanelContent(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Actualizaciones, TikTok, WhatsApp, pantalla, regiones y voz",
+                        text = "Analizador TV/PC/Móvil, actualizaciones, pantalla, regiones y voz",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -338,7 +341,12 @@ fun SettingsPanelContent(
             )
         }
 
-        // 3. Official Community Showcase (TikTok + WhatsApp)
+        // 3. Analizador Inteligente de Dispositivo (Teléfono / Computadora / Televisor)
+        item {
+            DeviceAnalyzerSettingsCard()
+        }
+
+        // 4. Official Community Showcase (TikTok + WhatsApp)
         item {
             OfficialCommunityShowcaseCard()
         }
@@ -553,6 +561,165 @@ fun SettingsPanelContent(
                 }
             }
         }
+}
+
+@Composable
+private fun DeviceAnalyzerSettingsCard() {
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val report = rememberDeviceAnalysisReport(refreshTick = refreshTick)
+    val accent = when (report.formFactor) {
+        DeviceFormFactor.TV -> VexoraAmber
+        DeviceFormFactor.COMPUTER -> VexoraViolet
+        DeviceFormFactor.PHONE -> VexoraCyan
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = ObsidianSurface,
+        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_device_analyzer_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(accent.copy(alpha = 0.09f), Color.Transparent)
+                    )
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        DeviceFormFactorIcon(
+                            formFactor = report.formFactor,
+                            tint = accent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Analizador de Dispositivo",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "${report.formFactor.labelEs} • ${report.deviceModelLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = accent.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                ) {
+                    Text(
+                        text = report.formFactor.badgeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ObsidianSurfaceElevated,
+                    border = BorderStroke(1.dp, DividerSubtle),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Text(
+                            text = "PANTALLA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = report.resolutionSummary,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ObsidianSurfaceElevated,
+                    border = BorderStroke(1.dp, DividerSubtle),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Text(
+                            text = "ENTRADA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = report.formFactor.inputModeLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = report.formFactor.optimizationSummaryEs,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+
+            OutlinedButton(
+                onClick = { refreshTick++ },
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("settings_reanalyze_device_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (refreshTick == 0) {
+                        "Re-analizar teléfono / compu / televisor"
+                    } else {
+                        "Análisis actualizado ✓ (${report.formFactor.labelEs})"
+                    },
+                    color = accent,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
 }
 
 @Composable

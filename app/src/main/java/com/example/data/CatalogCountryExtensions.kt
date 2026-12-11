@@ -149,7 +149,7 @@ object CatalogCountryExtensions {
             country = "Guatemala",
             language = "Español",
             streamUrl = "https://ch1-tva.duin.dev/hls/stream.m3u8",
-            fallbackStreamUrl = "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8||https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8",
+            fallbackStreamUrl = "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8||https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8||https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
             currentProgram = "Liga Nacional de Guatemala, Azteca Deportes, noticias y señal abierta",
             countryCode = "gt"
         ),
@@ -161,7 +161,7 @@ object CatalogCountryExtensions {
             country = "Guatemala / LATAM",
             language = "Español",
             streamUrl = "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
-            fallbackStreamUrl = "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8",
+            fallbackStreamUrl = "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8||https://ch1-tva.duin.dev/hls/stream.m3u8||https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
             currentProgram = "Liga de Guatemala, fútbol internacional y cobertura deportiva en español",
             countryCode = "gt"
         ),
@@ -197,7 +197,7 @@ object CatalogCountryExtensions {
             country = "España",
             language = "Español",
             streamUrl = "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
-            fallbackStreamUrl = "https://rmtv.akamaized.net/hls/live/2043154/rmtv-en-web/master.m3u8||https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
+            fallbackStreamUrl = "https://rmtv.akamaized.net/hls/live/2043154/rmtv-en-web/master.m3u8||https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8||https://d63fabad.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWVzX0ZJRkFQbHVzU3BhbmlzaF9ITFM/playlist.m3u8",
             currentProgram = "LaLiga EA Sports y UEFA Champions League: previas, análisis y resúmenes",
             countryCode = "es"
         ),
@@ -209,7 +209,7 @@ object CatalogCountryExtensions {
             country = "España",
             language = "Español",
             streamUrl = "https://amg17560-fcb-amg17560c2-samsung-es-9803.playouts.now.amagi.tv/ts-eu-w1-n2/playlist/amg17560-fcbarcelona-topbarcaspanish-samsunges/playlist.m3u8",
-            fallbackStreamUrl = "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8||https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
+            fallbackStreamUrl = "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8||https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8||https://d63fabad.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWVzX0ZJRkFQbHVzU3BhbmlzaF9ITFM/playlist.m3u8",
             currentProgram = "FC Barcelona, LaLiga Española, UEFA Champions League y clásicos",
             countryCode = "es"
         ),
@@ -275,6 +275,30 @@ object CatalogCountryExtensions {
         ),
 
         // Estados Unidos
+        TvChannel(
+            id = "ch_us_espn_ocho",
+            number = "400",
+            name = "ESPN8: The Ocho (Oficial HD)",
+            category = ChannelCategory.SPORTS,
+            country = "Estados Unidos",
+            language = "Inglés / Deportes",
+            streamUrl = "https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
+            fallbackStreamUrl = "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8||https://bein-xtra-bein.amagi.tv/playlist.m3u8||https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
+            currentProgram = "ESPN8 Oficial HD • Deportes alternativos, torneos y acción en vivo",
+            countryCode = "us"
+        ),
+        TvChannel(
+            id = "ch_us_fox_weather",
+            number = "401",
+            name = "FOX Weather (Oficial HD)",
+            category = ChannelCategory.NEWS,
+            country = "Estados Unidos",
+            language = "Inglés",
+            streamUrl = "https://247wlive.foxweather.com/stream/index.m3u8",
+            fallbackStreamUrl = "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8||https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_5000.m3u8||https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8",
+            currentProgram = "FOX Weather Oficial HD • Clima en vivo, radar y cobertura 24/7",
+            countryCode = "us"
+        ),
         TvChannel(
             id = "ch_us_00s_movies",
             number = "210",
@@ -543,7 +567,7 @@ object CatalogCountryExtensions {
             country = "EE. UU. / LATAM",
             language = "Español",
             streamUrl = "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
-            fallbackStreamUrl = "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8",
+            fallbackStreamUrl = "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8||https://bein-xtra-bein.amagi.tv/playlist.m3u8||https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
             currentProgram = "LaLiga, Ligue 1, UEFA Champions League, Liga MX y fútbol en español",
             countryCode = "mx"
         ),
@@ -555,7 +579,7 @@ object CatalogCountryExtensions {
             country = "Estados Unidos / Europa",
             language = "Inglés",
             streamUrl = "https://bein-xtra-bein.amagi.tv/playlist.m3u8",
-            fallbackStreamUrl = "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
+            fallbackStreamUrl = "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8||https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8||https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
             currentProgram = "Premier League, Ligue 1, Bundesliga y fútbol europeo en directo",
             countryCode = "us"
         ),
@@ -663,7 +687,7 @@ object CatalogCountryExtensions {
             country = "EE. UU. / Europa",
             language = "Inglés",
             streamUrl = "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8",
-            fallbackStreamUrl = "https://dai.google.com/linear/hls/event/7f3Wv6f7QEKfQna22jHqLQ/master.m3u8||https://bein-xtra-bein.amagi.tv/playlist.m3u8",
+            fallbackStreamUrl = "https://dai.google.com/linear/hls/event/7f3Wv6f7QEKfQna22jHqLQ/master.m3u8||https://bein-xtra-bein.amagi.tv/playlist.m3u8||https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
             currentProgram = "UEFA Champions League, Europa League, Serie A y LaLiga 24/7",
             countryCode = "us"
         ),
@@ -1700,7 +1724,8 @@ object CatalogCountryExtensions {
             "venezuela" in text -> "ve"
             "canadá" in text || "canada" in text -> "ca"
             "ee. uu." in text || "estados unidos" in text || "united states" in text ||
-                "nasa" in text || "cbs sports" in text || "acc digital" in text -> "us"
+                "nasa" in text || "cbs sports" in text || "acc digital" in text ||
+                "the ocho" in text || "espn8" in text -> "us"
             "reino unido" in text || "uk" in text || "brit" in text -> "uk"
             "francia" in text || "france" in text -> "fr"
             "alemania" in text || "dw " in text || "germany" in text -> "de"

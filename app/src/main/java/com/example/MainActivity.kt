@@ -98,6 +98,8 @@ import com.example.ui.components.CountryPickerSheet
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.VoiceLanguageSheet
 import com.example.ui.navigation.HomeRoute
+import com.example.util.DeviceFormFactor
+import com.example.util.rememberDeviceAnalysisReport
 import com.example.ui.navigation.LiveTvRoute
 import com.example.ui.navigation.MyListRoute
 import com.example.ui.navigation.PlayerRoute
@@ -494,12 +496,14 @@ fun VexoraTvApp(
         }
     }
 
+    val deviceReport = rememberDeviceAnalysisReport()
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg)
     ) {
-        val useRail = maxWidth >= 600.dp
+        val useRail = maxWidth >= 600.dp || deviceReport.formFactor == DeviceFormFactor.TV
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -705,6 +709,7 @@ fun VexoraTvApp(
                                 onLoadHorrorSeriesIptv = viewModel::loadHorrorAndSeriesIptv,
                                 onLoadSportsIptv = viewModel::loadGuatemalaAndUsaSportsIptv,
                                 onLoadLaLigaChampionsIptv = viewModel::loadLaLigaAndChampionsIptv,
+                                onLoadEspnProIptv = viewModel::loadEspnProSignals,
                                 onCountryClick = { showCountrySheet = true },
                                 onSettingsClick = { showSettingsSheet = true }
                             )

@@ -467,4 +467,34 @@ class M3uParserTest {
         assertTrue(champIds.contains("ch_uk_dazn_women_champions"))
         assertTrue(championsState.filteredChannels.none { it.countryCode == "gt" })
     }
+
+    @Test
+    fun espnProCategoryAndSignalsWork() {
+        val sampleM3u = """
+            #EXTM3U
+            #EXTINF:-1 group-title="News",Canal Noticias
+            https://example.com/news.m3u8
+            #EXTINF:-1 group-title="Sports",ESPN Deportes Latino
+            https://example.com/espn_deportes.m3u8
+            #EXTINF:-1 group-title="Sports",ESPN 2 Sur
+            https://example.com/espn2.m3u8
+        """.trimIndent()
+
+        val parsed = M3uPlaylistFetcher().parseM3uContent(
+            playlistId = "pub_espn",
+            content = sampleM3u,
+            maxChannels = 2,
+            prioritizeCategory = ChannelCategory.ESPN_PRO
+        )
+        assertEquals(2, parsed.size)
+        assertTrue(parsed.all { "ESPN" in it.name })
+
+        val espnState = com.example.ui.VexoraUiState(
+            selectedCategory = ChannelCategory.ESPN_PRO
+        )
+        assertTrue(espnState.filteredChannels.any { it.id == "ch_us_espn_ocho" })
+        assertTrue(espnState.filteredChannels.all {
+            "espn" in it.name.lowercase() || "the ocho" in it.name.lowercase()
+        })
+    }
 }

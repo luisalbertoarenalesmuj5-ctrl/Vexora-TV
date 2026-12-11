@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,11 +42,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -86,6 +89,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -122,6 +130,7 @@ import com.example.model.VoicePreset
 import com.example.ui.components.ChannelLogoBadge
 import com.example.ui.components.LivePulseBadge
 import com.example.ui.components.VoiceLanguageSheet
+import com.example.ui.components.tvFocusHighlight
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
@@ -133,6 +142,19 @@ import com.example.ui.theme.VexoraCyan
 import com.example.ui.theme.VexoraLiveRed
 import com.example.ui.theme.VexoraViolet
 import kotlinx.coroutines.delay
+
+private enum class StreamQualityPreset(
+    val labelEs: String,
+    val descEs: String,
+    val maxWidth: Int,
+    val maxHeight: Int,
+    val maxBitrate: Int
+) {
+    AUTO_PRO("Auto PRO", "Adaptativo inteligente sin cortes", Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE),
+    HD_1080("1080p HD", "Máxima nitidez en Wi-Fi / fibra", 1920, 1080, Int.MAX_VALUE),
+    HD_720("720p Estable", "Fluido ideal para deportes en vivo", 1280, 720, 3_500_000),
+    DATA_480("480p Ligero", "Anti-cortes para datos móviles", 854, 480, 1_500_000)
+}
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @OptIn(UnstableApi::class)
@@ -194,6 +216,8 @@ fun VideoPlayerScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var showSwitchSheet by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
+    var showSignalProSheet by remember { mutableStateOf(false) }
+    var selectedQuality by remember { mutableStateOf(StreamQualityPreset.AUTO_PRO) }
     var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
     var autoPlayNext by remember { mutableStateOf(true) }
     val speedOptions = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f) }
@@ -211,6 +235,7 @@ fun VideoPlayerScreen(
     val currentAutoPlayNext by rememberUpdatedState(autoPlayNext)
     val currentOnSelectEpisode by rememberUpdatedState(onSelectEpisode)
     val latestCandidates by rememberUpdatedState(signalCandidates)
+    val latestActiveCandidate by rememberUpdatedState(activeCandidate)
 
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
@@ -220,7 +245,9 @@ fun VideoPlayerScreen(
     var playerReleased by remember { mutableStateOf(false) }
 
     val exoPlayer = remember {
-        val httpDataSourceFactory = StreamResilienceEngine.createResilientHttpDataSourceFactory()
+        val httpDataSourceFactory = StreamResilienceEngine.createResilientHttpDataSourceFactory {
+            latestActiveCandidate.headers
+        }
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
             .setLoadErrorHandlingPolicy(StreamResilienceEngine.createLoadErrorHandlingPolicy())
@@ -273,8 +300,8 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Load media when activeUrl, reloadNonce, or HLS mime-type override changes
-    LaunchedEffect(activeUrl, reloadNonce, forceHlsMime) {
+    // Load media when activeCandidate (URL or headers), reloadNonce, or HLS mime-type override changes
+    LaunchedEffect(activeCandidate, reloadNonce, forceHlsMime) {
         if (playerReleased) return@LaunchedEffect
         if (activeUrl.isBlank()) {
             isBuffering = false
@@ -329,6 +356,22 @@ fun VideoPlayerScreen(
                 .setPreferredTextLanguage(voiceSettings.selectedLanguage.code)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                 .build()
+        }
+    }
+
+    // Apply PRO video quality / bitrate cap dynamically
+    LaunchedEffect(selectedQuality, activeUrl) {
+        if (playerReleased) return@LaunchedEffect
+        runCatching {
+            val builder = exoPlayer.trackSelectionParameters.buildUpon()
+            if (selectedQuality == StreamQualityPreset.AUTO_PRO) {
+                builder.clearVideoSizeConstraints()
+                    .setMaxVideoBitrate(Int.MAX_VALUE)
+            } else {
+                builder.setMaxVideoSize(selectedQuality.maxWidth, selectedQuality.maxHeight)
+                    .setMaxVideoBitrate(selectedQuality.maxBitrate)
+            }
+            exoPlayer.trackSelectionParameters = builder.build()
         }
     }
 
@@ -458,8 +501,8 @@ fun VideoPlayerScreen(
         }
     }
 
-    // 9-second Live Frame & Buffering Freeze Watchdog: detects silent freezes even without STATE_BUFFERING
-    LaunchedEffect(activeUrl, reloadNonce, isChannel, currentItemId) {
+    // 5-second Live Frame & Buffering Freeze Watchdog: fast live-edge recovery + mirror failover
+    LaunchedEffect(activeCandidate, reloadNonce, isChannel, currentItemId) {
         var lastObservedPosMs = -1L
         var stalledSeconds = 0
         while (true) {
@@ -470,7 +513,11 @@ fun VideoPlayerScreen(
                 val frameFrozen = isBuffering || !playerPlaying || (lastObservedPosMs >= 0L && posMs == lastObservedPosMs)
                 if (frameFrozen) {
                     stalledSeconds++
-                    if (stalledSeconds >= 9 && StreamResilienceEngine.hasNetworkConnection(context)) {
+                    if (stalledSeconds == 3 && StreamResilienceEngine.hasNetworkConnection(context)) {
+                        runCatching {
+                            exoPlayer.seekToDefaultPosition()
+                        }
+                    } else if (stalledSeconds >= 5 && StreamResilienceEngine.hasNetworkConnection(context)) {
                         stalledSeconds = 0
                         val list = latestCandidates
                         if (candidateIndex + 1 < list.size) {
@@ -587,15 +634,121 @@ fun VideoPlayerScreen(
     val signalBadgeText = when {
         isRecoveringSignal -> recoveryHint ?: "Estabilizando señal…"
         activeCandidate.tier == SignalTier.PRIMARY -> "SEÑAL PRO ESTABLE"
-        activeCandidate.tier == SignalTier.PROTOCOL_ALT -> "SEÑAL ALTERNA ESTABLE"
         activeCandidate.tier == SignalTier.MIRROR -> "ESPEJO CDN ACTIVO"
+        activeCandidate.tier == SignalTier.HEADER_ALT -> "PERFIL COMPATIBLE"
+        activeCandidate.tier == SignalTier.PROTOCOL_ALT -> "SEÑAL ALTERNA ESTABLE"
+        activeCandidate.tier == SignalTier.FAMILY_BACKUP -> "RESPALDO RED PRO"
         else -> "RESPALDO CONTINUO"
+    }
+
+    fun zapRelativeChannel(delta: Int) {
+        if (!isChannel || channelsForZapping.size <= 1) return
+        val currentIdx = channelsForZapping.indexOfFirst { it.id == currentItemId }
+        val base = if (currentIdx >= 0) currentIdx else 0
+        val nextIdx = (base + delta + channelsForZapping.size) % channelsForZapping.size
+        onSelectChannel(channelsForZapping[nextIdx])
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.MediaPlayPause, Key.Spacebar -> {
+                        if (exoPlayer.isPlaying) {
+                            userPaused = true
+                            exoPlayer.pause()
+                        } else {
+                            userPaused = false
+                            exoPlayer.play()
+                        }
+                        controlsVisible = true
+                        true
+                    }
+                    Key.MediaPlay -> {
+                        userPaused = false
+                        exoPlayer.play()
+                        controlsVisible = true
+                        true
+                    }
+                    Key.MediaPause -> {
+                        userPaused = true
+                        exoPlayer.pause()
+                        controlsVisible = true
+                        true
+                    }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        if (!controlsVisible) {
+                            controlsVisible = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    Key.DirectionUp -> {
+                        controlsVisible = true
+                        false
+                    }
+                    Key.DirectionDown -> {
+                        if (!controlsVisible) {
+                            controlsVisible = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    Key.MediaRewind, Key.DirectionLeft -> {
+                        if (!isChannel) {
+                            exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                            controlsVisible = true
+                            true
+                        } else if (!controlsVisible) {
+                            controlsVisible = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    Key.MediaFastForward, Key.DirectionRight -> {
+                        if (!isChannel) {
+                            val target = exoPlayer.currentPosition + 10_000L
+                            exoPlayer.seekTo(if (durationMs > 0L) target.coerceAtMost(durationMs) else target)
+                            controlsVisible = true
+                            true
+                        } else if (!controlsVisible) {
+                            controlsVisible = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    Key.ChannelUp, Key.PageUp -> {
+                        if (isChannel && channelsForZapping.size > 1) {
+                            zapRelativeChannel(1)
+                            true
+                        } else false
+                    }
+                    Key.ChannelDown, Key.PageDown -> {
+                        if (isChannel && channelsForZapping.size > 1) {
+                            zapRelativeChannel(-1)
+                            true
+                        } else false
+                    }
+                    Key.F, Key.ZoomIn -> {
+                        isFullscreen = !isFullscreen
+                        controlsVisible = true
+                        true
+                    }
+                    Key.Menu, Key.Info -> {
+                        showSignalProSheet = true
+                        true
+                    }
+                    else -> false
+                }
+            }
             .testTag("video_player_screen")
     ) {
         Box(
@@ -789,6 +942,7 @@ fun VideoPlayerScreen(
                                 onClick = onBackClick,
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                     .testTag("player_back_button")
                             ) {
                                 Icon(
@@ -816,11 +970,29 @@ fun VideoPlayerScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { showSignalProSheet = true },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
+                                    .testTag("player_quality_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Hd,
+                                    contentDescription = "Calidad y Señal PRO",
+                                    tint = if (selectedQuality != StreamQualityPreset.AUTO_PRO || usingFallback) {
+                                        VexoraAmber
+                                    } else {
+                                        VexoraCyan
+                                    }
+                                )
+                            }
                             if (isChannel && signalCandidates.size > 1) {
                                 IconButton(
                                     onClick = { switchToNextCandidateOrReload() },
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                         .testTag("player_switch_signal_button")
                                 ) {
                                     Icon(
@@ -834,6 +1006,7 @@ fun VideoPlayerScreen(
                                 onClick = { showVoiceSheet = true },
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                     .testTag("player_voice_language_button")
                             ) {
                                 Icon(
@@ -850,6 +1023,7 @@ fun VideoPlayerScreen(
                                     },
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .tvFocusHighlight(shape = RoundedCornerShape(10.dp), focusedScale = 1.06f)
                                         .testTag("player_speed_button")
                                 ) {
                                     Text(
@@ -864,6 +1038,7 @@ fun VideoPlayerScreen(
                                     onClick = { onSelectEpisode(nextEpisode) },
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                         .testTag("player_next_episode_button")
                                 ) {
                                     Icon(
@@ -877,6 +1052,7 @@ fun VideoPlayerScreen(
                                 onClick = { showSwitchSheet = true },
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                     .testTag("player_switch_list_button")
                             ) {
                                 Icon(
@@ -889,6 +1065,7 @@ fun VideoPlayerScreen(
                                 onClick = onToggleFavorite,
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                     .testTag("player_favorite_button")
                             ) {
                                 Icon(
@@ -913,6 +1090,7 @@ fun VideoPlayerScreen(
                                 },
                                 modifier = Modifier
                                     .size(48.dp)
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                     .testTag("player_rewind_button")
                             ) {
                                 Icon(
@@ -928,7 +1106,9 @@ fun VideoPlayerScreen(
                             shape = CircleShape,
                             color = VexoraCyan.copy(alpha = 0.94f),
                             border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.45f)),
-                            modifier = Modifier.size(58.dp)
+                            modifier = Modifier
+                                .size(58.dp)
+                                .tvFocusHighlight(shape = CircleShape, focusColor = Color.White, focusedScale = 1.08f)
                         ) {
                             IconButton(
                                 onClick = {
@@ -963,6 +1143,7 @@ fun VideoPlayerScreen(
                                 },
                                 modifier = Modifier
                                     .size(48.dp)
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                     .testTag("player_forward_button")
                             ) {
                                 Icon(
@@ -992,7 +1173,11 @@ fun VideoPlayerScreen(
                                     1.dp,
                                     if (usingFallback) VexoraAmber.copy(alpha = 0.55f) else VexoraCyan.copy(alpha = 0.45f)
                                 ),
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showSignalProSheet = true }
+                                    .testTag("hud_signal_pro_pill")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1006,7 +1191,7 @@ fun VideoPlayerScreen(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "$signalBadgeText (${candidateIndex + 1}/${signalCandidates.size})",
+                                        text = "$signalBadgeText (${candidateIndex + 1}/${signalCandidates.size}) • ${selectedQuality.labelEs}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         maxLines = 1,
@@ -1054,6 +1239,7 @@ fun VideoPlayerScreen(
                             onClick = { zoomToFill = !zoomToFill },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                 .testTag("player_resize_button")
                         ) {
                             Icon(
@@ -1067,6 +1253,7 @@ fun VideoPlayerScreen(
                             onClick = { isFullscreen = !isFullscreen },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
                                 .testTag("player_fullscreen_button")
                         ) {
                             Icon(
@@ -1124,6 +1311,42 @@ fun VideoPlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ObsidianSurfaceElevated,
+                            border = BorderStroke(
+                                1.dp,
+                                if (usingFallback || selectedQuality != StreamQualityPreset.AUTO_PRO) {
+                                    VexoraAmber.copy(alpha = 0.65f)
+                                } else {
+                                    VexoraCyan.copy(alpha = 0.5f)
+                                }
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showSignalProSheet = true }
+                                .minimumInteractiveComponentSize()
+                                .testTag("portrait_signal_pro_sheet_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Hd,
+                                    contentDescription = "Calidad y Señal PRO",
+                                    tint = VexoraCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isChannel) "Señal ${candidateIndex + 1}/${signalCandidates.size}" else selectedQuality.labelEs,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+
                         if (isChannel && signalCandidates.size > 1) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -1147,7 +1370,7 @@ fun VideoPlayerScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Señal ${candidateIndex + 1}",
+                                        text = "Espejo",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = TextPrimary
                                     )
@@ -1499,6 +1722,191 @@ fun VideoPlayerScreen(
             },
             onResetAll = onResetVoiceSettings
         )
+    }
+
+    if (showSignalProSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSignalProSheet = false },
+            containerColor = ObsidianSurfaceElevated
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("signal_pro_sheet"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Control de Señal PRO y Calidad",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary
+                )
+                if (isChannel) {
+                    Button(
+                        onClick = {
+                            sameCandidateRetries = 0
+                            forceHlsMime = true
+                            userPaused = false
+                            errorMessage = null
+                            isRecoveringSignal = true
+                            recoveryHint = "Reconectando señal Turbo en vivo…"
+                            runCatching { exoPlayer.seekToDefaultPosition() }
+                            reloadNonce++
+                            showSignalProSheet = false
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VexoraCyan,
+                            contentColor = ObsidianBg
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tvFocusHighlight(shape = RoundedCornerShape(12.dp))
+                            .testTag("player_turbo_reconnect_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Reconectar señal Turbo (LIVE)",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+                Text(
+                    text = "Calidad de video adaptativa",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = VexoraCyan
+                )
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    modifier = Modifier.fillMaxHeight(0.62f)
+                ) {
+                    items(StreamQualityPreset.entries, key = { "q_${it.name}" }) { preset ->
+                        val active = selectedQuality == preset
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) VexoraCyan.copy(alpha = 0.16f) else ObsidianSurface,
+                            border = BorderStroke(1.dp, if (active) VexoraCyan else DividerSubtle),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    selectedQuality = preset
+                                    showSignalProSheet = false
+                                }
+                                .testTag("quality_preset_${preset.name.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = preset.labelEs,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (active) VexoraCyan else TextPrimary
+                                    )
+                                    Text(
+                                        text = preset.descEs,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                                if (active) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = "Calidad seleccionada",
+                                        tint = VexoraCyan
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (isChannel && signalCandidates.isNotEmpty()) {
+                        item(key = "mirrors_header") {
+                            Text(
+                                text = "Fuentes y espejos disponibles (${signalCandidates.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = VexoraAmber,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                        items(
+                            signalCandidates.mapIndexed { idx, candidate -> idx to candidate },
+                            key = { (idx, _) -> "cand_$idx" }
+                        ) { (idx, candidate) ->
+                            val isCurrentCandidate = idx == candidateIndex
+                            val isHttps = candidate.url.startsWith("https://", ignoreCase = true)
+                            val hasCustomHeaders = candidate.headers?.isEmpty() == false
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isCurrentCandidate) VexoraCyan.copy(alpha = 0.14f) else ObsidianSurface,
+                                border = BorderStroke(1.dp, if (isCurrentCandidate) VexoraCyan else DividerSubtle),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        candidateIndex = idx
+                                        sameCandidateRetries = 0
+                                        forceHlsMime = false
+                                        userPaused = false
+                                        errorMessage = null
+                                        isRecoveringSignal = true
+                                        recoveryHint = "Conectando • ${candidate.label}"
+                                        reloadNonce++
+                                        showSignalProSheet = false
+                                    }
+                                    .testTag("signal_candidate_row_$idx")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SignalCellularAlt,
+                                        contentDescription = null,
+                                        tint = if (isCurrentCandidate) VexoraCyan else VexoraAmber,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${idx + 1}. ${candidate.label}",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (isCurrentCandidate) VexoraCyan else TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val flags = buildList {
+                                            add(candidate.tier.labelEs)
+                                            add(if (isHttps) "HTTPS" else "HTTP")
+                                            if (hasCustomHeaders) add("Headers PRO")
+                                        }.joinToString(" • ")
+                                        Text(
+                                            text = flags,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (isCurrentCandidate) {
+                                        LivePulseBadge(label = "ACTIVA")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -43,6 +43,8 @@ class CatalogAndLogoTest {
             "ch_uk_dazn_combat",
             "ch_de_redbull_tv",
             "ch_us_golazo_network",
+            "ch_us_espn_ocho",
+            "ch_us_fox_weather",
             "ch_nasa_cosmos",
             "ch_hor_cine_terror",
             "ch_hor_pluto_gore",
@@ -58,6 +60,15 @@ class CatalogAndLogoTest {
             assertFalse("Expected real logo URL for $id", logo.isNullOrBlank())
             assertTrue("Logo URL for $id must be HTTPS: $logo", logo!!.startsWith("https://"))
         }
+
+        val foxWeather = byId.getValue("ch_us_fox_weather")
+        assertEquals("FOX WX", ChannelLogoResolver.resolveBrandBadgeSpec(foxWeather).monogram)
+
+        val foxSportsSample = foxWeather.copy(id = "fox_sp_sample", name = "FOX Sports 1 HD")
+        assertEquals("FOX SP", ChannelLogoResolver.resolveBrandBadgeSpec(foxSportsSample).monogram)
+
+        val foxNewsSample = foxWeather.copy(id = "fox_nw_sample", name = "FOX News Channel")
+        assertEquals("FOX NW", ChannelLogoResolver.resolveBrandBadgeSpec(foxNewsSample).monogram)
     }
 
     @Test

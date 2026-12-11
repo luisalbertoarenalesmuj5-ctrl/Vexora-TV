@@ -703,7 +703,7 @@ class VexoraRepository(
         extraMirrorsByCanonicalNameFlow.update { existing ->
             val current = existing.toMutableMap()
             updates.forEach { (key, urls) ->
-                val merged = ((current[key] ?: emptyList()) + urls).distinct().take(6)
+                val merged = ((current[key] ?: emptyList()) + urls).distinct().take(12)
                 current[key] = merged
             }
             current

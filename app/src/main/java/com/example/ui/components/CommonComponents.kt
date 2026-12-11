@@ -11,7 +11,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LiveTv
@@ -40,6 +43,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -61,11 +66,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -94,6 +103,32 @@ import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
 import com.example.ui.theme.VexoraLiveRed
 import com.example.ui.theme.VexoraViolet
+import com.example.util.DeviceAnalysisReport
+import com.example.util.DeviceFormFactor
+import com.example.util.rememberDeviceAnalysisReport
+
+fun Modifier.tvFocusHighlight(
+    shape: Shape = RoundedCornerShape(18.dp),
+    focusColor: Color = VexoraCyan,
+    focusedScale: Float = 1.025f
+): Modifier = composed {
+    var isFocused by remember { mutableStateOf(false) }
+    this
+        .onFocusChanged { isFocused = it.isFocused }
+        .focusable()
+        .graphicsLayer {
+            val scale = if (isFocused) focusedScale else 1f
+            scaleX = scale
+            scaleY = scale
+        }
+        .then(
+            if (isFocused) {
+                Modifier.border(width = 2.dp, color = focusColor, shape = shape)
+            } else {
+                Modifier
+            }
+        )
+}
 
 @Composable
 fun VexoraTopBar(
@@ -104,8 +139,11 @@ fun VexoraTopBar(
     selectedCountry: CountryRegion = CountryRegion.ALL,
     onCountryClick: (() -> Unit)? = null,
     onSettingsClick: (() -> Unit)? = null,
+    deviceReport: DeviceAnalysisReport = rememberDeviceAnalysisReport(),
     modifier: Modifier = Modifier
 ) {
+    var showDeviceAnalyzerDialog by remember { mutableStateOf(false) }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -131,7 +169,7 @@ fun VexoraTopBar(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -163,9 +201,13 @@ fun VexoraTopBar(
                             )
                         }
                     }
+                    DeviceFormFactorBadgePill(
+                        report = deviceReport,
+                        onClick = { showDeviceAnalyzerDialog = true }
+                    )
                     Text(
                         text = if (selectedCountry == CountryRegion.ALL) {
-                            if (isChristmas) "Señal Continua" else "TV & Cine 4K"
+                            if (isChristmas) "Señal Continua" else "4K"
                         } else {
                             selectedCountry.badge
                         },
@@ -195,6 +237,7 @@ fun VexoraTopBar(
                         if (selectedCountry == CountryRegion.ALL) DividerSubtle else VexoraCyan
                     ),
                     modifier = Modifier
+                        .tvFocusHighlight(shape = RoundedCornerShape(20.dp))
                         .clip(RoundedCornerShape(20.dp))
                         .clickable(onClick = onCountryClick)
                         .minimumInteractiveComponentSize()
@@ -223,7 +266,8 @@ fun VexoraTopBar(
             Surface(
                 shape = CircleShape,
                 color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
-                border = BorderStroke(1.dp, DividerSubtle)
+                border = BorderStroke(1.dp, DividerSubtle),
+                modifier = Modifier.tvFocusHighlight(shape = CircleShape)
             ) {
                 IconButton(
                     onClick = onSearchClick,
@@ -243,7 +287,8 @@ fun VexoraTopBar(
                 Surface(
                     shape = CircleShape,
                     color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, DividerSubtle)
+                    border = BorderStroke(1.dp, DividerSubtle),
+                    modifier = Modifier.tvFocusHighlight(shape = CircleShape)
                 ) {
                     IconButton(
                         onClick = onSettingsClick,
@@ -266,6 +311,7 @@ fun VexoraTopBar(
                 border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .size(48.dp)
+                    .tvFocusHighlight(shape = CircleShape)
                     .clip(CircleShape)
                     .clickable(onClick = onAccountClick)
                     .testTag("top_account_button")
@@ -295,6 +341,176 @@ fun VexoraTopBar(
             }
         }
     }
+
+    if (showDeviceAnalyzerDialog) {
+        DeviceAnalyzerDialog(
+            report = deviceReport,
+            onDismiss = { showDeviceAnalyzerDialog = false }
+        )
+    }
+}
+
+@Composable
+fun DeviceFormFactorIcon(
+    formFactor: DeviceFormFactor,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val icon = when (formFactor) {
+        DeviceFormFactor.TV -> Icons.Filled.Tv
+        DeviceFormFactor.COMPUTER -> Icons.Filled.Computer
+        DeviceFormFactor.PHONE -> Icons.Filled.Smartphone
+    }
+    Icon(
+        imageVector = icon,
+        contentDescription = formFactor.labelEs,
+        tint = tint,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun DeviceFormFactorBadgePill(
+    report: DeviceAnalysisReport,
+    onClick: () -> Unit
+) {
+    val accentColor = when (report.formFactor) {
+        DeviceFormFactor.TV -> VexoraAmber
+        DeviceFormFactor.COMPUTER -> VexoraViolet
+        DeviceFormFactor.PHONE -> VexoraCyan
+    }
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = accentColor.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .tvFocusHighlight(shape = RoundedCornerShape(6.dp), focusColor = accentColor, focusedScale = 1.05f)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .testTag("top_device_analyzer_pill")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+        ) {
+            DeviceFormFactorIcon(
+                formFactor = report.formFactor,
+                tint = accentColor,
+                modifier = Modifier.size(10.dp)
+            )
+            Text(
+                text = report.formFactor.badgeLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.5.sp
+                ),
+                color = accentColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+fun DeviceAnalyzerDialog(
+    report: DeviceAnalysisReport,
+    onDismiss: () -> Unit
+) {
+    val accent = when (report.formFactor) {
+        DeviceFormFactor.TV -> VexoraAmber
+        DeviceFormFactor.COMPUTER -> VexoraViolet
+        DeviceFormFactor.PHONE -> VexoraCyan
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ObsidianSurfaceElevated,
+        modifier = Modifier.testTag("device_analyzer_dialog"),
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        DeviceFormFactorIcon(
+                            formFactor = report.formFactor,
+                            tint = accent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = "Analizador de Dispositivo",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Detectado: ${report.formFactor.labelEs}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ObsidianSurface,
+                    border = BorderStroke(1.dp, DividerSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Equipo: ${report.deviceModelLabel}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Entrada principal: ${report.formFactor.inputModeLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "Pantalla: ${report.resolutionSummary}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "Sensores: Táctil=${if (report.hasTouchscreen) "Sí" else "No"} • D-Pad/TV=${if (report.hasDpadNavigation) "Sí" else "No"} • Teclado=${if (report.hasQwertyKeyboard) "Sí" else "No"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent
+                        )
+                    }
+                }
+                Text(
+                    text = report.formFactor.optimizationSummaryEs,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                modifier = Modifier.testTag("device_analyzer_close_button")
+            ) {
+                Text("Entendido", color = ObsidianBg)
+            }
+        }
+    )
 }
 
 @Composable
@@ -614,6 +830,7 @@ fun ChannelCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .tvFocusHighlight(shape = RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onPlayClick)
             .testTag("channel_card_${channel.id}"),
@@ -758,6 +975,7 @@ fun CompactLiveChannelTile(
     Surface(
         modifier = modifier
             .width(188.dp)
+            .tvFocusHighlight(shape = RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("home_channel_tile_${channel.id}"),
@@ -976,6 +1194,7 @@ fun SeriesPosterCard(
 ) {
     Surface(
         modifier = modifier
+            .tvFocusHighlight(shape = RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("series_card_${series.id}"),

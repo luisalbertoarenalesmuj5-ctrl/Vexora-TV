@@ -780,6 +780,62 @@ fun HomeScreen(
             }
         }
 
+        // ESPN en Vivo • Señal PRO (con espejos, cabeceras y selector HD)
+        val espnChannels = uiState.espnProChannels
+        if (espnChannels.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "ESPN en Vivo • Señal PRO",
+                        actionLabel = "Abrir ESPN PRO",
+                        onActionClick = { onOpenChannelCategory(ChannelCategory.ESPN_PRO) },
+                        actionTestTag = "see_espn_pro_button"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.ESPN_PRO) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.SportsSoccer,
+                                        contentDescription = null,
+                                        tint = VexoraLiveRed,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Todo ESPN PRO") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraLiveRed.copy(alpha = 0.65f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_espn_pro_chip")
+                            )
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(espnChannels.distinctBy { it.id }.take(12), key = { "espn_${it.id}" }) { channel ->
+                            CompactLiveChannelTile(
+                                channel = channel,
+                                onClick = { onPlayChannel(channel) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // IPTV Solo Liga España y UEFA Champions League (sección separada)
         val laLigaAndChampionsChannels = (uiState.spanishLeagueChannels + uiState.championsLeagueChannels)
             .distinctBy { it.id }

@@ -16,6 +16,7 @@ enum class ChannelCategory(val labelEs: String) {
     SERIES("Series IPTV"),
     MOVIES("Cine"),
     SPORTS("Deportes"),
+    ESPN_PRO("ESPN PRO"),
     SPANISH_LEAGUE("Liga Española"),
     CHAMPIONS_LEAGUE("Champions IPTV"),
     NEWS("Noticias"),

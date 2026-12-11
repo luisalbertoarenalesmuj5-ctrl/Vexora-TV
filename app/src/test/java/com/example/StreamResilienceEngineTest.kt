@@ -69,17 +69,26 @@ class StreamResilienceEngineTest {
             isChannel = true
         )
 
-        assertTrue(candidates.size >= 5)
+        assertTrue(candidates.size >= 7)
         assertEquals(SignalTier.PRIMARY, candidates[0].tier)
         assertEquals("http://stream.example.com/live.m3u8", candidates[0].url)
-        assertEquals(SignalTier.PROTOCOL_ALT, candidates[1].tier)
-        assertEquals("https://stream.example.com/live.m3u8", candidates[1].url)
+        assertEquals(SignalTier.MIRROR, candidates[1].tier)
+        assertEquals("https://cdn1.example.com/live.m3u8", candidates[1].url)
         assertEquals(SignalTier.MIRROR, candidates[2].tier)
-        assertEquals("https://cdn1.example.com/live.m3u8", candidates[2].url)
-        assertEquals(SignalTier.MIRROR, candidates[3].tier)
-        assertEquals("https://cdn2.example.com/live.m3u8", candidates[3].url)
+        assertEquals("https://cdn2.example.com/live.m3u8", candidates[2].url)
+        assertEquals(SignalTier.HEADER_ALT, candidates[3].tier)
+        assertEquals("http://stream.example.com/live.m3u8", candidates[3].url)
+        assertEquals(StreamResilienceEngine.LIBVLC_USER_AGENT, candidates[3].headers?.userAgent)
+        assertEquals(SignalTier.HEADER_ALT, candidates[4].tier)
+        assertEquals("http://stream.example.com/live.m3u8", candidates[4].url)
+        assertEquals(StreamResilienceEngine.APPLE_HLS_USER_AGENT, candidates[4].headers?.userAgent)
+        assertEquals(SignalTier.PROTOCOL_ALT, candidates[5].tier)
+        assertEquals("https://stream.example.com/live.m3u8", candidates[5].url)
         assertTrue(candidates.any { it.tier == SignalTier.CATEGORY_BACKUP })
-        assertEquals(candidates.map { it.url }.distinct().size, candidates.size)
+        assertEquals(
+            candidates.map { Triple(it.url, it.headers?.userAgent.orEmpty(), it.headers?.referrer.orEmpty()) }.distinct().size,
+            candidates.size
+        )
     }
 
     @Test
@@ -104,6 +113,84 @@ class StreamResilienceEngineTest {
     }
 
     @Test
+    fun extVlcOptHeadersAndRawIpProtocolFilteringWorkCleanly() {
+        StreamResilienceEngine.clearStreamHeadersForTesting()
+        val m3uWithHeaders = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="ESPNDeportes.us" group-title="Sports" http-user-agent="InlineAgent/1.0",ESPN Deportes HD
+            #EXTVLCOPT:http-referrer=https://espn-partner.example.com/
+            #EXTVLCOPT:http-origin=https://espn-partner.example.com
+            #EXTVLCOPT:http-user-agent=VLC/3.0.18 CustomESPN
+            https://espn-live.example.com/deportes/master.m3u8
+            #EXTINF:-1 group-title="Sports",ESPN Raw IP
+            http://190.10.20.30:8005/espn/index.m3u8
+        """.trimIndent()
+
+        val parsed = com.example.data.M3uPlaylistFetcher().parseM3uContent(
+            playlistId = "pl_headers",
+            content = m3uWithHeaders
+        )
+        assertEquals(2, parsed.size)
+
+        val headers = StreamResilienceEngine.resolveHeadersForUrl("https://espn-live.example.com/deportes/master.m3u8")
+        assertEquals("VLC/3.0.18 CustomESPN", headers?.userAgent)
+        assertEquals("https://espn-partner.example.com/", headers?.referrer)
+        assertEquals("https://espn-partner.example.com", headers?.origin)
+
+        val dataSourceFactory = StreamResilienceEngine.createResilientHttpDataSourceFactory { headers }
+        org.junit.Assert.assertNotNull(dataSourceFactory.createDataSource())
+
+        assertTrue(StreamResilienceEngine.isRawIpOrCustomPort("http://190.10.20.30:8005/espn/index.m3u8"))
+        val rawIpCandidates = StreamResilienceEngine.buildCandidateSignalList(
+            primaryStreamUrl = "http://190.10.20.30:8005/espn/index.m3u8",
+            fallbackStreamUrl = null,
+            allChannels = emptyList(),
+            currentItemId = "raw_ip",
+            isChannel = true
+        )
+        assertTrue(rawIpCandidates.none { it.tier == SignalTier.PROTOCOL_ALT })
+        StreamResilienceEngine.clearStreamHeadersForTesting()
+    }
+
+    @Test
+    fun espnFamilyChannelsGenerateFamilyBackupCandidatesBeforeCategoryFallback() {
+        val espn1 = TvChannel(
+            id = "espn_main",
+            number = "410",
+            name = "ESPN Deportes",
+            category = ChannelCategory.SPORTS,
+            country = "EE. UU.",
+            language = "Español",
+            streamUrl = "https://espn1.example.com/live.m3u8",
+            currentProgram = "Fútbol y SportsCenter"
+        )
+        val espn2 = TvChannel(
+            id = "espn_sibling",
+            number = "411",
+            name = "ESPN8: The Ocho",
+            category = ChannelCategory.SPORTS,
+            country = "EE. UU.",
+            language = "Inglés",
+            streamUrl = "https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
+            currentProgram = "ESPN8 Live"
+        )
+
+        val candidates = StreamResilienceEngine.buildCandidateSignalList(
+            primaryStreamUrl = espn1.streamUrl,
+            fallbackStreamUrl = espn1.fallbackStreamUrl,
+            allChannels = listOf(espn1, espn2),
+            currentItemId = espn1.id,
+            isChannel = true
+        )
+
+        val familyIdx = candidates.indexOfFirst { it.tier == SignalTier.FAMILY_BACKUP }
+        val categoryIdx = candidates.indexOfFirst { it.tier == SignalTier.CATEGORY_BACKUP }
+        assertTrue("Expected FAMILY_BACKUP candidate", familyIdx >= 0)
+        assertTrue("Expected CATEGORY_BACKUP candidate", categoryIdx > familyIdx)
+        assertEquals("https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8", candidates[familyIdx].url)
+    }
+
+    @Test
     fun hlsDetectionAndResilientMediaItem_assignsHlsMimeTypeAppropriately() {
         assertTrue(StreamResilienceEngine.isLikelyHlsUrl("https://cdn.example.com/live/master.m3u8"))
         assertTrue(StreamResilienceEngine.isLikelyHlsUrl("https://cdn.example.com/hls/stream_1080"))
@@ -118,5 +205,71 @@ class StreamResilienceEngineTest {
             androidx.media3.common.MimeTypes.APPLICATION_M3U8,
             explicitMimeItem.localConfiguration?.mimeType
         )
+    }
+
+    @Test
+    fun foxFamilyChannelsGenerateFamilyBackupAndKodiPropHeadersAndRetain12Mirrors() {
+        StreamResilienceEngine.clearStreamHeadersForTesting()
+        val m3uWithKodiProp = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="FoxSports.us" group-title="Sports",FOX Sports 1 HD
+            #KODIPROP:inputstream.adaptive.stream_headers=User-Agent=FoxPlayer/2.1&Referer=https%3A%2F%2Ffoxsports.example.com%2F
+            https://fox-primary.example.com/fs1/master.m3u8
+        """.trimIndent()
+
+        val parsed = com.example.data.M3uPlaylistFetcher().parseM3uContent(
+            playlistId = "pl_fox",
+            content = m3uWithKodiProp
+        )
+        assertEquals(1, parsed.size)
+        val foxHeaders = StreamResilienceEngine.resolveHeadersForUrl("https://fox-primary.example.com/fs1/master.m3u8")
+        assertEquals("FoxPlayer/2.1", foxHeaders?.userAgent)
+        assertEquals("https://foxsports.example.com/", foxHeaders?.referrer)
+
+        val parsedEntity = parsed[0]
+        val foxPrimary = TvChannel(
+            id = parsedEntity.id,
+            number = parsedEntity.number,
+            name = parsedEntity.name,
+            category = ChannelCategory.SPORTS,
+            country = "Estados Unidos",
+            language = "Inglés",
+            streamUrl = parsedEntity.streamUrl,
+            currentProgram = "FOX Sports Live"
+        )
+        val foxSibling = TvChannel(
+            id = "ch_us_fox_weather",
+            number = "401",
+            name = "FOX Weather (Oficial HD)",
+            category = ChannelCategory.NEWS,
+            country = "Estados Unidos",
+            language = "Inglés",
+            streamUrl = "https://247wlive.foxweather.com/stream/index.m3u8",
+            currentProgram = "Clima en vivo"
+        )
+        assertTrue(StreamResilienceEngine.isFoxFamilyChannel(foxPrimary))
+        assertTrue(StreamResilienceEngine.isFoxFamilyChannel(foxSibling))
+
+        val candidates = StreamResilienceEngine.buildCandidateSignalList(
+            primaryStreamUrl = foxPrimary.streamUrl,
+            fallbackStreamUrl = foxPrimary.fallbackStreamUrl,
+            allChannels = listOf(foxPrimary, foxSibling),
+            currentItemId = foxPrimary.id,
+            isChannel = true
+        )
+        val foxFamilyIdx = candidates.indexOfFirst { it.tier == SignalTier.FAMILY_BACKUP }
+        val categoryIdx = candidates.indexOfFirst { it.tier == SignalTier.CATEGORY_BACKUP }
+        assertTrue("Expected FOX FAMILY_BACKUP candidate", foxFamilyIdx >= 0)
+        assertTrue("Expected CATEGORY_BACKUP after FAMILY_BACKUP", categoryIdx > foxFamilyIdx)
+        assertEquals("https://247wlive.foxweather.com/stream/index.m3u8", candidates[foxFamilyIdx].url)
+
+        val twelveMirrors = (1..15).map { idx -> "https://cdn$idx.example.com/fox/live.m3u8" }
+        val packed = StreamResilienceEngine.mergeBackupUrls(
+            primaryUrl = "https://fox-primary.example.com/fs1/master.m3u8",
+            existingFallback = null,
+            additionalUrls = twelveMirrors
+        )
+        assertEquals(12, StreamResilienceEngine.parseMirrorUrls(packed).size)
+        StreamResilienceEngine.clearStreamHeadersForTesting()
     }
 }

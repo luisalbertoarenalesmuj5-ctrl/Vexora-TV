@@ -8,6 +8,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -16,25 +17,49 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.example.model.ChannelCategory
 import com.example.model.TvChannel
+import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
+
+data class StreamRequestHeaders(
+    val userAgent: String? = null,
+    val referrer: String? = null,
+    val origin: String? = null
+) {
+    fun isEmpty(): Boolean =
+        userAgent.isNullOrBlank() && referrer.isNullOrBlank() && origin.isNullOrBlank()
+}
 
 enum class SignalTier(val labelEs: String) {
     PRIMARY("Señal Principal HD"),
-    PROTOCOL_ALT("Protocolo Alterno"),
     MIRROR("Espejo Oficial CDN"),
+    HEADER_ALT("Perfil Compatible"),
+    PROTOCOL_ALT("Protocolo Alterno"),
+    FAMILY_BACKUP("Respaldo Red PRO"),
     CATEGORY_BACKUP("Respaldo Continuo")
 }
 
 data class SignalCandidate(
     val url: String,
     val tier: SignalTier,
-    val label: String
+    val label: String,
+    val headers: StreamRequestHeaders? = null
 )
 
 object StreamResilienceEngine {
 
     const val MIRROR_DELIMITER = "||"
-    private const val LIVE_MIN_RETRY_COUNT = 8
+    const val DEFAULT_MOBILE_USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+    const val LIBVLC_USER_AGENT = "VLC/3.0.18 LibVLC/3.0.18"
+    const val APPLE_HLS_USER_AGENT =
+        "AppleCoreMedia/1.0.0.21A329 (iPhone; U; CPU OS 17_0 like Mac OS X)"
+    private const val LIVE_MANIFEST_RETRY_COUNT = 3
+    private const val LIVE_MEDIA_RETRY_COUNT = 5
+
+    private val ipv4Regex = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+    private val foxWordRegex = Regex("""\bfox\b""", RegexOption.IGNORE_CASE)
+    private val streamHeadersRegistry = ConcurrentHashMap<String, StreamRequestHeaders>()
 
     private val categoryReliableBackups: Map<ChannelCategory, List<String>> = mapOf(
         ChannelCategory.NEWS to listOf(
@@ -51,11 +76,19 @@ object StreamResilienceEngine {
             "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8"
         ),
         ChannelCategory.USA_IPTV to listOf(
+            "https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
             "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8",
             "https://bein-xtra-bein.amagi.tv/playlist.m3u8",
             "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8"
         ),
+        ChannelCategory.ESPN_PRO to listOf(
+            "https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
+            "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
+            "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8",
+            "https://bein-xtra-bein.amagi.tv/playlist.m3u8"
+        ),
         ChannelCategory.SPORTS to listOf(
+            "https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
             "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
             "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8"
@@ -107,6 +140,56 @@ object StreamResilienceEngine {
         )
     )
 
+    fun registerStreamHeaders(url: String, headers: StreamRequestHeaders) {
+        if (url.isBlank() || headers.isEmpty()) return
+        val exact = url.trim()
+        streamHeadersRegistry[exact] = headers
+        val normalized = ChannelDeduplicator.normalizeStreamUrl(exact)
+        if (normalized.isNotEmpty()) {
+            streamHeadersRegistry[normalized] = headers
+        }
+    }
+
+    fun resolveHeadersForUrl(url: String): StreamRequestHeaders? {
+        val exact = url.trim()
+        if (exact.isEmpty()) return null
+        streamHeadersRegistry[exact]?.let { return it }
+        val normalized = ChannelDeduplicator.normalizeStreamUrl(exact)
+        return if (normalized.isNotEmpty()) streamHeadersRegistry[normalized] else null
+    }
+
+    internal fun clearStreamHeadersForTesting() {
+        streamHeadersRegistry.clear()
+    }
+
+    fun isRawIpOrCustomPort(url: String): Boolean {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        val host = uri.host?.trim().orEmpty()
+        val port = uri.port
+        val hasCustomPort = port > 0 && port != 80 && port != 443
+        val isRawIp = host.isNotEmpty() && (ipv4Regex.matches(host) || ':' in host)
+        return isRawIp || hasCustomPort
+    }
+
+    fun isEspnFamilyChannel(channel: TvChannel): Boolean {
+        val text = "${channel.name} ${channel.id} ${channel.currentProgram}".lowercase()
+        return "espn" in text || "the ocho" in text
+    }
+
+    fun isFoxFamilyChannel(channel: TvChannel): Boolean {
+        val text = "${channel.name} ${channel.id} ${channel.currentProgram}".lowercase()
+        return "fox sports" in text ||
+            "fox news" in text ||
+            "fox weather" in text ||
+            "fox deportes" in text ||
+            "fox soul" in text ||
+            "fox business" in text ||
+            "livenow" in text ||
+            "fs1" in text ||
+            "fs2" in text ||
+            foxWordRegex.containsMatchIn(text)
+    }
+
     fun parseMirrorUrls(packedFallback: String?): List<String> {
         if (packedFallback.isNullOrBlank()) return emptyList()
         return packedFallback
@@ -135,8 +218,14 @@ object StreamResilienceEngine {
                 merged.add(trimmed)
             }
         }
-        return if (merged.isEmpty()) null else merged.take(6).joinToString(MIRROR_DELIMITER)
+        return if (merged.isEmpty()) null else merged.take(12).joinToString(MIRROR_DELIMITER)
     }
+
+    private data class CandidateKey(
+        val url: String,
+        val ua: String,
+        val ref: String
+    )
 
     fun buildCandidateSignalList(
         primaryStreamUrl: String,
@@ -146,37 +235,44 @@ object StreamResilienceEngine {
         isChannel: Boolean = true
     ): List<SignalCandidate> {
         val candidates = mutableListOf<SignalCandidate>()
-        val seenExactUrls = HashSet<String>()
+        val seenKeys = HashSet<CandidateKey>()
 
-        fun addCandidate(rawUrl: String?, tier: SignalTier, label: String) {
+        fun addCandidate(
+            rawUrl: String?,
+            tier: SignalTier,
+            label: String,
+            explicitHeaders: StreamRequestHeaders? = null
+        ) {
             val clean = rawUrl?.trim().orEmpty()
             if (clean.isEmpty()) return
-            if (seenExactUrls.add(clean)) {
-                candidates.add(SignalCandidate(url = clean, tier = tier, label = label))
+            val resolvedHeaders = explicitHeaders ?: resolveHeadersForUrl(clean)
+            val key = CandidateKey(
+                url = clean,
+                ua = resolvedHeaders?.userAgent.orEmpty(),
+                ref = resolvedHeaders?.referrer.orEmpty()
+            )
+            if (seenKeys.add(key)) {
+                candidates.add(
+                    SignalCandidate(
+                        url = clean,
+                        tier = tier,
+                        label = label,
+                        headers = resolvedHeaders
+                    )
+                )
             }
         }
 
-        // 1. Primary stream
-        addCandidate(primaryStreamUrl, SignalTier.PRIMARY, "Señal principal")
-
-        // 2. Alternate protocol variant (e.g., https -> http or http -> https for IPTV servers with TLS glitches)
         val cleanPrimary = primaryStreamUrl.trim()
-        if (cleanPrimary.startsWith("http://", ignoreCase = true)) {
-            addCandidate(
-                "https://" + cleanPrimary.substring(7),
-                SignalTier.PROTOCOL_ALT,
-                "Conexión segura HTTPS"
-            )
-        } else if (isChannel && cleanPrimary.startsWith("https://", ignoreCase = true)) {
-            addCandidate(
-                "http://" + cleanPrimary.substring(8),
-                SignalTier.PROTOCOL_ALT,
-                "Ruta directa alterna"
-            )
-        }
+        val primaryHeaders = resolveHeadersForUrl(cleanPrimary)
 
-        // 3. Packed explicit fallback & merged CDN mirrors on the channel/episode
-        parseMirrorUrls(fallbackStreamUrl).forEachIndexed { idx, mirrorUrl ->
+        // 1. Primary stream (carrying extracted M3U headers when provided)
+        addCandidate(cleanPrimary, SignalTier.PRIMARY, "Señal principal", primaryHeaders)
+
+        // 2. Real explicit CDN mirrors & merged mirrors (HTTPS promoted first)
+        val orderedExplicitMirrors = parseMirrorUrls(fallbackStreamUrl)
+            .sortedByDescending { it.startsWith("https://", ignoreCase = true) }
+        orderedExplicitMirrors.forEachIndexed { idx, mirrorUrl ->
             addCandidate(
                 mirrorUrl,
                 SignalTier.MIRROR,
@@ -184,46 +280,130 @@ object StreamResilienceEngine {
             )
         }
 
-        // 4. Live channel mirrors sharing the same canonical channel name across lists
-        if (isChannel && allChannels.isNotEmpty()) {
-            val currentChannel = allChannels.firstOrNull { it.id == currentItemId }
+        val currentChannel = if (isChannel && allChannels.isNotEmpty()) {
+            allChannels.firstOrNull { it.id == currentItemId }
                 ?: allChannels.firstOrNull {
                     ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) ==
                         ChannelDeduplicator.normalizeStreamUrl(cleanPrimary)
                 }
+        } else {
+            null
+        }
 
-            if (currentChannel != null) {
-                val targetCanonical = ChannelDeduplicator.canonicalNameKey(currentChannel.name)
-                if (!ChannelDeduplicator.isGenericPlaceholderName(targetCanonical)) {
-                    allChannels.filter {
-                        it.id != currentChannel.id &&
-                            ChannelDeduplicator.canonicalNameKey(it.name) == targetCanonical
-                    }.forEach { peer ->
+        // 3. Peer channels with matching canonical name (HTTPS prioritized)
+        if (currentChannel != null) {
+            val targetCanonical = ChannelDeduplicator.canonicalNameKey(currentChannel.name)
+            if (!ChannelDeduplicator.isGenericPlaceholderName(targetCanonical)) {
+                allChannels.filter {
+                    it.id != currentChannel.id &&
+                        ChannelDeduplicator.canonicalNameKey(it.name) == targetCanonical
+                }
+                    .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                    .forEach { peer ->
                         addCandidate(peer.streamUrl, SignalTier.MIRROR, "Espejo ${peer.country}")
                         parseMirrorUrls(peer.fallbackStreamUrl).forEach { peerBackup ->
                             addCandidate(peerBackup, SignalTier.MIRROR, "Espejo alternativo")
                         }
                     }
-                }
+            }
+        }
 
-                // 5. Category-matched continuous open broadcast fallbacks (never leaves live screen dead)
-                val catBackups = categoryReliableBackups[currentChannel.category]
-                    ?: categoryReliableBackups[ChannelCategory.ALL].orEmpty()
-                catBackups.forEachIndexed { idx, backupUrl ->
-                    addCandidate(
-                        backupUrl,
-                        SignalTier.CATEGORY_BACKUP,
-                        "Emisión continua #${idx + 1}"
+        // 4. Header-rotation retry on primary with LibVLC & Apple HLS UA for strict IPTV / Akamai origin servers
+        if (isChannel && cleanPrimary.isNotEmpty()) {
+            if (primaryHeaders?.userAgent != LIBVLC_USER_AGENT) {
+                addCandidate(
+                    cleanPrimary,
+                    SignalTier.HEADER_ALT,
+                    "Perfil compatible VLC",
+                    StreamRequestHeaders(
+                        userAgent = LIBVLC_USER_AGENT,
+                        referrer = primaryHeaders?.referrer,
+                        origin = primaryHeaders?.origin
                     )
-                }
-            } else {
-                categoryReliableBackups[ChannelCategory.ALL].orEmpty().forEachIndexed { idx, backupUrl ->
-                    addCandidate(
-                        backupUrl,
-                        SignalTier.CATEGORY_BACKUP,
-                        "Emisión continua #${idx + 1}"
+                )
+            }
+            if (primaryHeaders?.userAgent != APPLE_HLS_USER_AGENT) {
+                addCandidate(
+                    cleanPrimary,
+                    SignalTier.HEADER_ALT,
+                    "Perfil compatible Apple HLS",
+                    StreamRequestHeaders(
+                        userAgent = APPLE_HLS_USER_AGENT,
+                        referrer = primaryHeaders?.referrer,
+                        origin = primaryHeaders?.origin
                     )
-                }
+                )
+            }
+        }
+
+        // 5. Protocol alternate ONLY for valid domain hosts without custom non-80/443 ports
+        if (cleanPrimary.isNotEmpty() && !isRawIpOrCustomPort(cleanPrimary)) {
+            if (cleanPrimary.startsWith("http://", ignoreCase = true)) {
+                addCandidate(
+                    "https://" + cleanPrimary.substring(7),
+                    SignalTier.PROTOCOL_ALT,
+                    "Conexión segura HTTPS",
+                    primaryHeaders
+                )
+            } else if (isChannel && cleanPrimary.startsWith("https://", ignoreCase = true)) {
+                addCandidate(
+                    "http://" + cleanPrimary.substring(8),
+                    SignalTier.PROTOCOL_ALT,
+                    "Ruta directa alterna",
+                    primaryHeaders
+                )
+            }
+        }
+
+        // 6. ESPN & FOX Cross-Family Failover before falling back to generic broadcasts
+        if (isChannel && currentChannel != null && isEspnFamilyChannel(currentChannel)) {
+            allChannels.filter {
+                it.id != currentChannel.id && isEspnFamilyChannel(it)
+            }.sortedWith(
+                compareByDescending<TvChannel> { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                    .thenByDescending { "deportes" in it.name.lowercase() || "español" in it.language.lowercase() }
+                    .thenByDescending { "ocho" in it.name.lowercase() }
+            ).take(6).forEach { espnPeer ->
+                addCandidate(
+                    espnPeer.streamUrl,
+                    SignalTier.FAMILY_BACKUP,
+                    "ESPN Alt • ${espnPeer.name.take(20)}"
+                )
+            }
+        } else if (isChannel && currentChannel != null && isFoxFamilyChannel(currentChannel)) {
+            allChannels.filter {
+                it.id != currentChannel.id && isFoxFamilyChannel(it)
+            }.sortedWith(
+                compareByDescending<TvChannel> { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                    .thenByDescending {
+                        val t = it.name.lowercase()
+                        "sports" in t || "deportes" in t || "livenow" in t || "weather" in t
+                    }
+                    .thenByDescending { !it.fallbackStreamUrl.isNullOrBlank() }
+            ).take(6).forEach { foxPeer ->
+                addCandidate(
+                    foxPeer.streamUrl,
+                    SignalTier.FAMILY_BACKUP,
+                    "FOX Alt • ${foxPeer.name.take(20)}"
+                )
+            }
+        }
+
+        // 7. Category-matched continuous open broadcast fallbacks
+        if (isChannel) {
+            val backupCategory = when {
+                currentChannel != null && isEspnFamilyChannel(currentChannel) -> ChannelCategory.ESPN_PRO
+                currentChannel != null -> currentChannel.category
+                else -> ChannelCategory.ALL
+            }
+            val catBackups = categoryReliableBackups[backupCategory]
+                ?: categoryReliableBackups[ChannelCategory.ALL].orEmpty()
+            catBackups.forEachIndexed { idx, backupUrl ->
+                addCandidate(
+                    backupUrl,
+                    SignalTier.CATEGORY_BACKUP,
+                    "Emisión continua #${idx + 1}"
+                )
             }
         }
 
@@ -234,59 +414,66 @@ object StreamResilienceEngine {
     fun createLiveTvLoadControl(isChannel: Boolean): DefaultLoadControl {
         return DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                if (isChannel) 15_000 else 20_000, // Min buffer before steady stall protection
-                if (isChannel) 60_000 else 65_000, // Deep anti-cut buffer ceiling
-                if (isChannel) 1_500 else 2_000,   // Fast initial channel lock-in
-                if (isChannel) 3_000 else 4_000    // Quick recovery after rebuffer
+                if (isChannel) 15_000 else 22_000, // Deep anti-cut live buffer floor
+                if (isChannel) 75_000 else 75_000, // Maximum jitter absorption ceiling
+                if (isChannel) 1_000 else 2_000,   // Instant channel zapping lock-in
+                if (isChannel) 2_000 else 3_500    // Fast recovery after transient stall
             )
             .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(10_000, true)
+            .setBackBuffer(15_000, true)
             .build()
     }
 
     @OptIn(UnstableApi::class)
-    fun createResilientHttpDataSourceFactory(): DefaultHttpDataSource.Factory {
-        return DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setKeepPostFor302Redirects(true)
-            .setConnectTimeoutMs(20_000)
-            .setReadTimeoutMs(25_000)
-            .setUserAgent(
-                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-            )
-            .setDefaultRequestProperties(
-                mapOf(
-                    "Connection" to "keep-alive",
-                    "Accept" to "*/*"
-                )
-            )
+    fun createResilientHttpDataSourceFactory(
+        headersProvider: () -> StreamRequestHeaders? = { null }
+    ): DataSource.Factory {
+        return DataSource.Factory {
+            val headers = headersProvider()
+            val ua = headers?.userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_MOBILE_USER_AGENT
+            val props = HashMap<String, String>().apply {
+                put("Connection", "keep-alive")
+                put("Accept", "*/*")
+                headers?.referrer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
+                headers?.origin?.takeIf { it.isNotBlank() }?.let { put("Origin", it) }
+            }
+            DefaultHttpDataSource.Factory()
+                .setAllowCrossProtocolRedirects(true)
+                .setKeepPostFor302Redirects(true)
+                .setConnectTimeoutMs(10_000)
+                .setReadTimeoutMs(14_000)
+                .setUserAgent(ua)
+                .setDefaultRequestProperties(props)
+                .createDataSource()
+        }
     }
 
     @OptIn(UnstableApi::class)
     fun createLoadErrorHandlingPolicy(): LoadErrorHandlingPolicy {
-        return object : DefaultLoadErrorHandlingPolicy(LIVE_MIN_RETRY_COUNT) {
+        return object : DefaultLoadErrorHandlingPolicy(LIVE_MEDIA_RETRY_COUNT) {
             override fun getMinimumLoadableRetryCount(dataType: Int): Int {
                 return when (dataType) {
-                    C.DATA_TYPE_MANIFEST,
+                    C.DATA_TYPE_MANIFEST -> LIVE_MANIFEST_RETRY_COUNT
                     C.DATA_TYPE_MEDIA,
-                    C.DATA_TYPE_MEDIA_PROGRESSIVE_LIVE -> LIVE_MIN_RETRY_COUNT
-                    else -> 6
+                    C.DATA_TYPE_MEDIA_PROGRESSIVE_LIVE -> LIVE_MEDIA_RETRY_COUNT
+                    else -> 3
                 }
             }
 
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
                 val exception = loadErrorInfo.exception
                 if (exception is HttpDataSource.InvalidResponseCodeException) {
-                    // Only abort immediately on hard permanent auth/gone status codes
-                    if (exception.responseCode == 401 ||
-                        exception.responseCode == 403 ||
-                        exception.responseCode == 410
-                    ) {
+                    val code = exception.responseCode
+                    // Fail fast on dead manifests or blocked auth/geo responses so player switches mirror in <1s
+                    if (code == 401 || code == 403 || code == 404 || code == 410 || code == 451) {
+                        return C.TIME_UNSET
+                    }
+                    if ((code == 429 || code >= 500) && loadErrorInfo.errorCount >= 2) {
                         return C.TIME_UNSET
                     }
                 }
                 val attempt = (loadErrorInfo.errorCount - 1).coerceAtLeast(0)
-                return min(400L * (1L shl min(attempt, 4)), 5_000L)
+                return min(300L * (1L shl min(attempt, 3)), 2_500L)
             }
 
             override fun getFallbackSelectionFor(
@@ -296,13 +483,13 @@ object StreamResilienceEngine {
                 if (fallbackOptions.isFallbackAvailable(LoadErrorHandlingPolicy.FALLBACK_TYPE_LOCATION)) {
                     return LoadErrorHandlingPolicy.FallbackSelection(
                         LoadErrorHandlingPolicy.FALLBACK_TYPE_LOCATION,
-                        10_000L
+                        5_000L
                     )
                 }
                 if (fallbackOptions.isFallbackAvailable(LoadErrorHandlingPolicy.FALLBACK_TYPE_TRACK)) {
                     return LoadErrorHandlingPolicy.FallbackSelection(
                         LoadErrorHandlingPolicy.FALLBACK_TYPE_TRACK,
-                        8_000L
+                        5_000L
                     )
                 }
                 return null
@@ -337,9 +524,9 @@ object StreamResilienceEngine {
         if (isChannel) {
             builder.setLiveConfiguration(
                 MediaItem.LiveConfiguration.Builder()
-                    .setTargetOffsetMs(8_000L)
-                    .setMinOffsetMs(4_000L)
-                    .setMaxOffsetMs(25_000L)
+                    .setTargetOffsetMs(7_000L)
+                    .setMinOffsetMs(3_500L)
+                    .setMaxOffsetMs(22_000L)
                     .setMinPlaybackSpeed(0.97f)
                     .setMaxPlaybackSpeed(1.04f)
                     .build()
