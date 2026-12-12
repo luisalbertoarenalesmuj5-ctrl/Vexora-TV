@@ -174,7 +174,7 @@ fun AuthScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Inicia sesión al instante con tu cuenta de correo para guardar favoritos, continuar viendo episodios y sincronizar listas M3U en Firebase.",
+                        text = "Inicia sesión al instante con tu cuenta de correo para guardar favoritos y continuar viendo episodios en todos tus dispositivos.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -182,7 +182,7 @@ fun AuthScreen(
                     AuthFeatureRow(
                         icon = Icons.Filled.LiveTv,
                         tint = VexoraCyan,
-                        text = "Canales en vivo gratis y soporte IPTV M3U"
+                        text = "Canales en vivo HD gratis y deportes sin cortes"
                     )
                     AuthFeatureRow(
                         icon = Icons.Filled.Movie,

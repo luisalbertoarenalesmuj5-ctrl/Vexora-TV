@@ -189,7 +189,7 @@ fun SeriesDetailScreen(
                         ) {
                             Icon(
                                 imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                contentDescription = if (isFavorite) "Quitar de favoritos" else "Guardar en Mi Lista",
+                                contentDescription = if (isFavorite) "Quitar de favoritos" else "Guardar en Favoritos",
                                 tint = if (isFavorite) VexoraLiveRed else TextPrimary
                             )
                         }
@@ -313,7 +313,7 @@ fun SeriesDetailScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isFavorite) "Guardada" else "Mi Lista",
+                            text = if (isFavorite) "En Favoritos" else "Favoritos",
                             color = if (isFavorite) VexoraCyan else TextPrimary
                         )
                     }

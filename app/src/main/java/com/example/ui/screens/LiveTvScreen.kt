@@ -531,7 +531,7 @@ fun LiveTvScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Deportes EE. UU., cine, terror y noticias en sección propia",
+                            text = "Deportes EE. UU., cine, terror y noticias en sección dedicada",
                             style = MaterialTheme.typography.labelSmall,
                             color = VexoraAmber,
                             maxLines = 2,
@@ -1171,55 +1171,64 @@ fun LiveTvScreen(
             }
         }
 
-        val channels = when (uiState.selectedCategory) {
-            ChannelCategory.USA_IPTV -> uiState.filteredChannels.filter { ch ->
-                val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
-                when (usaSubFilter) {
-                    UsaSubFilter.ALL -> true
-                    UsaSubFilter.SPORTS -> ch.category == ChannelCategory.SPORTS ||
-                        "golazo" in text || "acc" in text || "fifa" in text ||
-                        "bein" in text || "mls" in text || "sport" in text || "stadium" in text
-                    UsaSubFilter.HORROR_MOVIES -> ch.category == ChannelCategory.HORROR ||
-                        ch.category == ChannelCategory.MOVIES ||
-                        "horror" in text || "terror" in text || "movie" in text ||
-                        "cine" in text || "cinema" in text || "fright" in text || "scream" in text
-                    UsaSubFilter.SERIES_NEWS -> ch.category == ChannelCategory.SERIES ||
-                        ch.category == ChannelCategory.NEWS ||
-                        ch.category == ChannelCategory.DOCUMENTARY ||
-                        "news" in text || "noticia" in text || "series" in text || "pbs" in text || "nasa" in text
+        val channels = remember(
+            uiState.selectedCategory,
+            uiState.filteredChannels,
+            usaSubFilter,
+            horrorSubFilter,
+            seriesSubFilter,
+            espnSubFilter
+        ) {
+            when (uiState.selectedCategory) {
+                ChannelCategory.USA_IPTV -> uiState.filteredChannels.filter { ch ->
+                    val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
+                    when (usaSubFilter) {
+                        UsaSubFilter.ALL -> true
+                        UsaSubFilter.SPORTS -> ch.category == ChannelCategory.SPORTS ||
+                            "golazo" in text || "acc" in text || "fifa" in text ||
+                            "bein" in text || "mls" in text || "sport" in text || "stadium" in text
+                        UsaSubFilter.HORROR_MOVIES -> ch.category == ChannelCategory.HORROR ||
+                            ch.category == ChannelCategory.MOVIES ||
+                            "horror" in text || "terror" in text || "movie" in text ||
+                            "cine" in text || "cinema" in text || "fright" in text || "scream" in text
+                        UsaSubFilter.SERIES_NEWS -> ch.category == ChannelCategory.SERIES ||
+                            ch.category == ChannelCategory.NEWS ||
+                            ch.category == ChannelCategory.DOCUMENTARY ||
+                            "news" in text || "noticia" in text || "series" in text || "pbs" in text || "nasa" in text
+                    }
                 }
-            }
-            ChannelCategory.HORROR -> uiState.filteredChannels.filter { ch ->
-                val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
-                when (horrorSubFilter) {
-                    HorrorSubFilter.ALL -> true
-                    HorrorSubFilter.SPANISH -> "español" in text || "latam" in ch.country.lowercase() || "españa" in ch.country.lowercase()
-                    HorrorSubFilter.GORE_ZOMBIES -> "gore" in text || "zombi" in text || "ultratumba" in text || "xtrema" in text || "scream" in text || "fright" in text
-                    HorrorSubFilter.SUSPENSE_CRIME -> "suspens" in text || "crimen" in text || "psycho" in text || "thriller" in text || "mister" in text || "haunt" in text
+                ChannelCategory.HORROR -> uiState.filteredChannels.filter { ch ->
+                    val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
+                    when (horrorSubFilter) {
+                        HorrorSubFilter.ALL -> true
+                        HorrorSubFilter.SPANISH -> "español" in text || "latam" in ch.country.lowercase() || "españa" in ch.country.lowercase()
+                        HorrorSubFilter.GORE_ZOMBIES -> "gore" in text || "zombi" in text || "ultratumba" in text || "xtrema" in text || "scream" in text || "fright" in text
+                        HorrorSubFilter.SUSPENSE_CRIME -> "suspens" in text || "crimen" in text || "psycho" in text || "thriller" in text || "mister" in text || "haunt" in text
+                    }
                 }
-            }
-            ChannelCategory.SERIES -> uiState.filteredChannels.filter { ch ->
-                val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
-                when (seriesSubFilter) {
-                    SeriesSubFilter.ALL -> true
-                    SeriesSubFilter.SPANISH -> "español" in text || "españa" in ch.country.lowercase()
-                    SeriesSubFilter.ACTION_CRIME -> "acción" in text || "accion" in text || "crimen" in text || "mister" in text || "midsomer" in text || "comisario" in text
-                    SeriesSubFilter.SCIFI_RETRO -> "sci-fi" in text || "scifi" in text || "retro" in text || "andromeda" in text || "k-drama" in text || "clásic" in text || "classic" in text
+                ChannelCategory.SERIES -> uiState.filteredChannels.filter { ch ->
+                    val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
+                    when (seriesSubFilter) {
+                        SeriesSubFilter.ALL -> true
+                        SeriesSubFilter.SPANISH -> "español" in text || "españa" in ch.country.lowercase()
+                        SeriesSubFilter.ACTION_CRIME -> "acción" in text || "accion" in text || "crimen" in text || "mister" in text || "midsomer" in text || "comisario" in text
+                        SeriesSubFilter.SCIFI_RETRO -> "sci-fi" in text || "scifi" in text || "retro" in text || "andromeda" in text || "k-drama" in text || "clásic" in text || "classic" in text
+                    }
                 }
-            }
-            ChannelCategory.ESPN_PRO -> uiState.filteredChannels.filter { ch ->
-                val text = "${ch.name} ${ch.currentProgram} ${ch.language} ${ch.country}".lowercase()
-                when (espnSubFilter) {
-                    EspnSubFilter.ALL -> true
-                    EspnSubFilter.LATAM_ES -> "deportes" in text || "español" in text ||
-                        "espanol" in text || "latam" in text ||
-                        ch.countryCode in setOf("ar", "co", "mx", "pe", "cl", "gt")
-                    EspnSubFilter.USA_OCHO -> "ocho" in text || "espn8" in text ||
-                        "espn 2" in text || "espn2" in text ||
-                        "ee. uu." in text || "estados unidos" in text || ch.countryCode == "us"
+                ChannelCategory.ESPN_PRO -> uiState.filteredChannels.filter { ch ->
+                    val text = "${ch.name} ${ch.currentProgram} ${ch.language} ${ch.country}".lowercase()
+                    when (espnSubFilter) {
+                        EspnSubFilter.ALL -> true
+                        EspnSubFilter.LATAM_ES -> "deportes" in text || "español" in text ||
+                            "espanol" in text || "latam" in text ||
+                            ch.countryCode in setOf("ar", "co", "mx", "pe", "cl", "gt")
+                        EspnSubFilter.USA_OCHO -> "ocho" in text || "espn8" in text ||
+                            "espn 2" in text || "espn2" in text ||
+                            "ee. uu." in text || "estados unidos" in text || ch.countryCode == "us"
+                    }
                 }
+                else -> uiState.filteredChannels
             }
-            else -> uiState.filteredChannels
         }
         val activeRegionText = when (uiState.selectedCategory) {
             ChannelCategory.GUATEMALA_IPTV -> "Guatemala Exclusivo"

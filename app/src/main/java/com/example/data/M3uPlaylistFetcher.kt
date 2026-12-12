@@ -84,22 +84,21 @@ class M3uPlaylistFetcher {
                 val rawBody = response.body
                     ?: throw IllegalStateException("La lista M3U está vacía")
                 val source = rawBody.source()
-                val peek = source.peek()
-                val bodyText = buildString {
-                    var bytesRead = 0L
+                var bytesRead = 0L
+                val lineSequence = sequence {
                     while (bytesRead < MAX_M3U_BYTES) {
-                        val line = peek.readUtf8Line() ?: break
-                        bytesRead += line.length + 1L
-                        append(line).append('\n')
+                        val rawLine = source.readUtf8Line() ?: break
+                        bytesRead += rawLine.length + 1L
+                        val trimmed = rawLine.trim()
+                        if (trimmed.isNotEmpty()) {
+                            yield(trimmed)
+                        }
                     }
                 }
-                if (bodyText.isBlank()) {
-                    throw IllegalStateException("La lista M3U está vacía")
-                }
 
-                val parsed = parseM3uContentWithMirrors(
+                val parsed = parseM3uSequenceWithMirrors(
                     playlistId = playlistId,
-                    content = bodyText,
+                    lines = lineSequence,
                     maxChannels = maxChannels,
                     skipGeoBlocked = skipGeoBlocked,
                     prioritizeSports = prioritizeSports,
@@ -136,6 +135,22 @@ class M3uPlaylistFetcher {
         skipGeoBlocked: Boolean = false,
         prioritizeSports: Boolean = false,
         prioritizeCategory: ChannelCategory? = null
+    ): M3uParseOutput = parseM3uSequenceWithMirrors(
+        playlistId = playlistId,
+        lines = content.lineSequence().map { it.trim() }.filter { it.isNotEmpty() },
+        maxChannels = maxChannels,
+        skipGeoBlocked = skipGeoBlocked,
+        prioritizeSports = prioritizeSports,
+        prioritizeCategory = prioritizeCategory
+    )
+
+    private fun parseM3uSequenceWithMirrors(
+        playlistId: String,
+        lines: Sequence<String>,
+        maxChannels: Int = 150,
+        skipGeoBlocked: Boolean = false,
+        prioritizeSports: Boolean = false,
+        prioritizeCategory: ChannelCategory? = null
     ): M3uParseOutput {
         val hasPriorityMode = prioritizeSports || prioritizeCategory != null
         val prioritized = mutableListOf<CustomChannelEntity>()
@@ -143,10 +158,6 @@ class M3uPlaylistFetcher {
         val seenUrls = HashSet<String>()
         val seenNames = HashSet<String>()
         val extraMirrors = mutableMapOf<String, MutableList<String>>()
-        val lines = content.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toList()
 
         var pendingName: String? = null
         var pendingLogo: String? = null
@@ -158,15 +169,15 @@ class M3uPlaylistFetcher {
         var pendingOrigin: String? = null
 
         var scannedStreams = 0
-        var index = 0
-        while (index < lines.size &&
+        val iterator = lines.iterator()
+        while (iterator.hasNext() &&
             if (hasPriorityMode) {
                 prioritized.size < maxChannels && scannedStreams < MAX_SCANNED_CHANNELS_PRIORITY
             } else {
                 prioritized.size < maxChannels
             }
         ) {
-            val line = lines[index]
+            val line = iterator.next()
             if (line.startsWith("#EXTINF", ignoreCase = true)) {
                 pendingLogo = extractAttribute(line, "tvg-logo")
                 pendingGroup = extractAttribute(line, "group-title")
@@ -355,7 +366,6 @@ class M3uPlaylistFetcher {
                 pendingReferrer = null
                 pendingOrigin = null
             }
-            index++
         }
         val finalChannels = if (hasPriorityMode) {
             (prioritized + secondary).take(maxChannels)
@@ -433,7 +443,7 @@ class M3uPlaylistFetcher {
                 "comisario" in n || "midsomer" in n || "csi" in n || "blue bloods" in n ||
                 "drama" in combined || "classic" in g ->
                 ChannelCategory.SERIES
-            "news" in g || "notic" in g -> ChannelCategory.NEWS
+            "news" in combined || "notic" in combined || "guatevision" in n || "prensa" in n -> ChannelCategory.NEWS
             "movie" in g || "cine" in combined || "film" in combined ||
                 "pelic" in combined || "pelíc" in combined || "runtime" in n ->
                 ChannelCategory.MOVIES

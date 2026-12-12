@@ -78,44 +78,46 @@ data class VexoraUiState(
     val appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
     val appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle
 ) {
-    val countryChannels: List<TvChannel>
-        get() = if (selectedCountry == CountryRegion.ALL) {
+    val countryChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        if (selectedCountry == CountryRegion.ALL) {
             channels
         } else {
             channels.filter { it.countryCode == selectedCountry.code }
         }
+    }
 
-    val countrySeries: List<TvSeries>
-        get() = if (selectedCountry == CountryRegion.ALL) {
+    val countrySeries: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
+        if (selectedCountry == CountryRegion.ALL) {
             series
         } else {
             series.filter { it.countryCode == selectedCountry.code }
         }
+    }
 
-    val featuredHighlights: List<TvSeries>
-        get() {
-            val pool = countrySeries.ifEmpty { series }
-            val preferredIds = listOf(
-                "mov_la_casa_del_mal",
-                "mov_high_risk_1981",
-                "mov_terror_maraton",
-                "mov_star_wreck_es_2005",
-                "mov_decay_2012"
-            )
-            val picked = preferredIds.mapNotNull { id -> pool.find { it.id == id } }
-            return (picked + pool).distinctBy { it.id }.take(5)
-        }
+    val featuredHighlights: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
+        val pool = countrySeries.ifEmpty { series }
+        val preferredIds = listOf(
+            "mov_la_casa_del_mal",
+            "mov_high_risk_1981",
+            "mov_terror_maraton",
+            "mov_star_wreck_es_2005",
+            "mov_decay_2012"
+        )
+        val picked = preferredIds.mapNotNull { id -> pool.find { it.id == id } }
+        (picked + pool).distinctBy { it.id }.take(5)
+    }
 
-    val spanishLeagueChannels: List<TvChannel>
-        get() = channels
+    val spanishLeagueChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        channels
             .filter { isSpanishLeagueChannel(it) }
             .sortedWith(
                 compareByDescending<TvChannel> { it.countryCode == "es" }
                     .thenByDescending { it.category == ChannelCategory.SPORTS }
             )
+    }
 
-    val championsLeagueChannels: List<TvChannel>
-        get() = channels
+    val championsLeagueChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        channels
             .filter { isChampionsLeagueChannel(it) }
             .sortedWith(
                 compareByDescending<TvChannel> {
@@ -124,25 +126,32 @@ data class VexoraUiState(
                 }
                     .thenByDescending { it.countryCode in setOf("es", "uk", "de", "it", "fr") }
             )
+    }
 
-    val guatemalaChannels: List<TvChannel>
-        get() = channels
+    val guatemalaChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        channels
             .filter { isGuatemalaChannel(it) }
             .sortedWith(
                 compareByDescending<TvChannel> {
                     val text = "${it.name} ${it.currentProgram}".lowercase()
-                    it.category == ChannelCategory.SPORTS ||
-                        "liga" in text ||
-                        "fútbol" in text ||
-                        "futbol" in text ||
-                        "azteca" in text ||
-                        "antigua sports" in text
+                    "guatevisión" in text || "guatevision" in text || "noti7" in text
                 }
+                    .thenByDescending { it.category == ChannelCategory.NEWS }
+                    .thenByDescending {
+                        val text = "${it.name} ${it.currentProgram}".lowercase()
+                        it.category == ChannelCategory.SPORTS ||
+                            "liga" in text ||
+                            "fútbol" in text ||
+                            "futbol" in text ||
+                            "azteca" in text ||
+                            "antigua sports" in text
+                    }
                     .thenByDescending { it.countryCode == "gt" }
             )
+    }
 
-    val usaChannels: List<TvChannel>
-        get() = channels
+    val usaChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        channels
             .filter { isUsaChannel(it) }
             .sortedWith(
                 compareByDescending<TvChannel> {
@@ -153,9 +162,10 @@ data class VexoraUiState(
                     .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                     .thenByDescending { it.category == ChannelCategory.HORROR || it.category == ChannelCategory.MOVIES }
             )
+    }
 
-    val espnProChannels: List<TvChannel>
-        get() = channels
+    val espnProChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        channels
             .filter { isEspnChannel(it) }
             .sortedWith(
                 compareByDescending<TvChannel> { it.streamUrl.startsWith("https://", ignoreCase = true) }
@@ -168,9 +178,10 @@ data class VexoraUiState(
                         "ocho" in t || "espn 2" in t || "espn2" in t || "espn+" in t
                     }
             )
+    }
 
-    val footballLeaguesChannels: List<TvChannel>
-        get() = channels
+    val footballLeaguesChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        channels
             .filter {
                 it.category == ChannelCategory.SPORTS ||
                     isSpanishLeagueChannel(it) ||
@@ -181,9 +192,10 @@ data class VexoraUiState(
                     .thenByDescending { isSpanishLeagueChannel(it) }
                     .thenByDescending { isUsaSportsChannel(it) }
             )
+    }
 
-    val horrorAndSeriesLiveChannels: List<TvChannel>
-        get() = channels
+    val horrorAndSeriesLiveChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        channels
             .filter {
                 it.category == ChannelCategory.HORROR ||
                     it.category == ChannelCategory.SERIES ||
@@ -194,9 +206,10 @@ data class VexoraUiState(
                     .thenByDescending { it.category == ChannelCategory.SERIES }
                     .thenByDescending { "español" in it.language.lowercase() }
             )
+    }
 
-    val filteredChannels: List<TvChannel>
-        get() = when (selectedCategory) {
+    val filteredChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        when (selectedCategory) {
             ChannelCategory.ALL -> countryChannels
             ChannelCategory.GUATEMALA_IPTV -> guatemalaChannels
             ChannelCategory.LIGA_GUATEMALA -> channels
@@ -229,8 +242,19 @@ data class VexoraUiState(
                         .thenByDescending { isSpanishLeagueChannel(it) }
                         .thenByDescending { isUsaSportsChannel(it) }
                 )
+            ChannelCategory.NEWS -> countryChannels
+                .filter { it.category == ChannelCategory.NEWS }
+                .sortedWith(
+                    compareByDescending<TvChannel> { it.countryCode == "gt" }
+                        .thenByDescending {
+                            val t = "${it.name} ${it.currentProgram}".lowercase()
+                            "guatevisión" in t || "guatevision" in t || "noti7" in t
+                        }
+                        .thenByDescending { "español" in it.language.lowercase() }
+                )
             else -> countryChannels.filter { it.category == selectedCategory }
         }
+    }
 
     private fun isSpanishLeagueChannel(channel: TvChannel): Boolean {
         val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
@@ -371,37 +395,36 @@ data class VexoraUiState(
         }
     }
 
-    val filteredSeries: List<TvSeries>
-        get() = if (selectedGenre == SeriesGenre.ALL) {
+    val filteredSeries: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
+        if (selectedGenre == SeriesGenre.ALL) {
             countrySeries
         } else {
             countrySeries.filter { it.genre == selectedGenre }
         }
+    }
 
-    val searchMatchingChannels: List<TvChannel>
-        get() {
-            val q = searchQuery.trim().lowercase()
-            if (q.isEmpty()) return channels.take(6)
-            return channels.filter {
-                it.name.lowercase().contains(q) ||
-                    it.category.labelEs.lowercase().contains(q) ||
-                    it.currentProgram.lowercase().contains(q) ||
-                    it.country.lowercase().contains(q)
-            }
+    val searchMatchingChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) return@lazy channels.take(6)
+        channels.filter {
+            it.name.lowercase().contains(q) ||
+                it.category.labelEs.lowercase().contains(q) ||
+                it.currentProgram.lowercase().contains(q) ||
+                it.country.lowercase().contains(q)
         }
+    }
 
-    val searchMatchingSeries: List<TvSeries>
-        get() {
-            val q = searchQuery.trim().lowercase()
-            if (q.isEmpty()) return series
-            return series.filter {
-                it.title.lowercase().contains(q) ||
-                    it.genre.labelEs.lowercase().contains(q) ||
-                    it.synopsis.lowercase().contains(q) ||
-                    it.creator.lowercase().contains(q) ||
-                    it.episodes.any { ep -> ep.title.lowercase().contains(q) }
-            }
+    val searchMatchingSeries: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) return@lazy series
+        series.filter {
+            it.title.lowercase().contains(q) ||
+                it.genre.labelEs.lowercase().contains(q) ||
+                it.synopsis.lowercase().contains(q) ||
+                it.creator.lowercase().contains(q) ||
+                it.episodes.any { ep -> ep.title.lowercase().contains(q) }
         }
+    }
 }
 
 class VexoraViewModel(
@@ -424,7 +447,7 @@ class VexoraViewModel(
     private val appUpdateChecker = AppUpdateChecker()
     private val genrePageMap = ConcurrentHashMap<SeriesGenre, Int>()
     private val countryPageMap = ConcurrentHashMap<CountryRegion, Int>()
-    private val preloadSemaphore = Semaphore(4)
+    private val preloadSemaphore = Semaphore(2)
     private var archiveSearchJob: Job? = null
 
     private val bgExceptionHandler = CoroutineExceptionHandler { _, throwable ->
@@ -443,9 +466,9 @@ class VexoraViewModel(
                 }
             }
         }
-        // Let the first Compose frame settle before launching throttled background catalog preloads
+        // Let the first Compose frame settle before launching lightweight background catalog preloads
         safeLaunch {
-            delay(350L)
+            delay(450L)
             preloadInitialCatalog()
             preloadPublicChannels()
         }
@@ -453,49 +476,18 @@ class VexoraViewModel(
 
     private fun preloadPublicChannels() {
         val regionalPriorityFeeds = listOf(
-            PublicFeedSpec("gt", CatalogDataSource.PUBLIC_GUATEMALA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Guatemala", 220, prioritizeSports = true, forcedCountryCode = "gt", forcedCountryLabel = "Guatemala"),
-            PublicFeedSpec("us_iptv", CatalogDataSource.PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 350, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
-            PublicFeedSpec("free_tv_usa", CatalogDataSource.FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 300, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos")
+            PublicFeedSpec("gt", CatalogDataSource.PUBLIC_GUATEMALA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Guatemala", 180, prioritizeSports = true, forcedCountryCode = "gt", forcedCountryLabel = "Guatemala"),
+            PublicFeedSpec("us_iptv", CatalogDataSource.PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 220, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+            PublicFeedSpec("free_tv_usa", CatalogDataSource.FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 180, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos")
         )
         val globalAndTopicFeeds = listOf(
-            PublicFeedSpec("spa", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 450),
-            PublicFeedSpec("sports", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Internacional", 450, prioritizeSports = true),
-            PublicFeedSpec("movies", CatalogDataSource.PUBLIC_MOVIES_M3U_URL, ChannelCategory.MOVIES, "Español / Internacional", 280, prioritizeCategory = ChannelCategory.HORROR),
-            PublicFeedSpec("series", CatalogDataSource.PUBLIC_SERIES_M3U_URL, ChannelCategory.SERIES, "Español / Internacional", 260, prioritizeCategory = ChannelCategory.SERIES),
-            PublicFeedSpec("classic", CatalogDataSource.PUBLIC_CLASSIC_M3U_URL, ChannelCategory.SERIES, "Internacional", 90),
-            PublicFeedSpec("iptv_org_index", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Global", 400, prioritizeSports = true),
-            PublicFeedSpec("free_tv_iptv", CatalogDataSource.FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 500, prioritizeSports = true),
-            PublicFeedSpec("free_tv_es", CatalogDataSource.FREE_TV_SPAIN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV España • HD", 180, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-            PublicFeedSpec("tdt_es_m3u8", CatalogDataSource.TDT_CHANNELS_SPAIN_M3U8_URL, ChannelCategory.ENTERTAINMENT, "TDT España • HD", 180, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-            PublicFeedSpec("es", CatalogDataSource.PUBLIC_SPAIN_M3U_URL, ChannelCategory.SPORTS, "Español", 180, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-            PublicFeedSpec("sv", CatalogDataSource.PUBLIC_EL_SALVADOR_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • El Salvador", 100, prioritizeSports = true, forcedCountryCode = "sv", forcedCountryLabel = "El Salvador"),
-            PublicFeedSpec("hn", CatalogDataSource.PUBLIC_HONDURAS_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Honduras", 100, prioritizeSports = true, forcedCountryCode = "hn", forcedCountryLabel = "Honduras"),
-            PublicFeedSpec("cr", CatalogDataSource.PUBLIC_COSTA_RICA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Costa Rica", 100, prioritizeSports = true, forcedCountryCode = "cr", forcedCountryLabel = "Costa Rica"),
-            PublicFeedSpec("pa", CatalogDataSource.PUBLIC_PANAMA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Panamá", 100, prioritizeSports = true, forcedCountryCode = "pa", forcedCountryLabel = "Panamá"),
-            PublicFeedSpec("mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español", 140, prioritizeSports = true, forcedCountryCode = "mx", forcedCountryLabel = "México"),
-            PublicFeedSpec("free_tv_uk", CatalogDataSource.FREE_TV_UK_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Reino Unido", 120, prioritizeSports = true, forcedCountryCode = "uk", forcedCountryLabel = "Reino Unido"),
-            PublicFeedSpec("uk", "https://iptv-org.github.io/iptv/countries/uk.m3u", ChannelCategory.SPORTS, "Inglés", 120, prioritizeSports = true, forcedCountryCode = "uk", forcedCountryLabel = "Reino Unido"),
-            PublicFeedSpec("free_tv_de", CatalogDataSource.FREE_TV_GERMANY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Alemania", 120, prioritizeSports = true, forcedCountryCode = "de", forcedCountryLabel = "Alemania"),
-            PublicFeedSpec("de", "https://iptv-org.github.io/iptv/countries/de.m3u", ChannelCategory.SPORTS, "Alemán", 120, prioritizeSports = true, forcedCountryCode = "de", forcedCountryLabel = "Alemania"),
-            PublicFeedSpec("free_tv_it", CatalogDataSource.FREE_TV_ITALY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Italia", 120, prioritizeSports = true, forcedCountryCode = "it", forcedCountryLabel = "Italia"),
-            PublicFeedSpec("it", "https://iptv-org.github.io/iptv/countries/it.m3u", ChannelCategory.SPORTS, "Italiano", 120, prioritizeSports = true, forcedCountryCode = "it", forcedCountryLabel = "Italia"),
-            PublicFeedSpec("free_tv_fr", CatalogDataSource.FREE_TV_FRANCE_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Francia", 120, prioritizeSports = true, forcedCountryCode = "fr", forcedCountryLabel = "Francia"),
-            PublicFeedSpec("fr", "https://iptv-org.github.io/iptv/countries/fr.m3u", ChannelCategory.SPORTS, "Francés", 120, prioritizeSports = true, forcedCountryCode = "fr", forcedCountryLabel = "Francia"),
-            PublicFeedSpec("ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español", 140, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "ar", forcedCountryLabel = "Argentina"),
-            PublicFeedSpec("co", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.SPORTS, "Español", 120, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "co", forcedCountryLabel = "Colombia"),
-            PublicFeedSpec("pe", "https://iptv-org.github.io/iptv/countries/pe.m3u", ChannelCategory.SPORTS, "Español", 120, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "pe", forcedCountryLabel = "Perú"),
-            PublicFeedSpec("cl", "https://iptv-org.github.io/iptv/countries/cl.m3u", ChannelCategory.SPORTS, "Español", 120, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "cl", forcedCountryLabel = "Chile"),
-            PublicFeedSpec("br", "https://iptv-org.github.io/iptv/countries/br.m3u", ChannelCategory.SPORTS, "Portugués", 120, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "br", forcedCountryLabel = "Brasil"),
-            PublicFeedSpec("music", "https://iptv-org.github.io/iptv/categories/music.m3u", ChannelCategory.MUSIC, "Internacional", 120),
-            PublicFeedSpec("news", "https://iptv-org.github.io/iptv/categories/news.m3u", ChannelCategory.NEWS, "Español / Internacional", 220, prioritizeCategory = ChannelCategory.NEWS),
-            PublicFeedSpec("entertainment", "https://iptv-org.github.io/iptv/categories/entertainment.m3u", ChannelCategory.ENTERTAINMENT, "Internacional", 150),
-            PublicFeedSpec("documentary", "https://iptv-org.github.io/iptv/categories/documentary.m3u", ChannelCategory.DOCUMENTARY, "Internacional", 100),
-            PublicFeedSpec("animation", "https://iptv-org.github.io/iptv/categories/animation.m3u", ChannelCategory.ENTERTAINMENT, "Internacional", 100),
-            PublicFeedSpec("kids", "https://iptv-org.github.io/iptv/categories/kids.m3u", ChannelCategory.ENTERTAINMENT, "Internacional", 100),
-            PublicFeedSpec("comedy", "https://iptv-org.github.io/iptv/categories/comedy.m3u", ChannelCategory.ENTERTAINMENT, "Internacional", 100),
-            PublicFeedSpec("eng", "https://iptv-org.github.io/iptv/languages/eng.m3u", ChannelCategory.ENTERTAINMENT, "Inglés", 150),
-            PublicFeedSpec("por", "https://iptv-org.github.io/iptv/languages/por.m3u", ChannelCategory.ENTERTAINMENT, "Portugués", 100),
-            PublicFeedSpec("fra", "https://iptv-org.github.io/iptv/languages/fra.m3u", ChannelCategory.ENTERTAINMENT, "Francés", 100)
+            PublicFeedSpec("spa", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 260),
+            PublicFeedSpec("sports", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Internacional", 280, prioritizeSports = true),
+            PublicFeedSpec("movies", CatalogDataSource.PUBLIC_MOVIES_M3U_URL, ChannelCategory.MOVIES, "Español / Internacional", 180, prioritizeCategory = ChannelCategory.HORROR),
+            PublicFeedSpec("series", CatalogDataSource.PUBLIC_SERIES_M3U_URL, ChannelCategory.SERIES, "Español / Internacional", 180, prioritizeCategory = ChannelCategory.SERIES),
+            PublicFeedSpec("free_tv_es", CatalogDataSource.FREE_TV_SPAIN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV España • HD", 140, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
+            PublicFeedSpec("mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español", 120, prioritizeSports = true, forcedCountryCode = "mx", forcedCountryLabel = "México"),
+            PublicFeedSpec("ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español", 120, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "ar", forcedCountryLabel = "Argentina")
         )
         safeLaunch {
             // Claim Guatemala and USA dedicated feeds first so global index feeds don't absorb them
@@ -535,55 +527,16 @@ class VexoraViewModel(
     }
 
     private fun preloadInitialCatalog() {
-        val horrorPageChunks = listOf(1..5, 6..10, 11..15)
-        horrorPageChunks.forEach { range ->
-            safeLaunch {
-                preloadSemaphore.withPermit {
-                    for (page in range) {
-                        repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.HORROR)
-                            .onSuccess {
-                                genrePageMap.compute(SeriesGenre.HORROR) { _, prev ->
-                                    maxOf(prev ?: 0, page)
-                                }
-                                archiveUiState.update { state ->
-                                    state.copy(pagesLoaded = genrePageMap.values.sum())
-                                }
-                            }
-                    }
-                }
-            }
-        }
-        val actionPageChunks = listOf(1..5, 6..10)
-        actionPageChunks.forEach { range ->
-            safeLaunch {
-                preloadSemaphore.withPermit {
-                    for (page in range) {
-                        repository.loadArchiveSeriesPage(page = page, genre = SeriesGenre.ACTION)
-                            .onSuccess {
-                                genrePageMap.compute(SeriesGenre.ACTION) { _, prev ->
-                                    maxOf(prev ?: 0, page)
-                                }
-                                archiveUiState.update { state ->
-                                    state.copy(pagesLoaded = genrePageMap.values.sum())
-                                }
-                            }
-                    }
-                }
-            }
-        }
-        val otherGenresToLoad = mapOf(
-            SeriesGenre.MOVIES to 3,
-            SeriesGenre.THRILLER to 3,
-            SeriesGenre.SCI_FI to 2,
-            SeriesGenre.COMEDY to 2,
-            SeriesGenre.ANIMATION to 2,
-            SeriesGenre.DOCUMENTARY to 2
+        val initialPages = listOf(
+            SeriesGenre.HORROR to (1..2),
+            SeriesGenre.ACTION to (1..2),
+            SeriesGenre.MOVIES to (1..1),
+            SeriesGenre.THRILLER to (1..1)
         )
-        otherGenresToLoad.forEach { (genre, pageCount) ->
+        initialPages.forEach { (genre, range) ->
             safeLaunch {
                 preloadSemaphore.withPermit {
-                    for (offset in 1..pageCount) {
-                        val page = (genrePageMap[genre] ?: 0) + 1
+                    for (page in range) {
                         repository.loadArchiveSeriesPage(page = page, genre = genre)
                             .onSuccess {
                                 genrePageMap.compute(genre) { _, prev ->
@@ -627,12 +580,6 @@ class VexoraViewModel(
             emit(emptyList())
         }
 
-    private val safePlaylistsFlow = repository.customPlaylists
-        .catch { error ->
-            unwrapFirestoreError(error, "playlists")
-            emit(emptyList())
-        }
-
     private val updateStatesFlow = combine(
         appUpdateStateFlow,
         appUpdateDownloadStateFlow
@@ -662,7 +609,6 @@ class VexoraViewModel(
         repository.allSeries,
         safeFavoritesFlow,
         safeHistoryFlow,
-        safePlaylistsFlow,
         safeProfileFlow,
         filterStateFlow,
         archiveUiState,
@@ -677,13 +623,11 @@ class VexoraViewModel(
         val favs = values[2] as List<FavoriteEntity>
         @Suppress("UNCHECKED_CAST")
         val history = values[3] as List<WatchProgress>
-        @Suppress("UNCHECKED_CAST")
-        val playlists = values[4] as List<CustomPlaylist>
-        val profile = values[5] as CloudUserProfile?
-        val filters = values[6] as FilterParams
-        val archiveUi = values[7] as ArchiveUiParams
-        val totalAvailable = values[8] as Int
-        val extra = values[9] as ExtraUiParams
+        val profile = values[4] as CloudUserProfile?
+        val filters = values[5] as FilterParams
+        val archiveUi = values[6] as ArchiveUiParams
+        val totalAvailable = values[7] as Int
+        val extra = values[8] as ExtraUiParams
 
         VexoraUiState(
             channels = channels,
@@ -695,7 +639,7 @@ class VexoraViewModel(
             favoriteIds = favs.map { it.itemId }.toSet(),
             favorites = favs,
             watchHistory = history,
-            customPlaylists = playlists,
+            customPlaylists = emptyList(),
             userProfile = profile,
             cloudError = filters.cloudError,
             importState = filters.importState,

@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.app.ActivityManager
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -63,15 +64,23 @@ object StreamResilienceEngine {
 
     private val categoryReliableBackups: Map<ChannelCategory, List<String>> = mapOf(
         ChannelCategory.NEWS to listOf(
+            "https://mdstrm.com/live-stream-playlist/69f8df22a762c9b1ab3eabca.m3u8",
+            "https://guastream.com:3695/stream/play.m3u8",
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8",
             "https://live.france24.com/hls/live/2037220-b/F24_ES_HI_HLS/master_5000.m3u8",
             "https://rtvelivestream.rtve.es/rtvesec/24h/24h_main_dvr.m3u8"
         ),
         ChannelCategory.GUATEMALA_IPTV to listOf(
+            "https://mdstrm.com/live-stream-playlist/69f8df22a762c9b1ab3eabca.m3u8",
+            "https://guastream.com:3695/stream/play.m3u8",
+            "https://183.giatvcdn.com/giatv/giatv-worldtvgt/worldtvgt/playlist.m3u8",
+            "https://cdn.streamhispanatv.net:3409/live/soltvlive.m3u8",
             "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
             "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8"
         ),
         ChannelCategory.LIGA_GUATEMALA to listOf(
+            "https://183.giatvcdn.com/giatv/giatv-worldtvgt/worldtvgt/playlist.m3u8",
+            "https://cdn.streamhispanatv.net:3409/live/soltvlive.m3u8",
             "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
             "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8"
         ),
@@ -122,7 +131,9 @@ object StreamResilienceEngine {
         ChannelCategory.MOVIES to listOf(
             "https://run-rt-uh-roku.otteravision.com/run/rt_uh/rt_uh.m3u8",
             "https://jmp2.uk/plu-5dcde437229eff00091b6c30.m3u8",
-            "https://jmp2.uk/plu-5dcb62e63d4d8f0009f36881.m3u8"
+            "https://jmp2.uk/plu-5dcb62e63d4d8f0009f36881.m3u8",
+            "https://jmp2.uk/plu-5f2817d3d7573a00080f9175.m3u8",
+            "https://jmp2.uk/plu-61b793ccf571b80007b7a610.m3u8"
         ),
         ChannelCategory.MUSIC to listOf(
             "https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8",
@@ -139,6 +150,17 @@ object StreamResilienceEngine {
             "https://run-rt-uh-roku.otteravision.com/run/rt_uh/rt_uh.m3u8"
         )
     )
+
+    init {
+        registerStreamHeaders(
+            "https://stmv6.voxtvhd.com.br/cineaccion/cineaccion/playlist.m3u8",
+            StreamRequestHeaders(referrer = "https://xtrematv.com/?p=1434", origin = "https://xtrematv.com")
+        )
+        registerStreamHeaders(
+            "https://stmv6.voxtvhd.com.br/cineterror/cineterror/playlist.m3u8",
+            StreamRequestHeaders(referrer = "https://xtrematv.com/", origin = "https://xtrematv.com")
+        )
+    }
 
     fun registerStreamHeaders(url: String, headers: StreamRequestHeaders) {
         if (url.isBlank() || headers.isEmpty()) return
@@ -410,17 +432,37 @@ object StreamResilienceEngine {
         return candidates
     }
 
+    fun isLowRamDevice(context: Context): Boolean = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return false
+        am.isLowRamDevice || am.memoryClass <= 128
+    }.getOrDefault(false)
+
     @OptIn(UnstableApi::class)
-    fun createLiveTvLoadControl(isChannel: Boolean): DefaultLoadControl {
+    fun createLiveTvLoadControl(
+        isChannel: Boolean,
+        isLowRamDevice: Boolean = false
+    ): DefaultLoadControl {
+        val minBufferMs = if (isLowRamDevice) {
+            if (isChannel) 7_500 else 10_000
+        } else {
+            if (isChannel) 10_000 else 14_000
+        }
+        val maxBufferMs = if (isLowRamDevice) {
+            if (isChannel) 16_000 else 20_000
+        } else {
+            if (isChannel) 26_000 else 30_000
+        }
         return DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                if (isChannel) 15_000 else 22_000, // Deep anti-cut live buffer floor
-                if (isChannel) 75_000 else 75_000, // Maximum jitter absorption ceiling
-                if (isChannel) 1_000 else 2_000,   // Instant channel zapping lock-in
-                if (isChannel) 2_000 else 3_500    // Fast recovery after transient stall
+                minBufferMs,
+                maxBufferMs,
+                if (isChannel) 750 else 1_200,
+                if (isChannel) 1_500 else 2_500
             )
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(15_000, true)
+            .setTargetBufferBytes(if (isLowRamDevice) 12 * 1024 * 1024 else 24 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .setBackBuffer(2_500, false)
             .build()
     }
 
@@ -440,8 +482,8 @@ object StreamResilienceEngine {
             DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)
                 .setKeepPostFor302Redirects(true)
-                .setConnectTimeoutMs(10_000)
-                .setReadTimeoutMs(14_000)
+                .setConnectTimeoutMs(6_000)
+                .setReadTimeoutMs(9_000)
                 .setUserAgent(ua)
                 .setDefaultRequestProperties(props)
                 .createDataSource()

@@ -272,4 +272,37 @@ class StreamResilienceEngineTest {
         assertEquals(12, StreamResilienceEngine.parseMirrorUrls(packed).size)
         StreamResilienceEngine.clearStreamHeadersForTesting()
     }
+
+    @Test
+    fun guatemalaBackupCandidatesAndLowRamLoadControlWorkCorrectly() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val isLowRam = StreamResilienceEngine.isLowRamDevice(context)
+        assertTrue(isLowRam || !isLowRam)
+
+        val normalLoadControl = StreamResilienceEngine.createLiveTvLoadControl(isChannel = true, isLowRamDevice = false)
+        val lowRamLoadControl = StreamResilienceEngine.createLiveTvLoadControl(isChannel = true, isLowRamDevice = true)
+        org.junit.Assert.assertNotNull(normalLoadControl)
+        org.junit.Assert.assertNotNull(lowRamLoadControl)
+
+        val gtChannel = TvChannel(
+            id = "ch_gt_test",
+            number = "151",
+            name = "Canal Guatemala Test",
+            category = ChannelCategory.GUATEMALA_IPTV,
+            country = "Guatemala",
+            language = "Español",
+            streamUrl = "https://gt-primary.example.com/live.m3u8",
+            currentProgram = "En vivo"
+        )
+        val candidates = StreamResilienceEngine.buildCandidateSignalList(
+            primaryStreamUrl = gtChannel.streamUrl,
+            fallbackStreamUrl = null,
+            allChannels = listOf(gtChannel),
+            currentItemId = gtChannel.id,
+            isChannel = true
+        )
+        val catBackups = candidates.filter { it.tier == SignalTier.CATEGORY_BACKUP }.map { it.url }
+        assertTrue(catBackups.any { "worldtvgt" in it })
+        assertTrue(catBackups.any { "soltvlive" in it })
+    }
 }

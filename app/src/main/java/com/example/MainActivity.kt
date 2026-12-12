@@ -417,7 +417,7 @@ fun VexoraTvApp(
                 testTag = "nav_series"
             ),
             TopLevelDestination(
-                label = "Mi Lista",
+                label = "Favoritos",
                 selectedIcon = Icons.Filled.Bookmark,
                 unselectedIcon = Icons.Outlined.BookmarkBorder,
                 route = MyListRoute,

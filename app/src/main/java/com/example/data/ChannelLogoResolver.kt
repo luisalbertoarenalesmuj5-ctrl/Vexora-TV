@@ -31,6 +31,21 @@ object ChannelLogoResolver {
         "ch_gt_bein_deportes" to "https://i.imgur.com/V562tpO.png",
         "ch_gt_fifa_es" to "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png",
         "ch_gt_claro_sports" to "https://i.imgur.com/n0kd17r.png",
+        "ch_gt_world_tv" to "https://i.ibb.co/G4cTmRgz/World-Tv-Guatemala.png",
+        "ch_gt_sol_tv" to "https://i.ibb.co/YXYv8sf/logo-soltv2.png",
+        "ch_gt_tv_maya" to "https://i.imgur.com/BGFa4OO.png",
+        "ch_gt_mas_tv" to "https://i.imgur.com/3XuwlkQ.jpg",
+        "ch_gt_canal13_esquipulas" to "https://i.imgur.com/INKZvlN.png",
+        "ch_gt_telecosta" to "https://www.telecostaescuintla.com/gallery_gen/f57408fa00aca6d969248be4b56b48e6.png",
+        "ch_gt_guatevision" to "https://i.imgur.com/mbmHPnO.png",
+        "ch_gt_canal7_noti7" to "https://upload.wikimedia.org/wikipedia/commons/0/05/Canal_7_Guatemala_2022.png",
+        "ch_gt_vision_tv" to "https://i.imgur.com/S0JrfIl.png",
+        "ch_gt_multivision_c3" to "https://i.imgur.com/6bdj2BV.jpg",
+        "ch_gt_sil_tv" to "https://i.imgur.com/tWZXRVu.png",
+        "ch_gt_canal13_chiquimula" to "https://i.imgur.com/INKZvlN.png",
+        "ch_gt_canal100_chinique" to "https://i.imgur.com/ygNKJXx.png",
+        "ch_gt_radio_coatan" to "https://i.imgur.com/569xc5o.png",
+        "ch_gt_amigos_tv" to "https://i.ibb.co/tLhcNTD/amigos-tv-chiquimula.png",
         "ch_es_realmadrid" to "https://i.imgur.com/5pMo7dL.png",
         "ch_es_esport3" to "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/Esport3.svg/960px-Esport3.svg.png",
         "ch_es_betis_tv" to "https://graph.facebook.com/RealBetisBalompie/picture?width=200&height=200",
@@ -97,13 +112,28 @@ object ChannelLogoResolver {
         "ch_ser_andromeda_es" to "https://i.imgur.com/6ot2lmd.png",
         "ch_ser_midsomer_es" to "https://images.pluto.tv/channels/5f1aca8310a30e00074fab92/colorLogoPNG.png",
         "ch_ser_comisario_es" to "https://images.pluto.tv/channels/60c343007bcabe0007242aa6/colorLogoPNG.png",
+        "ch_ser_el_chavo_tv" to "https://gia.tv/streams/pptv/211465.png",
+        "ch_ser_pluto_comedia_series" to "https://images.pluto.tv/channels/655f626d57fe4a00085c7c3e/colorLogoPNG.png",
+        "ch_ser_south_park_es" to "https://images.pluto.tv/channels/609ae66b359b270007869ff1/colorLogoPNG_1733160636316.png",
+        "ch_ser_comedy_central_es" to "https://i.imgur.com/6xTD3G8.png",
+        "ch_ser_pluto_humor" to "https://images.pluto.tv/channels/5e8397936791b30007ebb5a7/colorLogoPNG.png",
+        "ch_ser_13_humor" to "https://i.imgur.com/KvMuTzN.png",
+        "ch_ser_bob_esponja_es" to "https://images.pluto.tv/channels/6254598f5083f800076d8563/colorLogoPNG_1781042617821.png",
+        "ch_ser_avatar_es" to "https://images.pluto.tv/channels/6759ee82bd523200083b4f0f/colorLogoPNG.png",
         // Cine IPTV 24/7
         "ch_mov_runtime_es" to "https://i.imgur.com/OMQq19N.png",
         "ch_mov_pluto_estelar" to "https://images.pluto.tv/channels/5dcde437229eff00091b6c30/colorLogoPNG_1769014514491.png",
         "ch_mov_pluto_accion" to "https://images.pluto.tv/channels/5dcb62e63d4d8f0009f36881/colorLogoPNG_1760378798093.png",
         "ch_mov_sensacine_es" to "https://images.pluto.tv/channels/676e7b4a4bd636000819c6a7/colorLogoPNG_1748957675934.png",
         "ch_mov_nuestro_cine" to "https://images.pluto.tv/channels/5defde6d6c07b50009cf0757/colorLogoPNG.png",
-        "ch_mov_paramount_es" to "https://images.pluto.tv/channels/68d566603d3a9580eb461251/colorLogoPNG.png"
+        "ch_mov_paramount_es" to "https://images.pluto.tv/channels/68d566603d3a9580eb461251/colorLogoPNG.png",
+        "ch_mov_pluto_scifi_latam" to "https://images.pluto.tv/channels/66166cb1307fa30008f275e7/colorLogoPNG.png",
+        "ch_mov_pluto_scifi_us" to "https://images.pluto.tv/channels/66166cb1307fa30008f275e7/colorLogoPNG.png",
+        "ch_mov_estrellas_accion" to "https://i.imgur.com/GVOYX4L.png",
+        "ch_mov_xtrema_accion" to "https://i.imgur.com/z5NwizH.png",
+        "ch_mov_cine_scifi_pluto" to "https://images.pluto.tv/channels/60c34592c911890007f29a73/colorLogoPNG.png",
+        "ch_mov_adrenalina_pura" to "https://i.imgur.com/Pvid2iH.png",
+        "ch_mov_cine_adrenalina" to "https://i.imgur.com/njCKaMv.png"
     )
 
     private val keywordLogoRules: List<Pair<Regex, String>> = listOf(
@@ -119,6 +149,21 @@ object ChannelLogoResolver {
         Regex("fifa\\+.*femenino|fifa\\+.*women") to "https://i.imgur.com/xy9ZxVO.png",
         Regex("fifa\\+") to "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png",
         Regex("claro\\s*sports") to "https://i.imgur.com/n0kd17r.png",
+        Regex("world\\s*tv\\s*guatemala") to "https://i.ibb.co/G4cTmRgz/World-Tv-Guatemala.png",
+        Regex("sol\\s*tv") to "https://i.ibb.co/YXYv8sf/logo-soltv2.png",
+        Regex("tv\\s*maya") to "https://i.imgur.com/BGFa4OO.png",
+        Regex("mas\\s*tv\\s*guatemala") to "https://i.imgur.com/3XuwlkQ.jpg",
+        Regex("canal\\s*13\\s*esquipulas") to "https://i.imgur.com/INKZvlN.png",
+        Regex("telecosta") to "https://www.telecostaescuintla.com/gallery_gen/f57408fa00aca6d969248be4b56b48e6.png",
+        Regex("guatevisi[oó]n") to "https://i.imgur.com/mbmHPnO.png",
+        Regex("canal\\s*7|noti7") to "https://upload.wikimedia.org/wikipedia/commons/0/05/Canal_7_Guatemala_2022.png",
+        Regex("visi[oó]n\\s*tv") to "https://i.imgur.com/S0JrfIl.png",
+        Regex("multivisi[oó]n.*canal\\s*3|multivisi[oó]n") to "https://i.imgur.com/6bdj2BV.jpg",
+        Regex("\\bsil\\s*tv\\b") to "https://i.imgur.com/tWZXRVu.png",
+        Regex("canal\\s*13\\s*chiquimula") to "https://i.imgur.com/INKZvlN.png",
+        Regex("canal\\s*100|chinique") to "https://i.imgur.com/ygNKJXx.png",
+        Regex("coat[aá]n") to "https://i.imgur.com/569xc5o.png",
+        Regex("amigos\\s*tv") to "https://i.ibb.co/tLhcNTD/amigos-tv-chiquimula.png",
         Regex("dazn\\s*combat") to "https://i.postimg.cc/VsW3Jsrz/logo-DAZN-Combat.png",
         Regex("dazn\\s*darts") to "https://images.pluto.tv/channels/64b67f0424ade50008a3be17/colorLogoPNG.png",
         Regex("red\\s*bull") to "https://images.pluto.tv/channels/5e7cb84a172a0f0007da69e4/colorLogoPNG.png",
@@ -155,7 +200,18 @@ object ChannelLogoResolver {
         Regex("runtime") to "https://i.imgur.com/OMQq19N.png",
         Regex("bbc\\s*drama") to "https://i.imgur.com/HctHhLL.png",
         Regex("misterios\\s*sin\\s*resolver") to "https://i.imgur.com/8mnvubb.png",
-        Regex("pluto\\s*tv\\s*series") to "https://images.pluto.tv/channels/5dcde1317578340009b751d0/colorLogoPNG.png"
+        Regex("pluto\\s*tv\\s*series") to "https://images.pluto.tv/channels/5dcde1317578340009b751d0/colorLogoPNG.png",
+        Regex("chavo|chespirito") to "https://gia.tv/streams/pptv/211465.png",
+        Regex("south\\s*park") to "https://images.pluto.tv/channels/609ae66b359b270007869ff1/colorLogoPNG_1733160636316.png",
+        Regex("comedy\\s*central") to "https://i.imgur.com/6xTD3G8.png",
+        Regex("13\\s*humor") to "https://i.imgur.com/KvMuTzN.png",
+        Regex("bob\\s*esponja") to "https://images.pluto.tv/channels/6254598f5083f800076d8563/colorLogoPNG_1781042617821.png",
+        Regex("avatar") to "https://images.pluto.tv/channels/6759ee82bd523200083b4f0f/colorLogoPNG.png",
+        Regex("estrellas\\s*de\\s*acci[oó]n") to "https://i.imgur.com/GVOYX4L.png",
+        Regex("xtrema\\s*acci[oó]n") to "https://i.imgur.com/z5NwizH.png",
+        Regex("adrenalina\\s*pura") to "https://i.imgur.com/Pvid2iH.png",
+        Regex("cine\\s*adrenalina") to "https://i.imgur.com/njCKaMv.png",
+        Regex("sci[-\\s]*fi") to "https://images.pluto.tv/channels/66166cb1307fa30008f275e7/colorLogoPNG.png"
     )
 
     fun resolveLogoUrl(channel: TvChannel): String? {
@@ -264,6 +320,96 @@ object ChannelLogoResolver {
                 primaryColorHex = 0xFF0077B6,
                 secondaryColorHex = 0xFF38BDF8
             )
+            "world tv" in nameLower || idLower == "ch_gt_world_tv" -> ChannelBrandBadgeSpec(
+                monogram = "WORLD TV",
+                sublabel = "GUATE",
+                primaryColorHex = 0xFF0284C7,
+                secondaryColorHex = 0xFF38BDF8
+            )
+            "sol tv" in nameLower || idLower == "ch_gt_sol_tv" -> ChannelBrandBadgeSpec(
+                monogram = "SOL TV",
+                sublabel = "GUATE",
+                primaryColorHex = 0xFFD97706,
+                secondaryColorHex = 0xFFFACC15
+            )
+            "tv maya" in nameLower || idLower == "ch_gt_tv_maya" -> ChannelBrandBadgeSpec(
+                monogram = "TV MAYA",
+                sublabel = "GUATE",
+                primaryColorHex = 0xFF0F766E,
+                secondaryColorHex = 0xFF2DD4BF
+            )
+            "mas tv" in nameLower || idLower == "ch_gt_mas_tv" -> ChannelBrandBadgeSpec(
+                monogram = "MAS TV",
+                sublabel = "GUATE",
+                primaryColorHex = 0xFF1D4ED8,
+                secondaryColorHex = 0xFF06B6D4
+            )
+            "esquipulas" in nameLower || idLower == "ch_gt_canal13_esquipulas" -> ChannelBrandBadgeSpec(
+                monogram = "C13 GT",
+                sublabel = "ESQUIPULAS",
+                primaryColorHex = 0xFF0369A1,
+                secondaryColorHex = 0xFF38BDF8
+            )
+            "telecosta" in nameLower || idLower == "ch_gt_telecosta" -> ChannelBrandBadgeSpec(
+                monogram = "TELECOSTA",
+                sublabel = "ESCUINTLA",
+                primaryColorHex = 0xFF0284C7,
+                secondaryColorHex = 0xFF10B981
+            )
+            "guatevisión" in nameLower || "guatevision" in nameLower || idLower == "ch_gt_guatevision" -> ChannelBrandBadgeSpec(
+                monogram = "GV",
+                sublabel = "NOTICIAS",
+                primaryColorHex = 0xFF1D4ED8,
+                secondaryColorHex = 0xFFDC2626
+            )
+            "noti7" in nameLower || "canal 7" in nameLower || idLower == "ch_gt_canal7_noti7" -> ChannelBrandBadgeSpec(
+                monogram = "NOTI 7",
+                sublabel = "GUATE",
+                primaryColorHex = 0xFF0369A1,
+                secondaryColorHex = 0xFFF59E0B
+            )
+            "visión tv" in nameLower || "vision tv" in nameLower || idLower == "ch_gt_vision_tv" -> ChannelBrandBadgeSpec(
+                monogram = "VISIÓN",
+                sublabel = "NOTICIAS",
+                primaryColorHex = 0xFFDC2626,
+                secondaryColorHex = 0xFF0284C7
+            )
+            "multivisión" in nameLower || "multivision" in nameLower || idLower == "ch_gt_multivision_c3" -> ChannelBrandBadgeSpec(
+                monogram = "M3 GT",
+                sublabel = "NOTICIAS",
+                primaryColorHex = 0xFF0F766E,
+                secondaryColorHex = 0xFF38BDF8
+            )
+            "sil tv" in nameLower || idLower == "ch_gt_sil_tv" -> ChannelBrandBadgeSpec(
+                monogram = "SIL TV",
+                sublabel = "GUATE",
+                primaryColorHex = 0xFF1E40AF,
+                secondaryColorHex = 0xFF06B6D4
+            )
+            "chiquimula" in nameLower && "canal 13" in nameLower || idLower == "ch_gt_canal13_chiquimula" -> ChannelBrandBadgeSpec(
+                monogram = "C13 GT",
+                sublabel = "CHIQUIMULA",
+                primaryColorHex = 0xFF0369A1,
+                secondaryColorHex = 0xFF22D3EE
+            )
+            "chinique" in nameLower || "canal 100" in nameLower || idLower == "ch_gt_canal100_chinique" -> ChannelBrandBadgeSpec(
+                monogram = "C100",
+                sublabel = "QUICHÉ",
+                primaryColorHex = 0xFF0284C7,
+                secondaryColorHex = 0xFF10B981
+            )
+            "coatán" in nameLower || "coatan" in nameLower || idLower == "ch_gt_radio_coatan" -> ChannelBrandBadgeSpec(
+                monogram = "C21 GT",
+                sublabel = "HUEHUE",
+                primaryColorHex = 0xFF0E7490,
+                secondaryColorHex = 0xFFF97316
+            )
+            "amigos tv" in nameLower || idLower == "ch_gt_amigos_tv" -> ChannelBrandBadgeSpec(
+                monogram = "AMIGOS",
+                sublabel = "CHIQUIMULA",
+                primaryColorHex = 0xFF0284C7,
+                secondaryColorHex = 0xFFF59E0B
+            )
             "guatemala" in nameLower || "antigua" in nameLower || channel.countryCode == "gt" -> ChannelBrandBadgeSpec(
                 monogram = "GT",
                 sublabel = "GUATEMALA",
@@ -365,6 +511,48 @@ object ChannelLogoResolver {
                 sublabel = "ARIRANG",
                 primaryColorHex = 0xFF0284C7,
                 secondaryColorHex = 0xFFEC4899
+            )
+            "chavo" in nameLower || "chespirito" in nameLower || "chapul" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "CH",
+                sublabel = "CHESPIRITO",
+                primaryColorHex = 0xFFD97706,
+                secondaryColorHex = 0xFFDC2626
+            )
+            "south park" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "SP",
+                sublabel = "COMEDY",
+                primaryColorHex = 0xFFDC2626,
+                secondaryColorHex = 0xFFF59E0B
+            )
+            "comedy central" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "CC",
+                sublabel = "COMEDIA",
+                primaryColorHex = 0xFFFACC15,
+                secondaryColorHex = 0xFF1E293B
+            )
+            "13 humor" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "13H",
+                sublabel = "HUMOR",
+                primaryColorHex = 0xFFEA580C,
+                secondaryColorHex = 0xFFF59E0B
+            )
+            "sci-fi" in nameLower || "scifi" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "SCI-FI",
+                sublabel = "ESPACIAL",
+                primaryColorHex = 0xFF1E1B4B,
+                secondaryColorHex = 0xFF06B6D4
+            )
+            "adrenalina" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "ADR",
+                sublabel = "ACCIÓN",
+                primaryColorHex = 0xFFB91C1C,
+                secondaryColorHex = 0xFFF97316
+            )
+            "xtrema acción" in nameLower || "estrellas de acción" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "ACCIÓN",
+                sublabel = "CINE HD",
+                primaryColorHex = 0xFF991B1B,
+                secondaryColorHex = 0xFFF59E0B
             )
             "cna" in nameLower -> ChannelBrandBadgeSpec(
                 monogram = "CNA",

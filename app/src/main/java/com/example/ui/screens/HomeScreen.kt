@@ -56,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -142,25 +143,40 @@ fun HomeScreen(
     val activeSeries = uiState.countrySeries
     val activeChannels = uiState.countryChannels
 
-    val horrorCinema = activeSeries.filter { it.genre == SeriesGenre.HORROR }
-    val actionCinema = activeSeries.filter {
-        it.genre == SeriesGenre.ACTION && it.year >= 1973
+    val horrorCinema = remember(activeSeries) { activeSeries.filter { it.genre == SeriesGenre.HORROR } }
+    val actionCinema = remember(activeSeries) {
+        activeSeries.filter { it.genre == SeriesGenre.ACTION && it.year >= 1973 }
     }
-    val goodMovies = activeSeries.filter { it.genre == SeriesGenre.MOVIES }
-    val thrillerAndMystery = activeSeries.filter {
-        it.genre == SeriesGenre.THRILLER || it.genre == SeriesGenre.MYSTERY
+    val goodMovies = remember(activeSeries) { activeSeries.filter { it.genre == SeriesGenre.MOVIES } }
+    val thrillerAndMystery = remember(activeSeries) {
+        activeSeries.filter {
+            it.genre == SeriesGenre.THRILLER || it.genre == SeriesGenre.MYSTERY
+        }
     }
-    val sciFiOnly = activeSeries.filter { it.genre == SeriesGenre.SCI_FI }
-    val animationComedyDoc = activeSeries.filter {
-        it.genre == SeriesGenre.ANIMATION ||
-            it.genre == SeriesGenre.COMEDY ||
-            it.genre == SeriesGenre.DOCUMENTARY ||
-            it.genre == SeriesGenre.NATURE
+    val sciFiOnly = remember(activeSeries) { activeSeries.filter { it.genre == SeriesGenre.SCI_FI } }
+    val animationComedyDoc = remember(activeSeries) {
+        activeSeries.filter {
+            it.genre == SeriesGenre.ANIMATION ||
+                it.genre == SeriesGenre.COMEDY ||
+                it.genre == SeriesGenre.DOCUMENTARY ||
+                it.genre == SeriesGenre.NATURE
+        }
     }
-    val newlyExpandedCollection = activeSeries.filter {
-        it.id.startsWith("mov_exp_") || it.id.startsWith("ser_exp_")
+    val newlyExpandedCollection = remember(activeSeries) {
+        activeSeries.filter {
+            it.id.startsWith("mov_exp_") || it.id.startsWith("ser_exp_")
+        }
     }
-    val archiveDiscoveries = activeSeries.filter { it.id.startsWith("ia_") }
+    val archiveDiscoveries = remember(activeSeries) { activeSeries.filter { it.id.startsWith("ia_") } }
+    val marathonSeries = remember(activeSeries) { activeSeries.filter { it.episodes.size >= 5 } }
+    val generalActiveChannels = remember(activeChannels, uiState.selectedCountry, uiState.guatemalaChannels, uiState.usaChannels) {
+        if (uiState.selectedCountry.code == "all") {
+            val separatedIds = (uiState.guatemalaChannels.map { it.id } + uiState.usaChannels.map { it.id }).toSet()
+            activeChannels.filterNot { it.id in separatedIds }.ifEmpty { activeChannels }
+        } else {
+            activeChannels
+        }
+    }
 
     Box(
         modifier = modifier
@@ -334,7 +350,7 @@ fun HomeScreen(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (isFeaturedFav) "En Mi Lista" else "Mi Lista",
+                                            text = if (isFeaturedFav) "En Favoritos" else "Favoritos",
                                             color = if (isFeaturedFav) VexoraCyan else TextPrimary
                                         )
                                     }
@@ -543,7 +559,6 @@ fun HomeScreen(
         }
 
         // Binge-worthy Marathon Series (+5 episodes)
-        val marathonSeries = activeSeries.filter { it.episodes.size >= 5 }
         if (marathonSeries.isNotEmpty()) {
             item {
                 SeriesRailSection(
@@ -683,12 +698,37 @@ fun HomeScreen(
                                 modifier = Modifier.testTag("home_iptv_liga_gt_chip")
                             )
                         }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { onOpenChannelCategory(ChannelCategory.NEWS) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.LiveTv,
+                                        contentDescription = null,
+                                        tint = VexoraCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Noticias GT") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = VexoraCyan.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("home_iptv_noticias_gt_chip")
+                            )
+                        }
                     }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(guatemalaChannels.distinctBy { it.id }.take(12), key = { "gt_${it.id}" }) { channel ->
+                        items(guatemalaChannels.distinctBy { it.id }.take(24), key = { "gt_${it.id}" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }
@@ -1081,12 +1121,6 @@ fun HomeScreen(
         }
 
         // Live Channels Rail (general world/Latino channels, separated from GT & US dedicated rails)
-        val generalActiveChannels = if (uiState.selectedCountry.code == "all") {
-            val separatedIds = (uiState.guatemalaChannels.map { it.id } + uiState.usaChannels.map { it.id }).toSet()
-            activeChannels.filterNot { it.id in separatedIds }.ifEmpty { activeChannels }
-        } else {
-            activeChannels
-        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(

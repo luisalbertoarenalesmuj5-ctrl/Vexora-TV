@@ -39,6 +39,21 @@ class CatalogAndLogoTest {
             "ch_es_esport3",
             "ch_es_fifa_spain",
             "ch_gt_claro_sports",
+            "ch_gt_world_tv",
+            "ch_gt_sol_tv",
+            "ch_gt_tv_maya",
+            "ch_gt_mas_tv",
+            "ch_gt_canal13_esquipulas",
+            "ch_gt_telecosta",
+            "ch_gt_guatevision",
+            "ch_gt_canal7_noti7",
+            "ch_gt_vision_tv",
+            "ch_gt_multivision_c3",
+            "ch_gt_sil_tv",
+            "ch_gt_canal13_chiquimula",
+            "ch_gt_canal100_chinique",
+            "ch_gt_radio_coatan",
+            "ch_gt_amigos_tv",
             "ch_mx_bein_xtra_es",
             "ch_uk_dazn_combat",
             "ch_de_redbull_tv",
@@ -50,16 +65,42 @@ class CatalogAndLogoTest {
             "ch_hor_pluto_gore",
             "ch_ser_pluto_series",
             "ch_ser_bbc_drama_es",
-            "ch_mov_runtime_es"
+            "ch_ser_el_chavo_tv",
+            "ch_ser_south_park_es",
+            "ch_ser_comedy_central_es",
+            "ch_ser_13_humor",
+            "ch_ser_bob_esponja_es",
+            "ch_ser_avatar_es",
+            "ch_mov_runtime_es",
+            "ch_mov_pluto_scifi_latam",
+            "ch_mov_pluto_scifi_us",
+            "ch_mov_estrellas_accion",
+            "ch_mov_xtrema_accion",
+            "ch_mov_cine_scifi_pluto",
+            "ch_mov_adrenalina_pura",
+            "ch_mov_cine_adrenalina"
         )
         val byId = CatalogDataSource.curatedChannels.associateBy { it.id }
         mustHaveLogos.forEach { id ->
             val channel = byId[id]
             assertNotNull("Missing channel $id", channel)
-            val logo = ChannelLogoResolver.resolveLogoUrl(channel!!)
+            assertTrue("Stream URL for $id must be HTTPS: ${channel!!.streamUrl}", channel.streamUrl.startsWith("https://"))
+            val logo = ChannelLogoResolver.resolveLogoUrl(channel)
             assertFalse("Expected real logo URL for $id", logo.isNullOrBlank())
             assertTrue("Logo URL for $id must be HTTPS: $logo", logo!!.startsWith("https://"))
         }
+
+        val chavo = byId.getValue("ch_ser_el_chavo_tv")
+        assertEquals("CH", ChannelLogoResolver.resolveBrandBadgeSpec(chavo).monogram)
+
+        val southPark = byId.getValue("ch_ser_south_park_es")
+        assertEquals("SP", ChannelLogoResolver.resolveBrandBadgeSpec(southPark).monogram)
+
+        val sciFiLatam = byId.getValue("ch_mov_pluto_scifi_latam")
+        assertEquals("SCI-FI", ChannelLogoResolver.resolveBrandBadgeSpec(sciFiLatam).monogram)
+
+        val adrenalina = byId.getValue("ch_mov_adrenalina_pura")
+        assertEquals("ADR", ChannelLogoResolver.resolveBrandBadgeSpec(adrenalina).monogram)
 
         val foxWeather = byId.getValue("ch_us_fox_weather")
         assertEquals("FOX WX", ChannelLogoResolver.resolveBrandBadgeSpec(foxWeather).monogram)
@@ -82,6 +123,12 @@ class CatalogAndLogoTest {
 
         (horrorChannels + seriesChannels).forEach { ch ->
             assertTrue("Channel ${ch.id} stream must be HTTPS: ${ch.streamUrl}", ch.streamUrl.startsWith("https://"))
+        }
+
+        val gtNewsChannels = channels.filter { it.countryCode == "gt" && it.category == ChannelCategory.NEWS }
+        assertTrue("Expected at least 11 Guatemala news channels, got ${gtNewsChannels.size}", gtNewsChannels.size >= 11)
+        gtNewsChannels.forEach { ch ->
+            assertTrue("Guatemala news ${ch.id} stream must be HTTPS: ${ch.streamUrl}", ch.streamUrl.startsWith("https://"))
         }
     }
 

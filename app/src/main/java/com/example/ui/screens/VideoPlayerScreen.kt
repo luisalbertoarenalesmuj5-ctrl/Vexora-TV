@@ -261,9 +261,10 @@ fun VideoPlayerScreen(
                 .build()
         }
 
+        val isLowRam = StreamResilienceEngine.isLowRamDevice(context)
         ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
-            .setLoadControl(StreamResilienceEngine.createLiveTvLoadControl(isChannel))
+            .setLoadControl(StreamResilienceEngine.createLiveTvLoadControl(isChannel, isLowRam))
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(StreamResilienceEngine.createPlayerAudioAttributes(), true)
             .build()
@@ -497,11 +498,13 @@ fun VideoPlayerScreen(
                 onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
             }
             runCatching { exoPlayer.removeListener(listener) }
+            runCatching { exoPlayer.clearVideoSurface() }
+            runCatching { exoPlayer.stop() }
             runCatching { exoPlayer.release() }
         }
     }
 
-    // 5-second Live Frame & Buffering Freeze Watchdog: fast live-edge recovery + mirror failover
+    // 4-second Live Frame & Buffering Freeze Watchdog: fast live-edge recovery + mirror failover
     LaunchedEffect(activeCandidate, reloadNonce, isChannel, currentItemId) {
         var lastObservedPosMs = -1L
         var stalledSeconds = 0
@@ -513,11 +516,11 @@ fun VideoPlayerScreen(
                 val frameFrozen = isBuffering || !playerPlaying || (lastObservedPosMs >= 0L && posMs == lastObservedPosMs)
                 if (frameFrozen) {
                     stalledSeconds++
-                    if (stalledSeconds == 3 && StreamResilienceEngine.hasNetworkConnection(context)) {
+                    if (stalledSeconds == 2 && StreamResilienceEngine.hasNetworkConnection(context)) {
                         runCatching {
                             exoPlayer.seekToDefaultPosition()
                         }
-                    } else if (stalledSeconds >= 5 && StreamResilienceEngine.hasNetworkConnection(context)) {
+                    } else if (stalledSeconds >= 4 && StreamResilienceEngine.hasNetworkConnection(context)) {
                         stalledSeconds = 0
                         val list = latestCandidates
                         if (candidateIndex + 1 < list.size) {
