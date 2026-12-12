@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,7 +54,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.graphics.Bitmap
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.model.Episode
 import com.example.model.SeriesGenre
 import com.example.model.TvSeries
@@ -127,8 +132,17 @@ fun SeriesDetailScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                     if (!series.bannerUrl.isNullOrBlank()) {
+                        val context = LocalContext.current
+                        val bannerRequest = remember(series.bannerUrl, context) {
+                            ImageRequest.Builder(context)
+                                .data(series.bannerUrl)
+                                .size(720, 420)
+                                .precision(Precision.INEXACT)
+                                .bitmapConfig(Bitmap.Config.RGB_565)
+                                .build()
+                        }
                         AsyncImage(
-                            model = series.bannerUrl,
+                            model = bannerRequest,
                             contentDescription = series.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()

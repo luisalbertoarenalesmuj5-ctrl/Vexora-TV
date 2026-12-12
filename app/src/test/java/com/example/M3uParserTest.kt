@@ -497,4 +497,121 @@ class M3uParserTest {
             "espn" in it.name.lowercase() || "the ocho" in it.name.lowercase()
         })
     }
+
+    @Test
+    fun requestedFourFeedsAndWeakSignalFilteringWork() {
+        assertEquals(
+            "https://aciptv.acvid.site/m3ulist/testchannel.m3u",
+            CatalogDataSource.ACIPTV_TESTCHANNEL_M3U_URL
+        )
+        assertEquals(
+            "https://iptv-org.github.io/iptv/categories/sports.m3u",
+            CatalogDataSource.PUBLIC_SPORTS_M3U_URL
+        )
+        assertEquals(
+            "https://iptv-org.github.io/iptv/countries/br.m3u",
+            CatalogDataSource.PUBLIC_BRAZIL_M3U_URL
+        )
+        assertEquals(
+            "https://iptv-org.github.io/iptv/languages/por.m3u",
+            CatalogDataSource.PUBLIC_PORTUGUESE_M3U_URL
+        )
+
+        val multiLangM3u = """
+            #EXTM3U
+            #EXTINF:-1 group-title="Arabic",Weak HTTP Arabic
+            http://example.com/arabic.m3u8
+            #EXTINF:-1 group-title="Spanish",Canal Lento [Not 24/7]
+            https://example.com/not247.m3u8
+            #EXTINF:-1 group-title="Spanish",Canal Muerto NASA
+            https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8
+            #EXTINF:-1 group-title="Portuguese",Pluto TV Esportes
+            https://jmp2.uk/plu-5f32d2db0af67400077f29c4.m3u8
+            #EXTINF:-1 group-title="Undefined",FOX Sports 1080p
+            https://d1jzu95oc8fgt3.cloudfront.net/FOX_Sports.m3u8
+        """.trimIndent()
+
+        val allKeptPrioritized = M3uPlaylistFetcher().parseM3uContent(
+            playlistId = "pub_aciptv_all",
+            content = multiLangM3u,
+            maxChannels = 10,
+            skipGeoBlocked = true,
+            prioritizeSports = true,
+            preferredGroups = setOf("Spanish", "Portuguese", "Undefined")
+        )
+
+        assertEquals(5, allKeptPrioritized.size)
+        assertTrue(allKeptPrioritized.any { it.name.contains("Arabic") && it.streamUrl.startsWith("http://") })
+        assertTrue(allKeptPrioritized.any { it.name.contains("FOX Sports") })
+        assertTrue(allKeptPrioritized.any { it.name.contains("Pluto TV Esportes") && it.language == "Portugués" })
+        // Non-preferred group channel ("Arabic") is kept in secondary AFTER preferred groups
+        assertEquals("Weak HTTP Arabic", allKeptPrioritized.last().name)
+
+        val strongOnly = M3uPlaylistFetcher().parseM3uContent(
+            playlistId = "pub_aciptv",
+            content = multiLangM3u,
+            maxChannels = 10,
+            skipGeoBlocked = true,
+            prioritizeSports = true,
+            skipWeakSignals = true,
+            requireHttpsSignals = true,
+            preferredGroups = setOf("Spanish", "Portuguese", "Undefined")
+        )
+
+        assertEquals(2, strongOnly.size)
+        assertTrue(strongOnly.none { it.name.contains("Arabic") || it.name.contains("Lento") || it.name.contains("NASA") })
+        assertTrue(strongOnly.any { it.name.contains("FOX Sports") })
+        assertTrue(strongOnly.any { it.name.contains("Pluto TV Esportes") && it.language == "Portugués" })
+    }
+
+    @Test
+    fun allPublicIptvFeeds_includesEveryPublicIptvUrlWithoutDuplicates() {
+        val feeds = CatalogDataSource.allPublicIptvFeeds
+        assertTrue("Expected at least 80 public IPTV feeds, got ${feeds.size}", feeds.size >= 80)
+
+        val keys = feeds.map { it.feedKey }
+        val urls = feeds.map { it.url }
+        assertEquals("Feed keys must be unique", keys.size, keys.toSet().size)
+        assertEquals("Feed URLs must be unique", urls.size, urls.toSet().size)
+        assertTrue("All public IPTV URLs must use HTTPS", urls.all { it.startsWith("https://") })
+
+        val urlSet = urls.toSet()
+        listOf(
+            CatalogDataSource.ACIPTV_TESTCHANNEL_M3U_URL,
+            CatalogDataSource.PUBLIC_SPORTS_M3U_URL,
+            CatalogDataSource.PUBLIC_BRAZIL_M3U_URL,
+            CatalogDataSource.PUBLIC_PORTUGUESE_M3U_URL,
+            CatalogDataSource.PUBLIC_GUATEMALA_M3U_URL,
+            CatalogDataSource.TDT_CHANNELS_SPAIN_M3U8_URL,
+            CatalogDataSource.FREE_TV_IPTV_M3U_URL,
+            CatalogDataSource.FREE_TV_SPAIN_M3U_URL,
+            CatalogDataSource.FREE_TV_USA_M3U_URL,
+            CatalogDataSource.FREE_TV_JAPAN_M3U_URL,
+            CatalogDataSource.IPTV_ORG_INDEX_M3U_URL,
+            CatalogDataSource.IPTV_ORG_CATEGORY_M3U_URL,
+            CatalogDataSource.IPTV_ORG_COUNTRY_M3U_URL,
+            CatalogDataSource.IPTV_ORG_LANGUAGE_M3U_URL,
+            CatalogDataSource.PUBLIC_NEWS_M3U_URL,
+            CatalogDataSource.PUBLIC_MOVIES_M3U_URL,
+            CatalogDataSource.PUBLIC_SERIES_M3U_URL,
+            CatalogDataSource.PUBLIC_DOCUMENTARY_M3U_URL,
+            CatalogDataSource.PUBLIC_MUSIC_M3U_URL,
+            CatalogDataSource.PUBLIC_SCIENCE_M3U_URL,
+            CatalogDataSource.APSATTV_SAMSUNG_M3U_URL,
+            CatalogDataSource.APSATTV_ROKU_M3U_URL,
+            CatalogDataSource.APSATTV_TUBI_M3U_URL,
+            CatalogDataSource.APSATTV_LG_M3U_URL,
+            CatalogDataSource.APSATTV_VIZIO_M3U_URL,
+            CatalogDataSource.APSATTV_RAKUTEN_M3U_URL,
+            CatalogDataSource.APSATTV_DISTRO_M3U_URL,
+            CatalogDataSource.APSATTV_LOCALNOW_M3U_URL,
+            CatalogDataSource.APSATTV_XIAOMI_M3U_URL,
+            CatalogDataSource.APSATTV_CINEVERSE_M3U_URL,
+            CatalogDataSource.APSATTV_FIRETV_M3U_URL,
+            CatalogDataSource.APSATTV_REDBOX_M3U_URL,
+            CatalogDataSource.APSATTV_KLOWD_M3U_URL
+        ).forEach { expectedUrl ->
+            assertTrue("Missing public IPTV feed URL: $expectedUrl", urlSet.contains(expectedUrl))
+        }
+    }
 }

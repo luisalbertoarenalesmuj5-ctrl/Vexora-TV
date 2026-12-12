@@ -117,6 +117,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.VexoraApplication
+import com.example.data.ChannelDeduplicator
 import com.example.data.SignalCandidate
 import com.example.data.SignalTier
 import com.example.data.StreamResilienceEngine
@@ -187,11 +189,32 @@ fun VideoPlayerScreen(
     val hostView = LocalView.current
     val activity = remember(context) { context.findActivity() }
 
-    val signalCandidates = remember(streamUrl, fallbackStreamUrl, channelsForZapping, currentItemId, isChannel) {
+    LaunchedEffect(Unit) {
+        VexoraApplication.trimImageMemoryCache(context)
+    }
+
+    val compactPeerPool = remember(channelsForZapping, currentItemId, isChannel) {
+        if (!isChannel || channelsForZapping.size <= 80) {
+            channelsForZapping
+        } else {
+            val current = channelsForZapping.firstOrNull { it.id == currentItemId }
+            val currentCanonical = current?.let { ChannelDeduplicator.canonicalNameKey(it.name) }
+            val isEspn = current != null && StreamResilienceEngine.isEspnFamilyChannel(current)
+            val isFox = current != null && StreamResilienceEngine.isFoxFamilyChannel(current)
+            channelsForZapping.filter { ch ->
+                ch.id == currentItemId ||
+                    (currentCanonical != null && ChannelDeduplicator.canonicalNameKey(ch.name) == currentCanonical) ||
+                    (isEspn && StreamResilienceEngine.isEspnFamilyChannel(ch)) ||
+                    (isFox && StreamResilienceEngine.isFoxFamilyChannel(ch))
+            }.ifEmpty { channelsForZapping.take(40) }
+        }
+    }
+
+    val signalCandidates = remember(streamUrl, fallbackStreamUrl, compactPeerPool, currentItemId, isChannel) {
         StreamResilienceEngine.buildCandidateSignalList(
             primaryStreamUrl = streamUrl,
             fallbackStreamUrl = fallbackStreamUrl,
-            allChannels = channelsForZapping,
+            allChannels = compactPeerPool,
             currentItemId = currentItemId,
             isChannel = isChannel
         )

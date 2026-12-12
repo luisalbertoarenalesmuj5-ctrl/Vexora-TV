@@ -367,41 +367,28 @@ class AppUpdateChecker(
             val totalBytes = cacheFile.length()
             val sizeLabel = String.format(Locale.US, "%.1f MB", totalBytes / (1024.0 * 1024.0))
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val saved = saveApkToMediaStoreDownloads(context, cacheFile, fileName)
-                cacheFile.delete()
-                if (saved != null) {
-                    AppUpdateDownloadState.Downloaded(
-                        fileName = fileName,
-                        savedLocationLabel = "Carpeta Descargas/$fileName",
-                        versionName = updateInfo.remoteVersionName,
-                        fileSizeLabel = sizeLabel,
-                        sha256Short = verifiedDownloadSha.take(12),
-                        sha256Verified = verifiedAgainstOfficialSha,
-                        localFilePath = saved.toString(),
-                        savedViaMediaStore = true
-                    )
-                } else {
-                    throw IllegalStateException("No se pudo guardar el archivo en Descargas.")
+            val updatesDir = File(context.filesDir, "updates").apply { mkdirs() }
+            updatesDir.listFiles()?.forEach { oldFile ->
+                if (oldFile.isFile && oldFile.name.endsWith(".apk", ignoreCase = true)) {
+                    runCatching { oldFile.delete() }
                 }
-            } else {
-                val downloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                    ?: File(context.filesDir, "downloads").apply { mkdirs() }
-                val destFile = File(downloadsDir, fileName)
-                if (destFile.exists()) destFile.delete()
+            }
+            val destFile = File(updatesDir, fileName)
+            if (destFile.exists()) destFile.delete()
+            if (!cacheFile.renameTo(destFile)) {
                 cacheFile.copyTo(destFile, overwrite = true)
                 cacheFile.delete()
-                AppUpdateDownloadState.Downloaded(
-                    fileName = fileName,
-                    savedLocationLabel = "Almacenamiento de app/Descargas/$fileName",
-                    versionName = updateInfo.remoteVersionName,
-                    fileSizeLabel = sizeLabel,
-                    sha256Short = verifiedDownloadSha.take(12),
-                    sha256Verified = verifiedAgainstOfficialSha,
-                    localFilePath = destFile.absolutePath,
-                    savedViaMediaStore = false
-                )
             }
+            AppUpdateDownloadState.Downloaded(
+                fileName = fileName,
+                savedLocationLabel = "Instalador interno Vexora TV",
+                versionName = updateInfo.remoteVersionName,
+                fileSizeLabel = sizeLabel,
+                sha256Short = verifiedDownloadSha.take(12),
+                sha256Verified = verifiedAgainstOfficialSha,
+                localFilePath = destFile.absolutePath,
+                savedViaMediaStore = false
+            )
         }
     }
 

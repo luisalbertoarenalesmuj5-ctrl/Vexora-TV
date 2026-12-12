@@ -36,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -262,8 +263,9 @@ data class VexoraUiState(
                 "fútbol" in text || "futbol" in text || "laliga" in text ||
                 "copa del rey" in text || "deport" in text || "teledeporte" in text ||
                 "real madrid" in text || "barça" in text || "barca" in text ||
-                "betis" in text || "sevilla" in text || "gol play" in text ||
-                "esport3" in text || "vinx" in text || "la 1" in text)
+                "betis" in text || "sevilla" in text || "málaga" in text || "malaga" in text ||
+                "tv3" in text || "etb" in text || "canal sur" in text || "tvg" in text ||
+                "gol play" in text || "esport3" in text || "vinx" in text || "la 1" in text)
         ) {
             return true
         }
@@ -276,6 +278,13 @@ data class VexoraUiState(
             "fc barcelona" in text ||
             "betis tv" in text ||
             "sevilla fc" in text ||
+            "málaga cf" in text ||
+            "malaga cf" in text ||
+            "canal sur" in text ||
+            "tv3 hd" in text ||
+            "etb 1" in text ||
+            "tvg eventos" in text ||
+            "morethansports" in text ||
             "vinx deportes" in text ||
             "esport3" in text ||
             "teledeporte" in text ||
@@ -369,6 +378,10 @@ data class VexoraUiState(
             "fox deportes" in text ||
             "fs1" in text ||
             "fs2" in text ||
+            "roku sports" in text ||
+            "yahoo" in text ||
+            "floracing" in text ||
+            "swerve combat" in text ||
             "bein sports xtra" in text
     }
 
@@ -444,6 +457,8 @@ class VexoraViewModel(
     private val isLoadingCountryFlow = MutableStateFlow(false)
     private val appUpdateStateFlow = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
     private val appUpdateDownloadStateFlow = MutableStateFlow<AppUpdateDownloadState>(AppUpdateDownloadState.Idle)
+    private val autoInstallRequestFlow = MutableStateFlow<AutoInstallRequest?>(null)
+    val autoInstallRequest: StateFlow<AutoInstallRequest?> = autoInstallRequestFlow.asStateFlow()
     private val appUpdateChecker = AppUpdateChecker()
     private val genrePageMap = ConcurrentHashMap<SeriesGenre, Int>()
     private val countryPageMap = ConcurrentHashMap<CountryRegion, Int>()
@@ -468,85 +483,41 @@ class VexoraViewModel(
         }
         // Let the first Compose frame settle before launching lightweight background catalog preloads
         safeLaunch {
-            delay(450L)
+            delay(550L)
             preloadInitialCatalog()
             preloadPublicChannels()
         }
     }
 
     private fun preloadPublicChannels() {
-        val regionalPriorityFeeds = listOf(
-            PublicFeedSpec("gt", CatalogDataSource.PUBLIC_GUATEMALA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Guatemala", 180, prioritizeSports = true, forcedCountryCode = "gt", forcedCountryLabel = "Guatemala"),
-            PublicFeedSpec("us_iptv", CatalogDataSource.PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 220, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
-            PublicFeedSpec("free_tv_usa", CatalogDataSource.FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 180, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos")
-        )
-        val globalAndTopicFeeds = listOf(
-            PublicFeedSpec("spa", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 260),
-            PublicFeedSpec("sports", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Internacional", 280, prioritizeSports = true),
-            PublicFeedSpec("movies", CatalogDataSource.PUBLIC_MOVIES_M3U_URL, ChannelCategory.MOVIES, "Español / Internacional", 180, prioritizeCategory = ChannelCategory.HORROR),
-            PublicFeedSpec("series", CatalogDataSource.PUBLIC_SERIES_M3U_URL, ChannelCategory.SERIES, "Español / Internacional", 180, prioritizeCategory = ChannelCategory.SERIES),
-            PublicFeedSpec("free_tv_es", CatalogDataSource.FREE_TV_SPAIN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV España • HD", 140, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-            PublicFeedSpec("mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español", 120, prioritizeSports = true, forcedCountryCode = "mx", forcedCountryLabel = "México"),
-            PublicFeedSpec("ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español", 120, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "ar", forcedCountryLabel = "Argentina")
-        )
+        val batches = CatalogDataSource.allPublicIptvFeeds.chunked(8)
         safeLaunch {
-            // Claim Guatemala and USA dedicated feeds first so global index feeds don't absorb them
-            regionalPriorityFeeds.forEach { spec ->
-                preloadSemaphore.withPermit {
-                    repository.loadPublicChannelFeed(
-                        feedKey = spec.key,
-                        url = spec.url,
-                        defaultCategory = spec.category,
-                        languageLabel = spec.languageLabel,
-                        maxChannels = spec.maxChannels,
-                        prioritizeSports = spec.prioritizeSports,
-                        prioritizeCategory = spec.prioritizeCategory,
-                        forcedCountryCode = spec.forcedCountryCode,
-                        forcedCountryLabel = spec.forcedCountryLabel
-                    )
-                }
-            }
-            globalAndTopicFeeds.forEach { spec ->
-                safeLaunch {
-                    preloadSemaphore.withPermit {
-                        repository.loadPublicChannelFeed(
-                            feedKey = spec.key,
-                            url = spec.url,
-                            defaultCategory = spec.category,
-                            languageLabel = spec.languageLabel,
-                            maxChannels = spec.maxChannels,
-                            prioritizeSports = spec.prioritizeSports,
-                            prioritizeCategory = spec.prioritizeCategory,
-                            forcedCountryCode = spec.forcedCountryCode,
-                            forcedCountryLabel = spec.forcedCountryLabel
-                        )
-                    }
+            batches.forEachIndexed { index, batch ->
+                repository.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = 60_000)
+                if (index < batches.lastIndex) {
+                    delay(150L)
                 }
             }
         }
     }
 
     private fun preloadInitialCatalog() {
-        val initialPages = listOf(
-            SeriesGenre.HORROR to (1..2),
-            SeriesGenre.ACTION to (1..2),
-            SeriesGenre.MOVIES to (1..1),
-            SeriesGenre.THRILLER to (1..1)
+        val initialGenres = listOf(
+            SeriesGenre.HORROR,
+            SeriesGenre.ACTION,
+            SeriesGenre.MOVIES,
+            SeriesGenre.THRILLER
         )
-        initialPages.forEach { (genre, range) ->
+        initialGenres.forEach { genre ->
             safeLaunch {
                 preloadSemaphore.withPermit {
-                    for (page in range) {
-                        repository.loadArchiveSeriesPage(page = page, genre = genre)
-                            .onSuccess {
-                                genrePageMap.compute(genre) { _, prev ->
-                                    maxOf(prev ?: 0, page)
-                                }
-                                archiveUiState.update { state ->
-                                    state.copy(pagesLoaded = genrePageMap.values.sum())
-                                }
+                    repository.loadArchiveSeriesPage(page = 1, genre = genre, rows = 30)
+                        .onSuccess {
+                            genrePageMap.compute(genre) { _, prev -> maxOf(prev ?: 0, 1) }
+                            archiveUiState.update { state ->
+                                state.copy(pagesLoaded = genrePageMap.values.sum())
                             }
-                    }
+                        }
                 }
             }
         }
@@ -709,21 +680,57 @@ class VexoraViewModel(
         }
     }
 
+    fun consumeAutoInstallRequest(requestId: Long) {
+        autoInstallRequestFlow.update { current ->
+            if (current?.id == requestId) null else current
+        }
+    }
+
+    fun installDownloadedUpdate(context: Context) {
+        val currentState = appUpdateStateFlow.value as? AppUpdateUiState.UpdateAvailable ?: return
+        val appContext = context.applicationContext
+        val currentDownload = (appUpdateDownloadStateFlow.value as? AppUpdateDownloadState.Downloaded)
+            ?: AppUpdatePreferences.loadValidDownloadedUpdate(appContext, currentState.info)
+        val localPath = currentDownload?.localFilePath
+        if (!localPath.isNullOrBlank() &&
+            !localPath.startsWith("content://") &&
+            java.io.File(localPath).let { it.exists() && it.length() > 1024L }
+        ) {
+            appUpdateDownloadStateFlow.value = currentDownload
+            autoInstallRequestFlow.value = AutoInstallRequest(localFilePath = localPath)
+        } else {
+            reDownloadAvailableUpdate(appContext)
+        }
+    }
+
+    fun reDownloadAvailableUpdate(context: Context) {
+        val appContext = context.applicationContext
+        AppUpdatePreferences.clearWhenUpToDate(appContext)
+        appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Idle
+        downloadAvailableUpdate(appContext)
+    }
+
     fun downloadAvailableUpdate(context: Context) {
         val currentState = appUpdateStateFlow.value as? AppUpdateUiState.UpdateAvailable ?: return
         val currentDownloadState = appUpdateDownloadStateFlow.value
-        if (currentDownloadState is AppUpdateDownloadState.Downloading ||
-            currentDownloadState is AppUpdateDownloadState.Downloaded
-        ) {
+        if (currentDownloadState is AppUpdateDownloadState.Downloading) {
             return
         }
         val appContext = context.applicationContext
-        val alreadyDownloaded = AppUpdatePreferences.loadValidDownloadedUpdate(appContext, currentState.info)
-        if (alreadyDownloaded != null) {
-            AppUpdatePreferences.markAvailableNotified(appContext, currentState.info)
-            UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
-            appUpdateDownloadStateFlow.value = alreadyDownloaded
-            return
+        val existingDownload = (currentDownloadState as? AppUpdateDownloadState.Downloaded)
+            ?: AppUpdatePreferences.loadValidDownloadedUpdate(appContext, currentState.info)
+        if (existingDownload != null) {
+            val existingPath = existingDownload.localFilePath
+            val isDirectLocalFile = !existingPath.startsWith("content://") &&
+                java.io.File(existingPath).let { it.exists() && it.length() > 1024L }
+            if (isDirectLocalFile) {
+                AppUpdatePreferences.markAvailableNotified(appContext, currentState.info)
+                UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
+                appUpdateDownloadStateFlow.value = existingDownload
+                autoInstallRequestFlow.value = AutoInstallRequest(localFilePath = existingPath)
+                return
+            }
+            AppUpdatePreferences.clearWhenUpToDate(appContext)
         }
 
         AppUpdatePreferences.markAvailableNotified(appContext, currentState.info)
@@ -751,6 +758,7 @@ class VexoraViewModel(
             ).onSuccess { downloaded ->
                 AppUpdatePreferences.saveDownloadedUpdate(appContext, currentState.info, downloaded)
                 appUpdateDownloadStateFlow.value = downloaded
+                autoInstallRequestFlow.value = AutoInstallRequest(localFilePath = downloaded.localFilePath)
             }.onFailure { err ->
                 Log.w("VexoraVM", "Error downloading update APK", err)
                 appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Error(
@@ -1020,58 +1028,20 @@ class VexoraViewModel(
         safeLaunch {
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
-            val extraFeeds = listOf(
-                PublicFeedSpec("gt_more", CatalogDataSource.PUBLIC_GUATEMALA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Guatemala", 220, prioritizeSports = true, forcedCountryCode = "gt", forcedCountryLabel = "Guatemala"),
-                PublicFeedSpec("us_more", CatalogDataSource.PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 350, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
-                PublicFeedSpec("free_tv_usa_more", CatalogDataSource.FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 300, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
-                PublicFeedSpec("spa_all", CatalogDataSource.PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 450),
-                PublicFeedSpec("movies_more", CatalogDataSource.PUBLIC_MOVIES_M3U_URL, ChannelCategory.MOVIES, "Cine y Terror", 300, prioritizeCategory = ChannelCategory.HORROR),
-                PublicFeedSpec("series_more", CatalogDataSource.PUBLIC_SERIES_M3U_URL, ChannelCategory.SERIES, "Series IPTV", 300, prioritizeCategory = ChannelCategory.SERIES),
-                PublicFeedSpec("classic_more", CatalogDataSource.PUBLIC_CLASSIC_M3U_URL, ChannelCategory.SERIES, "Clásicos TV", 90),
-                PublicFeedSpec("iptv_org_main", CatalogDataSource.IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Global", 450, prioritizeSports = true),
-                PublicFeedSpec("free_tv_iptv_more", CatalogDataSource.FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 500, prioritizeSports = true),
-                PublicFeedSpec("sv_more", CatalogDataSource.PUBLIC_EL_SALVADOR_M3U_URL, ChannelCategory.ENTERTAINMENT, "El Salvador", 100, prioritizeSports = true, forcedCountryCode = "sv", forcedCountryLabel = "El Salvador"),
-                PublicFeedSpec("hn_more", CatalogDataSource.PUBLIC_HONDURAS_M3U_URL, ChannelCategory.ENTERTAINMENT, "Honduras", 100, prioritizeSports = true, forcedCountryCode = "hn", forcedCountryLabel = "Honduras"),
-                PublicFeedSpec("cr_more", CatalogDataSource.PUBLIC_COSTA_RICA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Costa Rica", 100, prioritizeSports = true, forcedCountryCode = "cr", forcedCountryLabel = "Costa Rica"),
-                PublicFeedSpec("pa_more", CatalogDataSource.PUBLIC_PANAMA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Panamá", 100, prioritizeSports = true, forcedCountryCode = "pa", forcedCountryLabel = "Panamá"),
-                PublicFeedSpec("sports_more", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes", 450, prioritizeSports = true),
-                PublicFeedSpec("free_tv_es_more", CatalogDataSource.FREE_TV_SPAIN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV España • HD", 180, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-                PublicFeedSpec("tdt_es_more", CatalogDataSource.TDT_CHANNELS_SPAIN_M3U8_URL, ChannelCategory.ENTERTAINMENT, "TDT España • HD", 180, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-                PublicFeedSpec("es_more", CatalogDataSource.PUBLIC_SPAIN_M3U_URL, ChannelCategory.SPORTS, "Español", 180, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-                PublicFeedSpec("free_tv_uk_more", CatalogDataSource.FREE_TV_UK_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Reino Unido", 120, prioritizeSports = true, forcedCountryCode = "uk", forcedCountryLabel = "Reino Unido"),
-                PublicFeedSpec("uk_more", "https://iptv-org.github.io/iptv/countries/uk.m3u", ChannelCategory.SPORTS, "Inglés", 120, prioritizeSports = true, forcedCountryCode = "uk", forcedCountryLabel = "Reino Unido"),
-                PublicFeedSpec("free_tv_de_more", CatalogDataSource.FREE_TV_GERMANY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Alemania", 120, prioritizeSports = true, forcedCountryCode = "de", forcedCountryLabel = "Alemania"),
-                PublicFeedSpec("de_more", "https://iptv-org.github.io/iptv/countries/de.m3u", ChannelCategory.SPORTS, "Alemán", 120, prioritizeSports = true, forcedCountryCode = "de", forcedCountryLabel = "Alemania"),
-                PublicFeedSpec("free_tv_it_more", CatalogDataSource.FREE_TV_ITALY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Italia", 120, prioritizeSports = true, forcedCountryCode = "it", forcedCountryLabel = "Italia"),
-                PublicFeedSpec("it_more", "https://iptv-org.github.io/iptv/countries/it.m3u", ChannelCategory.SPORTS, "Italiano", 120, prioritizeSports = true, forcedCountryCode = "it", forcedCountryLabel = "Italia"),
-                PublicFeedSpec("free_tv_fr_more", CatalogDataSource.FREE_TV_FRANCE_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Francia", 120, prioritizeSports = true, forcedCountryCode = "fr", forcedCountryLabel = "Francia"),
-                PublicFeedSpec("fr_more", "https://iptv-org.github.io/iptv/countries/fr.m3u", ChannelCategory.SPORTS, "Francés", 120, prioritizeSports = true, forcedCountryCode = "fr", forcedCountryLabel = "Francia"),
-                PublicFeedSpec("mx_more", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español", 160, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "mx", forcedCountryLabel = "México"),
-                PublicFeedSpec("ar_more", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español", 160, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "ar", forcedCountryLabel = "Argentina"),
-                PublicFeedSpec("co_more", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.SPORTS, "Español", 160, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "co", forcedCountryLabel = "Colombia"),
-                PublicFeedSpec("pe_more", "https://iptv-org.github.io/iptv/countries/pe.m3u", ChannelCategory.SPORTS, "Español", 140, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "pe", forcedCountryLabel = "Perú"),
-                PublicFeedSpec("cl_more", "https://iptv-org.github.io/iptv/countries/cl.m3u", ChannelCategory.SPORTS, "Español", 140, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "cl", forcedCountryLabel = "Chile"),
-                PublicFeedSpec("br_more", "https://iptv-org.github.io/iptv/countries/br.m3u", ChannelCategory.SPORTS, "Portugués", 140, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "br", forcedCountryLabel = "Brasil")
-            )
-            extraFeeds.forEach { spec ->
-                repository.loadPublicChannelFeed(
-                    feedKey = spec.key,
-                    url = spec.url,
-                    defaultCategory = spec.category,
-                    languageLabel = spec.languageLabel,
-                    maxChannels = spec.maxChannels,
-                    prioritizeSports = spec.prioritizeSports,
-                    prioritizeCategory = spec.prioritizeCategory,
-                    forcedCountryCode = spec.forcedCountryCode,
-                    forcedCountryLabel = spec.forcedCountryLabel
-                ).onSuccess { count ->
-                    addedTotal += count
+            val batches = CatalogDataSource.allPublicIptvFeeds.chunked(8)
+            batches.forEachIndexed { index, batch ->
+                addedTotal += repository.loadPublicChannelFeedsBatch(
+                    specs = batch,
+                    maxPreloadedTotal = 60_000
+                )
+                if (index < batches.lastIndex) {
+                    delay(120L)
                 }
             }
             importState.value = if (addedTotal > 0) {
-                ImportPlaylistUiState.Success("Listas IPTV Guatemala, EE. UU., España y Champions sincronizadas: $addedTotal canales nuevos")
+                ImportPlaylistUiState.Success("Todas las listas IPTV públicas sincronizadas: $addedTotal canales nuevos")
             } else {
-                ImportPlaylistUiState.Success("Listas IPTV de España, Champions y Mundial al día sin repetidos")
+                ImportPlaylistUiState.Success("Todas las listas IPTV públicas están al día sin repetidos")
             }
         }
     }
@@ -1153,15 +1123,17 @@ class VexoraViewModel(
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
             val espnFeeds = listOf(
-                PublicFeedSpec("espn_sports_global", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial", 420, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO),
+                PublicFeedSpec("espn_aciptv", CatalogDataSource.ACIPTV_TESTCHANNEL_M3U_URL, ChannelCategory.SPORTS, "Español / Portugués / HD", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, preferredGroups = setOf("Spanish", "Portuguese", "Undefined", "English")),
+                PublicFeedSpec("espn_sports_global", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial", 600, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO),
+                PublicFeedSpec("espn_br", CatalogDataSource.PUBLIC_BRAZIL_M3U_URL, ChannelCategory.SPORTS, "Portugués • Brasil", 400, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "br", forcedCountryLabel = "Brasil"),
+                PublicFeedSpec("espn_por", CatalogDataSource.PUBLIC_PORTUGUESE_M3U_URL, ChannelCategory.SPORTS, "Portugués", 400, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO),
                 PublicFeedSpec("espn_us_iptv", CatalogDataSource.PUBLIC_USA_M3U_URL, ChannelCategory.SPORTS, "Inglés / Español • EE. UU.", 300, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
                 PublicFeedSpec("espn_free_tv_us", CatalogDataSource.FREE_TV_USA_M3U_URL, ChannelCategory.SPORTS, "Free-TV EE. UU. • HD", 240, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
                 PublicFeedSpec("espn_ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español • Argentina", 160, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "ar", forcedCountryLabel = "Argentina"),
                 PublicFeedSpec("espn_co", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.SPORTS, "Español • Colombia", 160, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "co", forcedCountryLabel = "Colombia"),
                 PublicFeedSpec("espn_pe", "https://iptv-org.github.io/iptv/countries/pe.m3u", ChannelCategory.SPORTS, "Español • Perú", 140, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "pe", forcedCountryLabel = "Perú"),
                 PublicFeedSpec("espn_cl", "https://iptv-org.github.io/iptv/countries/cl.m3u", ChannelCategory.SPORTS, "Español • Chile", 140, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "cl", forcedCountryLabel = "Chile"),
-                PublicFeedSpec("espn_mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español • México", 160, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "mx", forcedCountryLabel = "México"),
-                PublicFeedSpec("espn_br", "https://iptv-org.github.io/iptv/countries/br.m3u", ChannelCategory.SPORTS, "Portugués • Brasil", 140, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "br", forcedCountryLabel = "Brasil")
+                PublicFeedSpec("espn_mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español • México", 160, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "mx", forcedCountryLabel = "México")
             )
             espnFeeds.forEach { spec ->
                 repository.loadPublicChannelFeed(
@@ -1173,7 +1145,8 @@ class VexoraViewModel(
                     prioritizeSports = spec.prioritizeSports,
                     prioritizeCategory = spec.prioritizeCategory,
                     forcedCountryCode = spec.forcedCountryCode,
-                    forcedCountryLabel = spec.forcedCountryLabel
+                    forcedCountryLabel = spec.forcedCountryLabel,
+                    preferredGroups = spec.preferredGroups
                 ).onSuccess { count ->
                     addedTotal += count
                 }
@@ -1300,6 +1273,12 @@ class VexoraViewModel(
         val prioritizeSports: Boolean = false,
         val prioritizeCategory: ChannelCategory? = null,
         val forcedCountryCode: String? = null,
-        val forcedCountryLabel: String? = null
+        val forcedCountryLabel: String? = null,
+        val preferredGroups: Set<String> = emptySet()
+    )
+
+    data class AutoInstallRequest(
+        val id: Long = System.nanoTime(),
+        val localFilePath: String
     )
 }

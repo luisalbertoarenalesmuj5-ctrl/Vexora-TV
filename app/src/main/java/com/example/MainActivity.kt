@@ -63,7 +63,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -77,7 +80,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.VexoraRepository
 import com.example.data.local.VexoraDatabase
+import com.example.data.remote.ApkInstallLaunchResult
 import com.example.data.remote.AppUpdateDownloadState
+import com.example.data.remote.AppUpdateInstaller
 import com.example.data.remote.AppUpdatePreferences
 import com.example.data.remote.AppUpdateUiState
 import com.example.data.remote.FirebaseSyncRepository
@@ -128,8 +133,11 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
+import kotlinx.coroutines.launch
+
 class MainActivity : ComponentActivity() {
     private var openUpdatesFromNotification by mutableStateOf(false)
+    private var autoInstallUpdatesFromNotification by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ensureFirebaseInitialized(this)
@@ -138,6 +146,8 @@ class MainActivity : ComponentActivity() {
         VexoraThemeState.christmasMode = initialChristmas
         openUpdatesFromNotification =
             intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATES, false) == true
+        autoInstallUpdatesFromNotification =
+            intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_AUTO_INSTALL_UPDATES, false) == true
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(ObsidianBg.toArgb()),
@@ -147,7 +157,9 @@ class MainActivity : ComponentActivity() {
             VexoraRoot(
                 initialChristmasMode = initialChristmas,
                 openUpdatesFromNotification = openUpdatesFromNotification,
-                onConsumeOpenUpdatesNotification = { openUpdatesFromNotification = false }
+                autoInstallUpdatesFromNotification = autoInstallUpdatesFromNotification,
+                onConsumeOpenUpdatesNotification = { openUpdatesFromNotification = false },
+                onConsumeAutoInstallNotification = { autoInstallUpdatesFromNotification = false }
             )
         }
     }
@@ -158,6 +170,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATES, false)) {
             openUpdatesFromNotification = true
         }
+        if (intent.getBooleanExtra(UpdateNotificationHelper.EXTRA_AUTO_INSTALL_UPDATES, false)) {
+            autoInstallUpdatesFromNotification = true
+        }
     }
 }
 
@@ -165,7 +180,9 @@ class MainActivity : ComponentActivity() {
 private fun VexoraRoot(
     initialChristmasMode: Boolean = false,
     openUpdatesFromNotification: Boolean = false,
-    onConsumeOpenUpdatesNotification: () -> Unit = {}
+    autoInstallUpdatesFromNotification: Boolean = false,
+    onConsumeOpenUpdatesNotification: () -> Unit = {},
+    onConsumeAutoInstallNotification: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -229,7 +246,9 @@ private fun VexoraRoot(
                     christmasModeEnabled = christmasModeEnabled,
                     snowfallEnabled = snowfallEnabled,
                     openUpdatesFromNotification = openUpdatesFromNotification,
+                    autoInstallUpdatesFromNotification = autoInstallUpdatesFromNotification,
                     onConsumeOpenUpdatesNotification = onConsumeOpenUpdatesNotification,
+                    onConsumeAutoInstallNotification = onConsumeAutoInstallNotification,
                     onToggleChristmasMode = { enabled ->
                         christmasModeEnabled = enabled
                         VexoraThemeState.christmasMode = enabled
@@ -268,7 +287,9 @@ fun VexoraTvApp(
     christmasModeEnabled: Boolean = false,
     snowfallEnabled: Boolean = true,
     openUpdatesFromNotification: Boolean = false,
+    autoInstallUpdatesFromNotification: Boolean = false,
     onConsumeOpenUpdatesNotification: () -> Unit = {},
+    onConsumeAutoInstallNotification: () -> Unit = {},
     onToggleChristmasMode: (Boolean) -> Unit = {},
     onToggleSnowfall: (Boolean) -> Unit = {},
     onSignOut: () -> Unit,
@@ -301,11 +322,14 @@ fun VexoraTvApp(
     )
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val autoInstallRequest by viewModel.autoInstallRequest.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val uiScope = rememberCoroutineScope()
     val hostView = LocalView.current
     val prefs = remember(context) { context.getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE) }
     var keepScreenOn by rememberSaveable {
@@ -324,7 +348,71 @@ fun VexoraTvApp(
     var showCountrySheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showGlobalVoiceSheet by remember { mutableStateOf(false) }
+    var awaitingInstallPermissionPath by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    fun launchAutoApkInstaller(localFilePath: String) {
+        when (val result = AppUpdateInstaller.launchInstaller(context, localFilePath)) {
+            ApkInstallLaunchResult.LaunchedInstaller -> {
+                awaitingInstallPermissionPath = null
+            }
+            is ApkInstallLaunchResult.NeedsUnknownSourcesPermission -> {
+                awaitingInstallPermissionPath = localFilePath
+                runCatching { context.startActivity(result.settingsIntent) }
+                    .onFailure {
+                        awaitingInstallPermissionPath = null
+                        uiScope.launch {
+                            snackbarHostState.showSnackbar(
+                                "Activa 'Instalar aplicaciones desconocidas' para Vexora TV en Ajustes."
+                            )
+                        }
+                    }
+                    .onSuccess {
+                        uiScope.launch {
+                            snackbarHostState.showSnackbar(
+                                "Activa 'Permitir de esta fuente' y vuelve para instalar automáticamente."
+                            )
+                        }
+                    }
+            }
+            ApkInstallLaunchResult.FileMissing -> {
+                awaitingInstallPermissionPath = null
+                viewModel.reDownloadAvailableUpdate(context)
+            }
+            is ApkInstallLaunchResult.Error -> {
+                awaitingInstallPermissionPath = null
+                uiScope.launch {
+                    snackbarHostState.showSnackbar(result.message)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(autoInstallRequest) {
+        val req = autoInstallRequest ?: return@LaunchedEffect
+        viewModel.consumeAutoInstallRequest(req.id)
+        launchAutoApkInstaller(req.localFilePath)
+    }
+
+    DisposableEffect(lifecycleOwner, awaitingInstallPermissionPath) {
+        val pendingPath = awaitingInstallPermissionPath
+        if (pendingPath == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME &&
+                    AppUpdateInstaller.canRequestPackageInstalls(context)
+                ) {
+                    awaitingInstallPermissionPath = null
+                    launchAutoApkInstaller(pendingPath)
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -451,10 +539,14 @@ fun VexoraTvApp(
         }
     }
 
-    LaunchedEffect(openUpdatesFromNotification) {
+    LaunchedEffect(openUpdatesFromNotification, autoInstallUpdatesFromNotification, uiState.appUpdateState) {
         if (openUpdatesFromNotification) {
             navigateTopLevel(SettingsRoute)
             onConsumeOpenUpdatesNotification()
+        }
+        if (autoInstallUpdatesFromNotification && uiState.appUpdateState is AppUpdateUiState.UpdateAvailable) {
+            onConsumeAutoInstallNotification()
+            viewModel.installDownloadedUpdate(context)
         }
     }
 
@@ -487,11 +579,11 @@ fun VexoraTvApp(
             AppUpdatePreferences.markDownloadedNotified(context, availableInfo)
             UpdateNotificationHelper.showUpdateDownloadedNotification(context, dl)
             val res = snackbarHostState.showSnackbar(
-                message = "Descarga lista: ${dl.fileName} (${dl.savedLocationLabel})",
-                actionLabel = "Ajustes"
+                message = "Vexora TV v${dl.versionName} lista para instalar",
+                actionLabel = "Instalar"
             )
             if (res == SnackbarResult.ActionPerformed) {
-                navigateTopLevel(SettingsRoute)
+                viewModel.installDownloadedUpdate(context)
             }
         }
     }

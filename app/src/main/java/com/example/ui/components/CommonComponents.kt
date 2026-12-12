@@ -83,8 +83,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.Bitmap
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
-import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.data.ChannelBrandBadgeSpec
 import com.example.data.ChannelLogoResolver
 import com.example.model.CountryRegion
@@ -1101,43 +1104,55 @@ fun ChannelLogoBadge(
     modifier: Modifier = Modifier,
     cornerRadius: androidx.compose.ui.unit.Dp = 14.dp
 ) {
+    val context = LocalContext.current
     val spec = remember(channel.id, channel.name, channel.category) {
         ChannelLogoResolver.resolveBrandBadgeSpec(channel)
     }
     val resolvedLogoUrl = remember(channel.id, channel.name, channel.logoUrl) {
         ChannelLogoResolver.resolveLogoUrl(channel)
     }
-    val shape = RoundedCornerShape(cornerRadius)
+    var logoLoaded by remember(resolvedLogoUrl) { mutableStateOf(false) }
+    val imageRequest = remember(resolvedLogoUrl, context) {
+        resolvedLogoUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(144, 144)
+                .precision(Precision.INEXACT)
+                .build()
+        }
+    }
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val plateColor = if (spec.lightPlateBackground) {
         Color(0xFFF3F7FC)
     } else {
         Color(spec.primaryColorHex)
     }
-    val plateBorder = Color(spec.secondaryColorHex).copy(alpha = 0.48f)
+    val plateBorder = remember(spec.secondaryColorHex) {
+        Color(spec.secondaryColorHex).copy(alpha = 0.48f)
+    }
 
     Surface(
         modifier = modifier,
         shape = shape,
-        color = if (!resolvedLogoUrl.isNullOrBlank()) plateColor else Color(spec.primaryColorHex),
+        color = if (imageRequest != null) plateColor else Color(spec.primaryColorHex),
         border = BorderStroke(1.dp, plateBorder)
     ) {
-        if (!resolvedLogoUrl.isNullOrBlank()) {
-            SubcomposeAsyncImage(
-                model = resolvedLogoUrl,
-                contentDescription = channel.name,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(6.dp),
-                loading = {
-                    ChannelMonogramBadge(spec = spec, modifier = Modifier.fillMaxSize())
-                },
-                error = {
-                    ChannelMonogramBadge(spec = spec, modifier = Modifier.fillMaxSize())
-                }
-            )
-        } else {
-            ChannelMonogramBadge(spec = spec, modifier = Modifier.fillMaxSize())
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (!logoLoaded || imageRequest == null) {
+                ChannelMonogramBadge(spec = spec, modifier = Modifier.fillMaxSize())
+            }
+            if (imageRequest != null) {
+                AsyncImage(
+                    model = imageRequest,
+                    contentDescription = channel.name,
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { logoLoaded = true },
+                    onError = { logoLoaded = false },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(6.dp)
+                )
+            }
         }
     }
 }
@@ -1216,6 +1231,7 @@ fun SeriesPosterCard(
                 .fillMaxWidth()
                 .aspectRatio(3f / 4f)
         ) {
+            val context = LocalContext.current
             Image(
                 painter = painterResource(id = series.posterResId),
                 contentDescription = series.title,
@@ -1223,8 +1239,16 @@ fun SeriesPosterCard(
                 modifier = Modifier.fillMaxSize()
             )
             if (!series.posterUrl.isNullOrBlank()) {
+                val posterRequest = remember(series.posterUrl, context) {
+                    ImageRequest.Builder(context)
+                        .data(series.posterUrl)
+                        .size(320, 426)
+                        .precision(Precision.INEXACT)
+                        .bitmapConfig(Bitmap.Config.RGB_565)
+                        .build()
+                }
                 AsyncImage(
-                    model = series.posterUrl,
+                    model = posterRequest,
                     contentDescription = series.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

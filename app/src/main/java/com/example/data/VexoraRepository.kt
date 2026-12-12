@@ -19,9 +19,13 @@ import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -73,6 +77,20 @@ class VexoraRepository(
 
     val archiveTotalAvailable: Flow<Int> = archiveTotalFlow
 
+    data class PublicFeedBatchItem(
+        val feedKey: String,
+        val url: String,
+        val defaultCategory: ChannelCategory,
+        val languageLabel: String = "Español / Internacional",
+        val maxChannels: Int = 80,
+        val prioritizeSports: Boolean = false,
+        val prioritizeCategory: ChannelCategory? = null,
+        val forcedCountryCode: String? = null,
+        val forcedCountryLabel: String? = null,
+        val preferredGroups: Set<String> = emptySet(),
+        val verifySignalStrength: Boolean = false
+    )
+
     val allChannels: Flow<List<TvChannel>> = combine(
         dao.observeCustomChannels(),
         countryLiveChannelsFlow,
@@ -80,9 +98,16 @@ class VexoraRepository(
         extraMirrorsByCanonicalNameFlow
     ) { customEntities, countryMap, publicChannels, mirrorIndex ->
         val countryChannels = countryMap.values.flatten()
-        val enriched = (CatalogDataSource.curatedChannels + countryChannels + publicChannels + customEntities.map { it.toDomain() })
-            .map { channel ->
-                val withLogo = ChannelLogoResolver.enrichChannel(channel)
+        val rawCombined = CatalogDataSource.curatedChannels +
+            countryChannels +
+            publicChannels +
+            customEntities.map { it.toDomain() }
+        val hasMirrors = mirrorIndex.isNotEmpty()
+        val enriched = rawCombined.map { channel ->
+            val withLogo = ChannelLogoResolver.enrichChannel(channel)
+            if (!hasMirrors) {
+                withLogo
+            } else {
                 val canonical = ChannelDeduplicator.canonicalNameKey(withLogo.name)
                 val extraMirrors = if (ChannelDeduplicator.isGenericPlaceholderName(canonical)) {
                     emptyList()
@@ -101,9 +126,11 @@ class VexoraRepository(
                     )
                 }
             }
-            .distinctBy { it.id }
+        }.distinctBy { it.id }
         ChannelDeduplicator.deduplicate(enriched)
-    }.flowOn(Dispatchers.Default)
+    }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
 
     val userProfile: Flow<CloudUserProfile?> =
         if (cloudSync != null && !currentUserId.isNullOrBlank()) {
@@ -246,11 +273,11 @@ class VexoraRepository(
         dao.deleteCustomMedia(mediaId)
     }
 
-    suspend fun loadArchiveSeriesPage(page: Int, genre: SeriesGenre): Result<Int> {
+    suspend fun loadArchiveSeriesPage(page: Int, genre: SeriesGenre, rows: Int = 50): Result<Int> {
         return archiveFetcher.fetchPublicDomainSeriesPage(
             page = page,
             genreFilter = genre,
-            rows = 100
+            rows = rows
         ).mapCatching { pageResult ->
             stateMutationMutex.withLock {
                 if (pageResult.totalAvailable > archiveTotalFlow.value) {
@@ -282,6 +309,120 @@ class VexoraRepository(
         }
     }
 
+    suspend fun loadPublicChannelFeedsBatch(
+        specs: List<PublicFeedBatchItem>,
+        maxPreloadedTotal: Int = 60_000
+    ): Int {
+        if (specs.isEmpty()) return 0
+        val fetched = coroutineScope {
+            specs.map { spec ->
+                async(Dispatchers.IO) {
+                    val parsed = fetcher.fetchAndParseWithMirrors(
+                        playlistId = "pub_${spec.feedKey}",
+                        url = spec.url,
+                        maxChannels = spec.maxChannels,
+                        skipGeoBlocked = false,
+                        prioritizeSports = spec.prioritizeSports,
+                        prioritizeCategory = spec.prioritizeCategory,
+                        skipWeakSignals = false,
+                        requireHttpsSignals = false,
+                        preferredGroups = spec.preferredGroups
+                    ).getOrNull() ?: return@async spec to null
+
+                    val sortedChannels = if (spec.verifySignalStrength && parsed.channels.isNotEmpty()) {
+                        val verified = fetcher.filterVerifiedStrongSignals(
+                            channels = parsed.channels,
+                            maxKeep = spec.maxChannels,
+                            maxCandidatesToProbe = minOf(maxOf(spec.maxChannels + 20, 60), 90)
+                        )
+                        if (verified.isNotEmpty()) verified else parsed.channels
+                    } else {
+                        parsed.channels.sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                    }
+                    spec to parsed.copy(channels = sortedChannels.take(spec.maxChannels))
+                }
+            }.awaitAll()
+        }
+        return stateMutationMutex.withLock {
+            val existingPreloaded = preloadedPublicChannelsFlow.value
+            val currentPool = CatalogDataSource.curatedChannels + existingPreloaded
+            val existingUrls = currentPool
+                .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
+                .filter { it.isNotEmpty() }
+                .toHashSet()
+            val existingNames = currentPool
+                .map { ChannelDeduplicator.canonicalNameKey(it.name) }
+                .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
+                .toHashSet()
+
+            val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
+            val newChannels = mutableListOf<TvChannel>()
+            var baseIndex = existingPreloaded.size
+
+            fetched.forEach { (spec, parsedOutput) ->
+                if (parsedOutput == null) return@forEach
+                parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
+                    mirrorUpdates.getOrPut(k) { mutableListOf() }.addAll(urls)
+                }
+                parsedOutput.channels.forEachIndexed { idx, entity ->
+                    if (existingPreloaded.size + newChannels.size >= maxPreloadedTotal) return@forEachIndexed
+                    val urlKey = ChannelDeduplicator.normalizeStreamUrl(entity.streamUrl)
+                    val nameKey = ChannelDeduplicator.canonicalNameKey(entity.name)
+                    if (urlKey.isNotEmpty() && !existingUrls.add(urlKey)) return@forEachIndexed
+                    if (!ChannelDeduplicator.isGenericPlaceholderName(nameKey) && !existingNames.add(nameKey)) {
+                        mirrorUpdates.getOrPut(nameKey) { mutableListOf() }.add(entity.streamUrl)
+                        return@forEachIndexed
+                    }
+                    val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
+                        .getOrDefault(spec.defaultCategory)
+                    val finalCategory = if (parsedCategory == ChannelCategory.ENTERTAINMENT) {
+                        spec.defaultCategory
+                    } else {
+                        parsedCategory
+                    }
+                    val resolvedCountryName = spec.forcedCountryLabel
+                        ?: if (entity.country == "Global" && spec.forcedCountryCode != null) {
+                            spec.forcedCountryCode.uppercase()
+                        } else {
+                            entity.country
+                        }
+                    val baseChannel = TvChannel(
+                        id = "pub_${spec.feedKey}_${idx + 1}",
+                        number = (700 + baseIndex + 1).toString(),
+                        name = entity.name,
+                        category = finalCategory,
+                        country = resolvedCountryName,
+                        language = spec.languageLabel,
+                        streamUrl = entity.streamUrl,
+                        logoUrl = entity.logoUrl,
+                        currentProgram = "Señal en vivo • ${spec.forcedCountryLabel ?: finalCategory.labelEs}",
+                        isLive = true,
+                        playlistId = "pub_${spec.feedKey}",
+                        countryCode = spec.forcedCountryCode ?: "all"
+                    )
+                    baseIndex++
+                    newChannels.add(
+                        ChannelLogoResolver.enrichChannel(
+                            baseChannel.copy(
+                                countryCode = spec.forcedCountryCode
+                                    ?: CatalogCountryExtensions.inferChannelCountryCode(baseChannel)
+                            )
+                        )
+                    )
+                }
+            }
+            if (mirrorUpdates.isNotEmpty()) {
+                recordMirrors(mirrorUpdates)
+            }
+            if (newChannels.isNotEmpty()) {
+                preloadedPublicChannelsFlow.update { existing ->
+                    ChannelDeduplicator.deduplicate(existing + newChannels)
+                }
+            }
+            newChannels.size
+        }
+    }
+
     suspend fun loadPublicChannelFeed(
         feedKey: String,
         url: String,
@@ -291,18 +432,35 @@ class VexoraRepository(
         prioritizeSports: Boolean = false,
         prioritizeCategory: ChannelCategory? = null,
         forcedCountryCode: String? = null,
-        forcedCountryLabel: String? = null
+        forcedCountryLabel: String? = null,
+        preferredGroups: Set<String> = emptySet(),
+        verifySignalStrength: Boolean = false
     ): Result<Int> {
         return fetcher.fetchAndParseWithMirrors(
             playlistId = "pub_$feedKey",
             url = url,
             maxChannels = maxChannels,
-            skipGeoBlocked = true,
+            skipGeoBlocked = false,
             prioritizeSports = prioritizeSports,
-            prioritizeCategory = prioritizeCategory
+            prioritizeCategory = prioritizeCategory,
+            skipWeakSignals = false,
+            requireHttpsSignals = false,
+            preferredGroups = preferredGroups
         ).mapCatching { parsedOutput ->
+            val resolvedChannels = if (verifySignalStrength && parsedOutput.channels.isNotEmpty()) {
+                val verified = fetcher.filterVerifiedStrongSignals(
+                    channels = parsedOutput.channels,
+                    maxKeep = maxChannels,
+                    maxCandidatesToProbe = minOf(maxOf(maxChannels + 20, 60), 90)
+                )
+                if (verified.isNotEmpty()) verified else parsedOutput.channels
+            } else {
+                parsedOutput.channels
+                    .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                    .take(maxChannels)
+            }
             stateMutationMutex.withLock {
-                val parsed = parsedOutput.channels
+                val parsed = resolvedChannels
                 val currentPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
                 val existingUrls = currentPool
                     .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
@@ -380,13 +538,17 @@ class VexoraRepository(
             fetcher.fetchAndParseWithMirrors(
                 playlistId = "country_${country.code}",
                 url = channelsUrl,
-                maxChannels = 150,
-                skipGeoBlocked = true
+                maxChannels = 1_500,
+                skipGeoBlocked = false,
+                prioritizeSports = true,
+                skipWeakSignals = false,
+                requireHttpsSignals = false
             ).onSuccess { parsedOutput ->
                 if (parsedOutput.extraMirrorsByCanonicalName.isNotEmpty()) {
                     recordMirrors(parsedOutput.extraMirrorsByCanonicalName)
                 }
                 val parsed = parsedOutput.channels
+                    .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                 val mapped = ChannelDeduplicator.deduplicate(
                     parsed.mapIndexed { idx, entity ->
                         val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
@@ -558,7 +720,8 @@ class VexoraRepository(
 
     suspend fun importM3uPlaylist(name: String, url: String): Result<Int> {
         val cleanUrl = url.trim()
-        val playlistId = when (cleanUrl) {
+        val matchedPublicFeed = CatalogDataSource.allPublicIptvFeeds.find { it.url == cleanUrl }
+        val playlistId = matchedPublicFeed?.feedKey?.let { "pub_$it" } ?: when (cleanUrl) {
             CatalogDataSource.PUBLIC_SPANISH_M3U_URL -> "iptv_org_es"
             CatalogDataSource.PUBLIC_MOVIES_M3U_URL -> "iptv_org_movies"
             CatalogDataSource.PUBLIC_SERIES_M3U_URL -> "iptv_org_series"
@@ -570,6 +733,9 @@ class VexoraRepository(
             CatalogDataSource.PUBLIC_HONDURAS_M3U_URL -> "iptv_org_hn"
             CatalogDataSource.PUBLIC_COSTA_RICA_M3U_URL -> "iptv_org_cr"
             CatalogDataSource.PUBLIC_PANAMA_M3U_URL -> "iptv_org_pa"
+            CatalogDataSource.ACIPTV_TESTCHANNEL_M3U_URL -> "aciptv_testchannel"
+            CatalogDataSource.PUBLIC_BRAZIL_M3U_URL -> "iptv_org_br"
+            CatalogDataSource.PUBLIC_PORTUGUESE_M3U_URL -> "iptv_org_por"
             CatalogDataSource.IPTV_ORG_INDEX_M3U_URL -> "iptv_org_index"
             CatalogDataSource.FREE_TV_IPTV_M3U_URL -> "free_tv_iptv"
             CatalogDataSource.FREE_TV_USA_M3U_URL -> "free_tv_usa"
@@ -579,12 +745,29 @@ class VexoraRepository(
             }
         }
 
+        val maxLimit = when {
+            cleanUrl == CatalogDataSource.IPTV_ORG_INDEX_M3U_URL ||
+                cleanUrl == CatalogDataSource.IPTV_ORG_CATEGORY_M3U_URL ||
+                cleanUrl == CatalogDataSource.IPTV_ORG_COUNTRY_M3U_URL ||
+                cleanUrl == CatalogDataSource.IPTV_ORG_LANGUAGE_M3U_URL -> 25_000
+            cleanUrl == CatalogDataSource.ACIPTV_TESTCHANNEL_M3U_URL -> 15_000
+            matchedPublicFeed != null -> maxOf(matchedPublicFeed.maxChannels, 5_000)
+            else -> 5_000
+        }
+
         return fetcher.fetchAndParseWithMirrors(
             playlistId = playlistId,
             url = cleanUrl,
-            maxChannels = 450,
-            skipGeoBlocked = true,
-            prioritizeSports = true
+            maxChannels = maxLimit,
+            skipGeoBlocked = false,
+            prioritizeSports = true,
+            skipWeakSignals = false,
+            requireHttpsSignals = false,
+            preferredGroups = if (cleanUrl == CatalogDataSource.ACIPTV_TESTCHANNEL_M3U_URL) {
+                setOf("Spanish", "Portuguese", "Undefined", "English")
+            } else {
+                emptySet()
+            }
         ).mapCatching { parsedOutput ->
             val parsedChannels = parsedOutput.channels
             val existingPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
@@ -703,8 +886,10 @@ class VexoraRepository(
         extraMirrorsByCanonicalNameFlow.update { existing ->
             val current = existing.toMutableMap()
             updates.forEach { (key, urls) ->
-                val merged = ((current[key] ?: emptyList()) + urls).distinct().take(12)
-                current[key] = merged
+                if (current.size < 8_000 || current.containsKey(key)) {
+                    val merged = ((current[key] ?: emptyList()) + urls).distinct().take(6)
+                    current[key] = merged
+                }
             }
             current
         }

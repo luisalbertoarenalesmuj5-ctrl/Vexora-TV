@@ -3,6 +3,11 @@ package com.example.data
 import com.example.data.local.CustomChannelEntity
 import com.example.model.ChannelCategory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -18,18 +23,31 @@ data class M3uParseOutput(
 class M3uPlaylistFetcher {
 
     companion object {
-        private const val MAX_M3U_BYTES = 5 * 1024 * 1024L
-        private const val MAX_SCANNED_CHANNELS_PRIORITY = 6_000
+        private const val MAX_M3U_BYTES = 24 * 1024 * 1024L
+        private const val MAX_SCANNED_CHANNELS_PRIORITY = 60_000
 
         private val sharedDispatcher = Dispatcher().apply {
-            maxRequests = 8
-            maxRequestsPerHost = 3
+            maxRequests = 12
+            maxRequestsPerHost = 4
         }
 
         private val sharedClient = OkHttpClient.Builder()
             .dispatcher(sharedDispatcher)
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(16, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+
+        private val probeDispatcher = Dispatcher().apply {
+            maxRequests = 16
+            maxRequestsPerHost = 4
+        }
+
+        private val probeClient = OkHttpClient.Builder()
+            .dispatcher(probeDispatcher)
+            .connectTimeout(1_800, TimeUnit.MILLISECONDS)
+            .readTimeout(2_000, TimeUnit.MILLISECONDS)
+            .callTimeout(2_800, TimeUnit.MILLISECONDS)
             .followRedirects(true)
             .build()
 
@@ -58,10 +76,22 @@ class M3uPlaylistFetcher {
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
         prioritizeSports: Boolean = false,
-        prioritizeCategory: ChannelCategory? = null
+        prioritizeCategory: ChannelCategory? = null,
+        skipWeakSignals: Boolean = false,
+        requireHttpsSignals: Boolean = false,
+        preferredGroups: Set<String> = emptySet()
     ): Result<List<CustomChannelEntity>> =
-        fetchAndParseWithMirrors(playlistId, url, maxChannels, skipGeoBlocked, prioritizeSports, prioritizeCategory)
-            .map { it.channels }
+        fetchAndParseWithMirrors(
+            playlistId = playlistId,
+            url = url,
+            maxChannels = maxChannels,
+            skipGeoBlocked = skipGeoBlocked,
+            prioritizeSports = prioritizeSports,
+            prioritizeCategory = prioritizeCategory,
+            skipWeakSignals = skipWeakSignals,
+            requireHttpsSignals = requireHttpsSignals,
+            preferredGroups = preferredGroups
+        ).map { it.channels }
 
     suspend fun fetchAndParseWithMirrors(
         playlistId: String,
@@ -69,7 +99,10 @@ class M3uPlaylistFetcher {
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
         prioritizeSports: Boolean = false,
-        prioritizeCategory: ChannelCategory? = null
+        prioritizeCategory: ChannelCategory? = null,
+        skipWeakSignals: Boolean = false,
+        requireHttpsSignals: Boolean = false,
+        preferredGroups: Set<String> = emptySet()
     ): Result<M3uParseOutput> = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
@@ -102,7 +135,10 @@ class M3uPlaylistFetcher {
                     maxChannels = maxChannels,
                     skipGeoBlocked = skipGeoBlocked,
                     prioritizeSports = prioritizeSports,
-                    prioritizeCategory = prioritizeCategory
+                    prioritizeCategory = prioritizeCategory,
+                    skipWeakSignals = skipWeakSignals,
+                    requireHttpsSignals = requireHttpsSignals,
+                    preferredGroups = preferredGroups
                 )
                 if (parsed.channels.isEmpty()) {
                     throw IllegalStateException("No se encontraron canales válidos en la lista M3U")
@@ -112,20 +148,105 @@ class M3uPlaylistFetcher {
         }
     }
 
+    /**
+     * Proves active HTTP 200 HLS/video readiness across candidate streams using a bounded low-RAM pool,
+     * pruning dead, 403/404, or slow (>2s) streams and returning survivors ranked by lowest latency and HD quality.
+     */
+    suspend fun filterVerifiedStrongSignals(
+        channels: List<CustomChannelEntity>,
+        maxKeep: Int,
+        maxCandidatesToProbe: Int = 90
+    ): List<CustomChannelEntity> = withContext(Dispatchers.IO) {
+        if (channels.isEmpty() || maxKeep <= 0) return@withContext emptyList()
+        val orderedCandidates = channels
+            .sortedWith(
+                compareByDescending<CustomChannelEntity> { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                    .thenByDescending { !it.logoUrl.isNullOrBlank() }
+                    .thenByDescending {
+                        val n = it.name.lowercase()
+                        "1080" in n || "fhd" in n || "hd" in n || "fox" in n || "espn" in n || "sport" in n
+                    }
+            )
+            .take(maxCandidatesToProbe)
+
+        val probeSemaphore = Semaphore(12)
+        val probeResults = coroutineScope {
+            orderedCandidates.map { channel ->
+                async(Dispatchers.IO) {
+                    probeSemaphore.withPermit {
+                        probeStreamLatencyMs(channel.streamUrl)?.let { latencyMs ->
+                            channel to latencyMs
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val aliveRanked = probeResults
+            .filterNotNull()
+            .sortedWith(
+                compareBy<Pair<CustomChannelEntity, Long>> { it.second }
+                    .thenByDescending { !it.first.logoUrl.isNullOrBlank() }
+            )
+            .map { it.first }
+            .take(maxKeep)
+
+        // If online verification succeeded for at least 1 stream, strictly prune all failed/weak channels.
+        if (aliveRanked.isNotEmpty()) {
+            aliveRanked
+        } else {
+            emptyList()
+        }
+    }
+
+    private fun probeStreamLatencyMs(streamUrl: String): Long? {
+        val clean = streamUrl.trim()
+        if (clean.isEmpty()) return null
+        val startNs = System.nanoTime()
+        return runCatching {
+            val headers = StreamResilienceEngine.resolveHeadersForUrl(clean)
+            val reqBuilder = Request.Builder()
+                .url(clean)
+                .header("User-Agent", headers?.userAgent ?: StreamResilienceEngine.DEFAULT_MOBILE_USER_AGENT)
+                .header("Connection", "close")
+            headers?.referrer?.takeIf { it.isNotBlank() }?.let { reqBuilder.header("Referer", it) }
+            headers?.origin?.takeIf { it.isNotBlank() }?.let { reqBuilder.header("Origin", it) }
+
+            probeClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body ?: return@use null
+                val source = body.source()
+                source.request(1_536L)
+                val preview = source.buffer.clone().readUtf8(minOf(source.buffer.size, 1_536L))
+                val isValidStream = "#EXTM3U" in preview ||
+                    "#EXT-X-" in preview ||
+                    clean.lowercase().endsWith(".mp4")
+                if (!isValidStream) return@use null
+                ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+            }
+        }.getOrNull()
+    }
+
     internal fun parseM3uContent(
         playlistId: String,
         content: String,
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
         prioritizeSports: Boolean = false,
-        prioritizeCategory: ChannelCategory? = null
+        prioritizeCategory: ChannelCategory? = null,
+        skipWeakSignals: Boolean = false,
+        requireHttpsSignals: Boolean = false,
+        preferredGroups: Set<String> = emptySet()
     ): List<CustomChannelEntity> = parseM3uContentWithMirrors(
         playlistId = playlistId,
         content = content,
         maxChannels = maxChannels,
         skipGeoBlocked = skipGeoBlocked,
         prioritizeSports = prioritizeSports,
-        prioritizeCategory = prioritizeCategory
+        prioritizeCategory = prioritizeCategory,
+        skipWeakSignals = skipWeakSignals,
+        requireHttpsSignals = requireHttpsSignals,
+        preferredGroups = preferredGroups
     ).channels
 
     internal fun parseM3uContentWithMirrors(
@@ -134,14 +255,20 @@ class M3uPlaylistFetcher {
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
         prioritizeSports: Boolean = false,
-        prioritizeCategory: ChannelCategory? = null
+        prioritizeCategory: ChannelCategory? = null,
+        skipWeakSignals: Boolean = false,
+        requireHttpsSignals: Boolean = false,
+        preferredGroups: Set<String> = emptySet()
     ): M3uParseOutput = parseM3uSequenceWithMirrors(
         playlistId = playlistId,
         lines = content.lineSequence().map { it.trim() }.filter { it.isNotEmpty() },
         maxChannels = maxChannels,
         skipGeoBlocked = skipGeoBlocked,
         prioritizeSports = prioritizeSports,
-        prioritizeCategory = prioritizeCategory
+        prioritizeCategory = prioritizeCategory,
+        skipWeakSignals = skipWeakSignals,
+        requireHttpsSignals = requireHttpsSignals,
+        preferredGroups = preferredGroups
     )
 
     private fun parseM3uSequenceWithMirrors(
@@ -150,9 +277,13 @@ class M3uPlaylistFetcher {
         maxChannels: Int = 150,
         skipGeoBlocked: Boolean = false,
         prioritizeSports: Boolean = false,
-        prioritizeCategory: ChannelCategory? = null
+        prioritizeCategory: ChannelCategory? = null,
+        skipWeakSignals: Boolean = false,
+        requireHttpsSignals: Boolean = false,
+        preferredGroups: Set<String> = emptySet()
     ): M3uParseOutput {
-        val hasPriorityMode = prioritizeSports || prioritizeCategory != null
+        val normalizedPreferredGroups = preferredGroups.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val hasPriorityMode = prioritizeSports || prioritizeCategory != null || normalizedPreferredGroups.isNotEmpty()
         val prioritized = mutableListOf<CustomChannelEntity>()
         val secondary = mutableListOf<CustomChannelEntity>()
         val seenUrls = HashSet<String>()
@@ -238,7 +369,19 @@ class M3uPlaylistFetcher {
                     if (!requestHeaders.isEmpty()) {
                         StreamResilienceEngine.registerStreamHeaders(line, requestHeaders)
                     }
-                    val isGeoBlocked = pendingName?.contains("[Geo-blocked]", ignoreCase = true) == true
+                    val rawName = pendingName.orEmpty()
+                    val isGeoBlocked = rawName.contains("[Geo-blocked]", ignoreCase = true)
+                    val isWeakTagged = rawName.contains("[Not 24/7]", ignoreCase = true) ||
+                        rawName.contains("[Offline]", ignoreCase = true) ||
+                        rawName.contains("[Dead]", ignoreCase = true)
+                    val isNonHttpsOrRawIp = if (requireHttpsSignals) {
+                        !line.startsWith("https://", ignoreCase = true)
+                    } else if (skipWeakSignals) {
+                        line.startsWith("http://", ignoreCase = true) && StreamResilienceEngine.isRawIpOrCustomPort(line)
+                    } else {
+                        false
+                    }
+                    val isKnownDead = skipWeakSignals && StreamResilienceEngine.isKnownDeadOrWeakStream(line)
                     val hasUnresolvedMacros = "[DEVICE_ID]" in line ||
                         "[IP]" in line ||
                         "[UA]" in line ||
@@ -252,13 +395,20 @@ class M3uPlaylistFetcher {
                     val isUniqueName = ChannelDeduplicator.isGenericPlaceholderName(canonicalName) ||
                         canonicalName !in seenNames
 
-                    if (!hasUnresolvedMacros && (!skipGeoBlocked || !isGeoBlocked) && normalizedUrl !in seenUrls) {
+                    val passesWeakCheck = !skipWeakSignals || (!isWeakTagged && !isKnownDead)
+                    if (!hasUnresolvedMacros &&
+                        (!skipGeoBlocked || !isGeoBlocked) &&
+                        passesWeakCheck &&
+                        !isNonHttpsOrRawIp &&
+                        normalizedUrl !in seenUrls
+                    ) {
                         if (isUniqueName) {
                             seenUrls.add(normalizedUrl)
                             if (!ChannelDeduplicator.isGenericPlaceholderName(canonicalName)) {
                                 seenNames.add(canonicalName)
                             }
                             val category = mapGroupToCategory(pendingGroup, cleanName)
+                            val groupLanguage = inferLanguageFromGroup(pendingGroup)
                             val resolvedCountry = pendingCountry?.takeIf { it.isNotBlank() }
                                 ?: inferCountryLabelFromTvgId(pendingTvgId)
                                 ?: "Global"
@@ -269,15 +419,18 @@ class M3uPlaylistFetcher {
                                 name = cleanName,
                                 categoryName = category.name,
                                 country = resolvedCountry,
-                                language = "Multilingüe / Español",
+                                language = groupLanguage ?: "Multilingüe / Español",
                                 streamUrl = line,
-                                logoUrl = pendingLogo?.takeIf { it.startsWith("http") }
+                                logoUrl = pendingLogo?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                                    ?: pendingLogo?.takeIf { !skipWeakSignals && it.startsWith("http") }
                             )
                             val lowerName = entity.name.lowercase()
                             val matchesSportsName = "sport" in lowerName ||
                                 "deport" in lowerName ||
+                                "esporte" in lowerName ||
                                 "futbol" in lowerName ||
                                 "fútbol" in lowerName ||
+                                "futebol" in lowerName ||
                                 "football" in lowerName ||
                                 "soccer" in lowerName ||
                                 "gol" in lowerName ||
@@ -320,6 +473,10 @@ class M3uPlaylistFetcher {
                                 "stadium" in lowerName ||
                                 "tudn" in lowerName ||
                                 "acc digital" in lowerName ||
+                                "tyc" in lowerName ||
+                                "floracing" in lowerName ||
+                                "swerve combat" in lowerName ||
+                                "willow" in lowerName ||
                                 "mls" in lowerName ||
                                 "nfl" in lowerName ||
                                 "mlb" in lowerName ||
@@ -330,17 +487,29 @@ class M3uPlaylistFetcher {
                             } else {
                                 entity
                             }
-                            val isFoxSignal = "fox" in lowerName || "livenow" in lowerName
+                            val isFoxOrSpaceSignal = "fox" in lowerName || "livenow" in lowerName || "space series" in lowerName
+                            val lowerGroup = pendingGroup?.trim()?.lowercase().orEmpty()
+                            val matchesPreferredGroup = normalizedPreferredGroups.isEmpty() ||
+                                normalizedPreferredGroups.any { pg -> pg == lowerGroup || pg in lowerGroup }
                             val isPriority = when {
+                                normalizedPreferredGroups.isNotEmpty() -> {
+                                    matchesPreferredGroup && (
+                                        !prioritizeSports ||
+                                            resolvedEntity.categoryName == ChannelCategory.SPORTS.name ||
+                                            isFoxOrSpaceSignal ||
+                                            "spanish" == lowerGroup ||
+                                            "portuguese" == lowerGroup
+                                        )
+                                }
                                 prioritizeCategory == ChannelCategory.ESPN_PRO ->
                                     "espn" in lowerName || "the ocho" in lowerName
                                 prioritizeCategory != null ->
                                     resolvedEntity.categoryName == prioritizeCategory.name ||
-                                        isFoxSignal ||
+                                        isFoxOrSpaceSignal ||
                                         (prioritizeCategory == ChannelCategory.HORROR &&
                                             resolvedEntity.categoryName == ChannelCategory.MOVIES.name &&
                                             ("pluto" in lowerName || "amc" in lowerName || "cine" in lowerName || "runtime" in lowerName))
-                                prioritizeSports -> resolvedEntity.categoryName == ChannelCategory.SPORTS.name || isFoxSignal
+                                prioritizeSports -> resolvedEntity.categoryName == ChannelCategory.SPORTS.name || isFoxOrSpaceSignal
                                 else -> true
                             }
                             if (isPriority) {
@@ -376,6 +545,18 @@ class M3uPlaylistFetcher {
             channels = finalChannels,
             extraMirrorsByCanonicalName = extraMirrors
         )
+    }
+
+    private fun inferLanguageFromGroup(group: String?): String? {
+        return when (group?.trim()?.lowercase()) {
+            "spanish" -> "Español"
+            "portuguese" -> "Portugués"
+            "english" -> "Inglés"
+            "french" -> "Francés"
+            "german" -> "Alemán"
+            "italian" -> "Italiano"
+            else -> null
+        }
     }
 
     private fun extractAttribute(line: String, key: String): String? {

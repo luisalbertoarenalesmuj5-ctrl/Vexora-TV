@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.model.ChannelCategory
 import com.example.model.TvChannel
+import java.util.concurrent.ConcurrentHashMap
 
 data class ChannelBrandBadgeSpec(
     val monogram: String,
@@ -12,6 +13,11 @@ data class ChannelBrandBadgeSpec(
 )
 
 object ChannelLogoResolver {
+
+    private const val NO_LOGO_SENTINEL = ""
+    private val keywordLookupCache = ConcurrentHashMap<String, String>()
+    private val parenCleanupRegex = Regex("\\([^)]*\\)")
+    private val badgeWordSplitRegex = Regex("[\\s•:/\\-]+")
 
     private val exactLogoUrlsById: Map<String, String> = mapOf(
         "ch_dw_es" to "https://i.imgur.com/8MRNFb9.png",
@@ -39,8 +45,12 @@ object ChannelLogoResolver {
         "ch_gt_telecosta" to "https://www.telecostaescuintla.com/gallery_gen/f57408fa00aca6d969248be4b56b48e6.png",
         "ch_gt_guatevision" to "https://i.imgur.com/mbmHPnO.png",
         "ch_gt_canal7_noti7" to "https://upload.wikimedia.org/wikipedia/commons/0/05/Canal_7_Guatemala_2022.png",
+        "ch_gt_tn23" to "https://i.imgur.com/S0JrfIl.png",
         "ch_gt_vision_tv" to "https://i.imgur.com/S0JrfIl.png",
         "ch_gt_multivision_c3" to "https://i.imgur.com/6bdj2BV.jpg",
+        "ch_gt_sas_tv" to "https://i.imgur.com/VShjB3o.png",
+        "ch_gt_maxivision" to "https://i.imgur.com/UC8WrEN.jpg",
+        "ch_gt_tv_azteca_guate" to "https://upload.wikimedia.org/wikipedia/commons/e/eb/Azteca_Internacional_logo_2023.png",
         "ch_gt_sil_tv" to "https://i.imgur.com/tWZXRVu.png",
         "ch_gt_canal13_chiquimula" to "https://i.imgur.com/INKZvlN.png",
         "ch_gt_canal100_chinique" to "https://i.imgur.com/ygNKJXx.png",
@@ -50,6 +60,13 @@ object ChannelLogoResolver {
         "ch_es_esport3" to "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/Esport3.svg/960px-Esport3.svg.png",
         "ch_es_betis_tv" to "https://graph.facebook.com/RealBetisBalompie/picture?width=200&height=200",
         "ch_es_laliga_copa_la1" to "https://i.ibb.co/MxJNPHsn/La-1.png",
+        "ch_es_tv3_futbol" to "https://pbs.twimg.com/profile_images/1269286508625891328/rVes9BS__200x200.png",
+        "ch_es_etb1_deportes" to "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f4/ETB1_2022_logo.svg/500px-ETB1_2022_logo.svg.png",
+        "ch_es_canal_sur_futbol" to "https://graph.facebook.com/canalsurradioytv/picture?width=200&height=200",
+        "ch_es_tvg_eventos" to "https://graph.facebook.com/CRTVG/picture?width=200&height=200",
+        "ch_es_redbull_es" to "https://images.pluto.tv/channels/5e7cb84a172a0f0007da69e4/colorLogoPNG.png",
+        "ch_eu_morethansports" to "https://graph.facebook.com/mtssportstv/picture?width=200&height=200",
+        "ch_us_stadium_sports" to "https://pbs.twimg.com/profile_images/1912970794524610560/M1vEMVlm_200x200.jpg",
         "ch_us_00s_movies" to "https://images.pluto.tv/channels/62ba60f059624e000781c436/colorLogoPNG.png",
         "ch_fr_3abn" to "https://i.imgur.com/B5gsM7m.png",
         "ch_uk_f24_en" to "https://xstreamcp-assets-msp.streamready.in/assets/LIVETV/LIVECHANNEL/LIVETV_LIVETVCHANNEL_FRANCE_24/images/LOGO_HD/image.png",
@@ -84,6 +101,20 @@ object ChannelLogoResolver {
         "ch_us_fifa_usa" to "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png",
         "ch_asia_arirang" to "https://i.imgur.com/Asu5pE9.png",
         "ch_asia_cna" to "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/CNA_new_logo.svg/500px-CNA_new_logo.svg.png",
+        // Nuevos canales de alta señal (aciptv, Sports, Brasil & Portugués)
+        "ch_aciptv_fox_sports" to "https://i.imgur.com/FhMQrJk.png",
+        "ch_sp_fox_deportes" to "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3b/FOX_Deportes_logo.png/960px-FOX_Deportes_logo.png",
+        "ch_sp_fox_sports_news" to "https://i.imgur.com/FhMQrJk.png",
+        "ch_sp_tyc_sports" to "https://upload.wikimedia.org/wikipedia/commons/thumb/5/54/TyC_Sports_logo.svg/960px-TyC_Sports_logo.svg.png",
+        "ch_sp_floracing" to "https://images.fubo.tv/channel-config-ui/station-logos/on-dark/floracing-white.png",
+        "ch_sp_swerve_combat" to "https://i.imgur.com/GT0Yi2T.png",
+        "ch_aciptv_azteca_intl" to "https://upload.wikimedia.org/wikipedia/commons/e/eb/Azteca_Internacional_logo_2023.png",
+        "ch_aciptv_estrella_news" to "https://i.imgur.com/HRrkhLq.png",
+        "ch_br_pluto_esportes" to "https://images.pluto.tv/channels/5f32d2db0af67400077f29c4/colorLogoPNG.png",
+        "ch_br_redbull_br" to "https://images.pluto.tv/channels/5e7cb84a172a0f0007da69e4/colorLogoPNG.png",
+        "ch_br_veja_tv" to "https://i.imgur.com/n0pxHo4.png",
+        "ch_br_record_news" to "https://images.pluto.tv/channels/6102e04e9ab1db0007a980a1/colorLogoPNG.png",
+        "ch_br_conectv" to "https://i.imgur.com/XN6jjMR.png",
         // Horror / Terror & Suspenso IPTV
         "ch_hor_cine_terror" to "https://images.pluto.tv/channels/5f12111c9e6c2c00078ef3bb/colorLogoPNG.png",
         "ch_hor_pluto_gore" to "https://images.pluto.tv/channels/66b0dfa1d512590008bfa7fd/colorLogoPNG.png",
@@ -141,6 +172,12 @@ object ChannelLogoResolver {
         Regex("real\\s*madrid") to "https://i.imgur.com/5pMo7dL.png",
         Regex("top\\s*bar[cç]a|fc\\s*barcelona") to "https://upload.wikimedia.org/wikipedia/en/thumb/4/47/FC_Barcelona_%28crest%29.svg/512px-FC_Barcelona_%28crest%29.svg.png",
         Regex("esport\\s*3") to "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/Esport3.svg/960px-Esport3.svg.png",
+        Regex("\\btv3\\b") to "https://pbs.twimg.com/profile_images/1269286508625891328/rVes9BS__200x200.png",
+        Regex("\\betb\\s*1\\b") to "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f4/ETB1_2022_logo.svg/500px-ETB1_2022_logo.svg.png",
+        Regex("canal\\s*sur") to "https://graph.facebook.com/canalsurradioytv/picture?width=200&height=200",
+        Regex("\\btvg\\b") to "https://graph.facebook.com/CRTVG/picture?width=200&height=200",
+        Regex("more\\s*than\\s*sports|morethansports") to "https://graph.facebook.com/mtssportstv/picture?width=200&height=200",
+        Regex("\\bstadium\\b") to "https://pbs.twimg.com/profile_images/1912970794524610560/M1vEMVlm_200x200.jpg",
         Regex("\\bla\\s*1\\b") to "https://i.ibb.co/MxJNPHsn/La-1.png",
         Regex("\\bla\\s*2\\b") to "https://i.ibb.co/rfsr9PSh/La-2.png",
         Regex("24\\s*horas|rtve\\s*24h") to "https://i.ibb.co/21sXZ3GT/24h.png",
@@ -159,6 +196,8 @@ object ChannelLogoResolver {
         Regex("canal\\s*7|noti7") to "https://upload.wikimedia.org/wikipedia/commons/0/05/Canal_7_Guatemala_2022.png",
         Regex("visi[oó]n\\s*tv") to "https://i.imgur.com/S0JrfIl.png",
         Regex("multivisi[oó]n.*canal\\s*3|multivisi[oó]n") to "https://i.imgur.com/6bdj2BV.jpg",
+        Regex("sas\\s*tv") to "https://i.imgur.com/VShjB3o.png",
+        Regex("maxivisi[oó]n") to "https://i.imgur.com/UC8WrEN.jpg",
         Regex("\\bsil\\s*tv\\b") to "https://i.imgur.com/tWZXRVu.png",
         Regex("canal\\s*13\\s*chiquimula") to "https://i.imgur.com/INKZvlN.png",
         Regex("canal\\s*100|chinique") to "https://i.imgur.com/ygNKJXx.png",
@@ -168,18 +207,28 @@ object ChannelLogoResolver {
         Regex("dazn\\s*darts") to "https://images.pluto.tv/channels/64b67f0424ade50008a3be17/colorLogoPNG.png",
         Regex("red\\s*bull") to "https://images.pluto.tv/channels/5e7cb84a172a0f0007da69e4/colorLogoPNG.png",
         Regex("golazo") to "https://images.pluto.tv/channels/63a0e33a45264d000850ed7e/colorLogoPNG_1731835813404.png",
+        Regex("tyc\\s*sports") to "https://upload.wikimedia.org/wikipedia/commons/thumb/5/54/TyC_Sports_logo.svg/960px-TyC_Sports_logo.svg.png",
+        Regex("floracing") to "https://images.fubo.tv/channel-config-ui/station-logos/on-dark/floracing-white.png",
+        Regex("swerve\\s*combat") to "https://i.imgur.com/GT0Yi2T.png",
+        Regex("azteca\\s*internacional") to "https://upload.wikimedia.org/wikipedia/commons/e/eb/Azteca_Internacional_logo_2023.png",
+        Regex("estrella\\s*news") to "https://i.imgur.com/HRrkhLq.png",
+        Regex("pluto.*esportes") to "https://images.pluto.tv/channels/5f32d2db0af67400077f29c4/colorLogoPNG.png",
+        Regex("veja\\+?|veja\\s*tv") to "https://i.imgur.com/n0pxHo4.png",
+        Regex("record\\s*news") to "https://images.pluto.tv/channels/6102e04e9ab1db0007a980a1/colorLogoPNG.png",
+        Regex("conectv") to "https://i.imgur.com/XN6jjMR.png",
         Regex("espn.*deportes") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
         Regex("espn.*8|the\\s*ocho") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
         Regex("espn\\s*2") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
         Regex("espn\\s*3") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
         Regex("espn\\s*4|espnu|\\bespn\\b") to "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/ESPN_wordmark.svg/512px-ESPN_wordmark.svg.png",
-        Regex("fox\\s*sports|fox\\s*deportes|\\bfs[12]\\b") to "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/Fox_Sports_logo.svg/512px-Fox_Sports_logo.svg.png",
+        Regex("fox\\s*deportes") to "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3b/FOX_Deportes_logo.png/960px-FOX_Deportes_logo.png",
+        Regex("fox\\s*sports|\\bfs[12]\\b") to "https://i.imgur.com/FhMQrJk.png",
         Regex("fox\\s*news") to "https://upload.wikimedia.org/wikipedia/commons/thumb/6/67/Fox_News_Channel_logo.svg/512px-Fox_News_Channel_logo.svg.png",
         Regex("fox\\s*weather") to "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e4/Fox_Weather_logo.svg/512px-Fox_Weather_logo.svg.png",
-        Regex("livenow.*fox|fox\\s*soul|fox\\s*business|\\bfox\\b") to "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Fox_Broadcasting_Company_logo_%282019%29.svg/512px-Fox_Broadcasting_Company_logo_%282019%29.svg.png",
+        Regex("livenow.*fox|fox\\s*soul|fox\\s*business|\\bfox\\b") to "https://i.imgur.com/FhMQrJk.png",
         Regex("france\\s*24") to "https://xstreamcp-assets-msp.streamready.in/assets/LIVETV/LIVECHANNEL/LIVETV_LIVETVCHANNEL_FRANCE_24/images/LOGO_HD/image.png",
         Regex("\\bdw\\b") to "https://i.imgur.com/8MRNFb9.png",
-        Regex("nasa|espacio\\s*&\\s*ciencia") to "https://i.imgur.com/9rB4VZy.png",
+        Regex("nasa|espacio\\s*&\\s*ciencia|ciencia\\s*&\\s*espacio") to "https://i.imgur.com/9rB4VZy.png",
         Regex("señal\\s*colombia|senal\\s*colombia") to "https://i.imgur.com/Y9x16vl.png",
         Regex("canal\\s*26") to "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Canal_26_logo_%282022%29.svg/500px-Canal_26_logo_%282022%29.svg.png",
         Regex("adn\\s*40") to "https://i.imgur.com/Og17U9N.png",
@@ -219,12 +268,21 @@ object ChannelLogoResolver {
         if (existing != null) return existing
         exactLogoUrlsById[channel.id]?.let { return it }
         val lower = channel.name.lowercase()
-        return keywordLogoRules.firstOrNull { (pattern, _) -> pattern.containsMatchIn(lower) }?.second
+        keywordLookupCache[lower]?.let { cached ->
+            return cached.ifEmpty { null }
+        }
+        val matched = keywordLogoRules.firstOrNull { (pattern, _) -> pattern.containsMatchIn(lower) }?.second
+        if (keywordLookupCache.size < 1_500) {
+            keywordLookupCache[lower] = matched ?: NO_LOGO_SENTINEL
+        }
+        return matched
     }
 
     fun enrichChannel(channel: TvChannel): TvChannel {
+        val existing = channel.logoUrl
+        if (!existing.isNullOrBlank() && existing.startsWith("http")) return channel
         val resolvedUrl = resolveLogoUrl(channel)
-        return if (resolvedUrl != channel.logoUrl) {
+        return if (resolvedUrl != existing) {
             channel.copy(logoUrl = resolvedUrl)
         } else {
             channel
@@ -283,6 +341,42 @@ object ChannelLogoResolver {
                 primaryColorHex = 0xFF0F766E,
                 secondaryColorHex = 0xFF2DD4BF
             )
+            "tv3" in nameLower || idLower == "ch_es_tv3_futbol" -> ChannelBrandBadgeSpec(
+                monogram = "TV3",
+                sublabel = "LALIGA",
+                primaryColorHex = 0xFFDC2626,
+                secondaryColorHex = 0xFFF59E0B
+            )
+            "etb" in nameLower || idLower == "ch_es_etb1_deportes" -> ChannelBrandBadgeSpec(
+                monogram = "ETB 1",
+                sublabel = "EITB",
+                primaryColorHex = 0xFF0284C7,
+                secondaryColorHex = 0xFF10B981
+            )
+            "canal sur" in nameLower || idLower == "ch_es_canal_sur_futbol" -> ChannelBrandBadgeSpec(
+                monogram = "C.SUR",
+                sublabel = "MÁLAGA/ES",
+                primaryColorHex = 0xFF059669,
+                secondaryColorHex = 0xFFFACC15
+            )
+            "tvg" in nameLower || idLower == "ch_es_tvg_eventos" -> ChannelBrandBadgeSpec(
+                monogram = "TVG",
+                sublabel = "GALICIA",
+                primaryColorHex = 0xFF0369A1,
+                secondaryColorHex = 0xFF38BDF8
+            )
+            "morethansports" in nameLower || idLower == "ch_eu_morethansports" -> ChannelBrandBadgeSpec(
+                monogram = "MTS",
+                sublabel = "EU SPORT",
+                primaryColorHex = 0xFF1E3A8A,
+                secondaryColorHex = 0xFF22D3EE
+            )
+            "stadium" in nameLower || idLower == "ch_us_stadium_sports" -> ChannelBrandBadgeSpec(
+                monogram = "STADIUM",
+                sublabel = "SPORTS",
+                primaryColorHex = 0xFF0F172A,
+                secondaryColorHex = 0xFF38BDF8
+            )
             "gol play" in nameLower -> ChannelBrandBadgeSpec(
                 monogram = "GOL",
                 sublabel = "PLAY",
@@ -316,6 +410,12 @@ object ChannelLogoResolver {
             )
             "azteca guate" in nameLower || idLower == "ch_gt_tv_azteca_guate" -> ChannelBrandBadgeSpec(
                 monogram = "AZTECA",
+                sublabel = "GUATE",
+                primaryColorHex = 0xFF0077B6,
+                secondaryColorHex = 0xFF38BDF8
+            )
+            "sas tv" in nameLower || idLower == "ch_gt_sas_tv" -> ChannelBrandBadgeSpec(
+                monogram = "SAS TV",
                 sublabel = "GUATE",
                 primaryColorHex = 0xFF0077B6,
                 secondaryColorHex = 0xFF38BDF8
@@ -362,6 +462,12 @@ object ChannelLogoResolver {
                 primaryColorHex = 0xFF1D4ED8,
                 secondaryColorHex = 0xFFDC2626
             )
+            "tn23" in nameLower || "todo noticias 23" in nameLower || idLower == "ch_gt_tn23" -> ChannelBrandBadgeSpec(
+                monogram = "TN23",
+                sublabel = "NOTICIAS",
+                primaryColorHex = 0xFF0077B6,
+                secondaryColorHex = 0xFFEF4444
+            )
             "noti7" in nameLower || "canal 7" in nameLower || idLower == "ch_gt_canal7_noti7" -> ChannelBrandBadgeSpec(
                 monogram = "NOTI 7",
                 sublabel = "GUATE",
@@ -376,6 +482,12 @@ object ChannelLogoResolver {
             )
             "multivisión" in nameLower || "multivision" in nameLower || idLower == "ch_gt_multivision_c3" -> ChannelBrandBadgeSpec(
                 monogram = "M3 GT",
+                sublabel = "NOTICIAS",
+                primaryColorHex = 0xFF0F766E,
+                secondaryColorHex = 0xFF38BDF8
+            )
+            "maxivisión" in nameLower || "maxivision" in nameLower || idLower == "ch_gt_maxivision" -> ChannelBrandBadgeSpec(
+                monogram = "MAXI TV",
                 sublabel = "NOTICIAS",
                 primaryColorHex = 0xFF0F766E,
                 secondaryColorHex = 0xFF38BDF8
@@ -470,6 +582,96 @@ object ChannelLogoResolver {
                 primaryColorHex = 0xFFCC1236,
                 secondaryColorHex = 0xFFFACC15
             )
+            "tyc sports" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "TyC",
+                sublabel = "SPORTS",
+                primaryColorHex = 0xFF005DAA,
+                secondaryColorHex = 0xFF38BDF8
+            )
+            "floracing" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "FLO",
+                sublabel = "RACING",
+                primaryColorHex = 0xFF111827,
+                secondaryColorHex = 0xFFEF4444
+            )
+            "swerve combat" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "SWERVE",
+                sublabel = "COMBAT",
+                primaryColorHex = 0xFF991B1B,
+                secondaryColorHex = 0xFFF59E0B
+            )
+            "roku sports" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "ROKU",
+                sublabel = "SPORTS",
+                primaryColorHex = 0xFF5B21B6,
+                secondaryColorHex = 0xFFA855F7
+            )
+            "yahoo" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "Y!",
+                sublabel = "SPORTS",
+                primaryColorHex = 0xFF6001D2,
+                secondaryColorHex = 0xFFC084FC
+            )
+            "space series" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "SPACE",
+                sublabel = "SERIES",
+                primaryColorHex = 0xFF0F172A,
+                secondaryColorHex = 0xFF00D4FF
+            )
+            "universal action" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "UNI",
+                sublabel = "ACTION",
+                primaryColorHex = 0xFFB91C1C,
+                secondaryColorHex = 0xFFF97316
+            )
+            "azteca internacional" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "AZT",
+                sublabel = "INTL HD",
+                primaryColorHex = 0xFF0077B6,
+                secondaryColorHex = 0xFF38BDF8
+            )
+            "estrella news" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "EST",
+                sublabel = "NEWS",
+                primaryColorHex = 0xFFDC2626,
+                secondaryColorHex = 0xFF1D4ED8
+            )
+            "telemundo" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "TMD",
+                sublabel = "AHORA",
+                primaryColorHex = 0xFF0284C7,
+                secondaryColorHex = 0xFFEF4444
+            )
+            "veja" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "VEJA+",
+                sublabel = "BRASIL",
+                primaryColorHex = 0xFFB91C1C,
+                secondaryColorHex = 0xFF111827
+            )
+            "record news" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "REC",
+                sublabel = "NEWS BR",
+                primaryColorHex = 0xFF1D4ED8,
+                secondaryColorHex = 0xFF22C55E
+            )
+            "conectv" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "CNTV",
+                sublabel = "BRASIL",
+                primaryColorHex = 0xFF059669,
+                secondaryColorHex = 0xFFFACC15
+            )
+            "cindie" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "CINDIE",
+                sublabel = "CINE",
+                primaryColorHex = 0xFF7C3AED,
+                secondaryColorHex = 0xFFEC4899
+            )
+            "esportes" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "PLUTO",
+                sublabel = "ESPORTES",
+                primaryColorHex = 0xFF059669,
+                secondaryColorHex = 0xFFFACC15
+            )
             "dw " in nameLower || nameLower.startsWith("dw") -> ChannelBrandBadgeSpec(
                 monogram = "DW",
                 sublabel = "NEWS",
@@ -482,9 +684,9 @@ object ChannelLogoResolver {
                 primaryColorHex = 0xFF00A7E1,
                 secondaryColorHex = 0xFF0284C7
             )
-            "nasa" in nameLower || "espacio" in nameLower -> ChannelBrandBadgeSpec(
-                monogram = "NASA",
-                sublabel = "LIVE TV",
+            "nasa" in nameLower || "espacio" in nameLower || "ciencia & espacio" in nameLower -> ChannelBrandBadgeSpec(
+                monogram = "SCI",
+                sublabel = "ESPACIO",
                 primaryColorHex = 0xFF0B3D91,
                 secondaryColorHex = 0xFFFC3D21
             )
@@ -573,9 +775,9 @@ object ChannelLogoResolver {
             )
             else -> {
                 val words = channel.name
-                    .replace(Regex("\\([^)]*\\)"), " ")
+                    .replace(parenCleanupRegex, " ")
                     .trim()
-                    .split(Regex("[\\s•:/\\-]+"))
+                    .split(badgeWordSplitRegex)
                     .filter { it.isNotBlank() && it.any(Char::isLetterOrDigit) }
                 val monogram = when {
                     words.size >= 2 -> "${words[0].take(2)}${words[1].take(1)}".uppercase()

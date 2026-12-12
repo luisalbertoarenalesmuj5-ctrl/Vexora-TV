@@ -726,7 +726,7 @@ fun LiveTvScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Real Madrid TV, Top Barça, Teledeporte RTVE, Esport3, Betis y Vinx",
+                            text = "Real Madrid TV, Top Barça, TV3 HD, Canal Sur, ETB 1, Teledeporte",
                             style = MaterialTheme.typography.labelSmall,
                             color = VexoraAmber,
                             maxLines = 2,
@@ -1278,6 +1278,7 @@ fun LiveTvScreen(
                     maxWidth >= 600.dp -> 2
                     else -> 1
                 }
+                val uniqueChannels = remember(channels) { channels.distinctBy { it.id } }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -1285,7 +1286,11 @@ fun LiveTvScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(channels.distinctBy { it.id }, key = { it.id }) { channel ->
+                    items(
+                        items = uniqueChannels,
+                        key = { it.id },
+                        contentType = { "channel_card" }
+                    ) { channel ->
                         ChannelCard(
                             channel = channel,
                             isFavorite = uiState.favoriteIds.contains(channel.id),

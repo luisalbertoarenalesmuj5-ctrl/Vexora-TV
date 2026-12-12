@@ -68,7 +68,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.graphics.Bitmap
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.data.remote.AppUpdateCheckResult
 import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdateUiState
@@ -177,6 +181,17 @@ fun HomeScreen(
             activeChannels
         }
     }
+    val top10Series = remember(activeSeries) { activeSeries.distinctBy { it.id }.take(10) }
+    val watchHistoryUnique = remember(uiState.watchHistory) { uiState.watchHistory.distinctBy { it.itemId }.take(8) }
+    val guatemalaRailChannels = remember(uiState.guatemalaChannels) { uiState.guatemalaChannels.distinctBy { it.id }.take(20) }
+    val usaRailChannels = remember(uiState.usaChannels) { uiState.usaChannels.distinctBy { it.id }.take(12) }
+    val espnRailChannels = remember(uiState.espnProChannels) { uiState.espnProChannels.distinctBy { it.id }.take(12) }
+    val laLigaAndChampionsRail = remember(uiState.spanishLeagueChannels, uiState.championsLeagueChannels) {
+        (uiState.spanishLeagueChannels + uiState.championsLeagueChannels).distinctBy { it.id }.take(14)
+    }
+    val footballRailChannels = remember(uiState.footballLeaguesChannels) { uiState.footballLeaguesChannels.distinctBy { it.id }.take(14) }
+    val horrorAndSeriesRail = remember(uiState.horrorAndSeriesLiveChannels) { uiState.horrorAndSeriesLiveChannels.distinctBy { it.id }.take(14) }
+    val generalRailChannels = remember(generalActiveChannels) { generalActiveChannels.distinctBy { it.id }.take(14) }
 
     Box(
         modifier = modifier
@@ -215,6 +230,7 @@ fun HomeScreen(
                                     .fillMaxSize()
                                     .clickable { onOpenSeries(featured) }
                             ) {
+                                val context = LocalContext.current
                                 Image(
                                     painter = painterResource(id = featured.bannerResId),
                                     contentDescription = featured.title,
@@ -222,8 +238,16 @@ fun HomeScreen(
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 if (!featured.bannerUrl.isNullOrBlank()) {
+                                    val bannerRequest = remember(featured.bannerUrl, context) {
+                                        ImageRequest.Builder(context)
+                                            .data(featured.bannerUrl)
+                                            .size(720, 420)
+                                            .precision(Precision.INEXACT)
+                                            .bitmapConfig(Bitmap.Config.RGB_565)
+                                            .build()
+                                    }
                                     AsyncImage(
-                                        model = featured.bannerUrl,
+                                        model = bannerRequest,
                                         contentDescription = featured.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
@@ -517,7 +541,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(uiState.watchHistory.distinctBy { it.itemId }.take(8), key = { it.itemId }) { item ->
+                        items(watchHistoryUnique, key = { it.itemId }, contentType = { "continue_card" }) { item ->
                             ContinueWatchingCard(
                                 progress = item,
                                 onClick = { onContinueWatchingClick(item) }
@@ -546,7 +570,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        itemsIndexed(activeSeries.distinctBy { it.id }.take(10), key = { _, s -> "top_${s.id}" }) { idx, series ->
+                        itemsIndexed(top10Series, key = { _, s -> "top_${s.id}" }, contentType = { _, _ -> "top_series_card" }) { idx, series ->
                             TopTrendingSeriesCard(
                                 rank = idx + 1,
                                 series = series,
@@ -728,7 +752,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(guatemalaChannels.distinctBy { it.id }.take(24), key = { "gt_${it.id}" }) { channel ->
+                        items(guatemalaRailChannels, key = { "gt_${it.id}" }, contentType = { "channel_tile" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }
@@ -809,7 +833,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(usaChannels.distinctBy { it.id }.take(12), key = { "us_${it.id}" }) { channel ->
+                        items(usaRailChannels, key = { "us_${it.id}" }, contentType = { "channel_tile" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }
@@ -865,7 +889,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(espnChannels.distinctBy { it.id }.take(12), key = { "espn_${it.id}" }) { channel ->
+                        items(espnRailChannels, key = { "espn_${it.id}" }, contentType = { "channel_tile" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }
@@ -877,9 +901,7 @@ fun HomeScreen(
         }
 
         // IPTV Solo Liga España y UEFA Champions League (sección separada)
-        val laLigaAndChampionsChannels = (uiState.spanishLeagueChannels + uiState.championsLeagueChannels)
-            .distinctBy { it.id }
-        if (laLigaAndChampionsChannels.isNotEmpty()) {
+        if (laLigaAndChampionsRail.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
@@ -947,7 +969,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(laLigaAndChampionsChannels.take(12), key = { "es_ucl_${it.id}" }) { channel ->
+                        items(laLigaAndChampionsRail, key = { "es_ucl_${it.id}" }, contentType = { "channel_tile" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }
@@ -1003,7 +1025,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(footballChannels.distinctBy { it.id }.take(16), key = { "foot_${it.id}" }) { channel ->
+                        items(footballRailChannels, key = { "foot_${it.id}" }, contentType = { "channel_tile" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }
@@ -1109,7 +1131,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(horrorAndSeriesChannels.distinctBy { it.id }.take(16), key = { "hs_${it.id}" }) { channel ->
+                        items(horrorAndSeriesRail, key = { "hs_${it.id}" }, contentType = { "channel_tile" }) { channel ->
                             CompactLiveChannelTile(
                                 channel = channel,
                                 onClick = { onPlayChannel(channel) }
@@ -1137,7 +1159,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(generalActiveChannels.distinctBy { it.id }.take(14), key = { it.id }) { channel ->
+                    items(generalRailChannels, key = { it.id }, contentType = { "channel_tile" }) { channel ->
                         CompactLiveChannelTile(
                             channel = channel,
                             onClick = { onPlayChannel(channel) }
@@ -1289,7 +1311,13 @@ private fun HomeUpdateAlertBanner(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                onClick = if (downloadState is AppUpdateDownloadState.Downloaded) {
+                    onDownloadClick
+                } else {
+                    onClick
+                }
+            )
             .testTag("home_update_banner"),
         shape = RoundedCornerShape(18.dp),
         color = ObsidianSurfaceElevated,
@@ -1363,7 +1391,7 @@ private fun HomeUpdateAlertBanner(
                             is AppUpdateDownloadState.Downloading ->
                                 "Descargando Vexora TV v${info.remoteVersionName}"
                             is AppUpdateDownloadState.Downloaded ->
-                                "Vexora TV v${downloadState.versionName} ya descargada"
+                                "Vexora TV v${downloadState.versionName} lista para instalar"
                             else -> "Nueva actualización en Vexora TV"
                         },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -1375,10 +1403,10 @@ private fun HomeUpdateAlertBanner(
                         text = when (downloadState) {
                             is AppUpdateDownloadState.Downloading -> {
                                 val pct = downloadState.progressFraction?.let { "${(it * 100).toInt()}%" } ?: "..."
-                                "Descarga directa en la app • $pct"
+                                "Descarga directa para instalar • $pct"
                             }
                             is AppUpdateDownloadState.Downloaded ->
-                                "Descarga única guardada en ${downloadState.savedLocationLabel}"
+                                "Toca Instalar para iniciar actualización automática"
                             is AppUpdateDownloadState.Error ->
                                 downloadState.message
                             else ->
@@ -1406,25 +1434,28 @@ private fun HomeUpdateAlertBanner(
                     is AppUpdateDownloadState.Downloaded -> {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF22C55E).copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, Color(0xFF22C55E)),
-                            modifier = Modifier.testTag("home_update_downloaded_badge")
+                            color = Color(0xFF22C55E),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onDownloadClick)
+                                .minimumInteractiveComponentSize()
+                                .testTag("home_update_install_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = Color(0xFF86EFAC),
+                                    imageVector = Icons.Filled.DownloadDone,
+                                    contentDescription = "Instalar actualización automáticamente",
+                                    tint = ObsidianBg,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
-                                    text = "Descargada",
+                                    text = "Instalar",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = Color(0xFF86EFAC)
+                                    color = ObsidianBg
                                 )
                             }
                         }
@@ -1446,12 +1477,12 @@ private fun HomeUpdateAlertBanner(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Download,
-                                    contentDescription = "Descargar actualización dentro de la app",
+                                    contentDescription = "Actualizar e instalar automáticamente dentro de la app",
                                     tint = ObsidianBg,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
-                                    text = "Descargar",
+                                    text = "Actualizar",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = ObsidianBg
                                 )
@@ -1573,11 +1604,12 @@ private fun SeriesRailSection(
             onActionClick = onActionClick,
             actionTestTag = actionTestTag
         )
+        val uniqueSeries = remember(seriesList) { seriesList.distinctBy { it.id }.take(12) }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(seriesList.distinctBy { it.id }.take(14), key = { "${keyPrefix}_${it.id}" }) { series ->
+            items(uniqueSeries, key = { "${keyPrefix}_${it.id}" }, contentType = { "series_card" }) { series ->
                 SeriesPosterCard(
                     series = series,
                     onClick = { onOpenSeries(series) },

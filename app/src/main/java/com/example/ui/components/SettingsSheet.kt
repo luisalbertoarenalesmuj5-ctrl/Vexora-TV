@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -733,16 +731,6 @@ private fun AppUpdateSectionCard(
 ) {
     val context = LocalContext.current
     var copiedSha by remember(updateState) { mutableStateOf(false) }
-    var pendingSaveFilePath by remember { mutableStateOf<String?>(null) }
-    val createApkLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
-    ) { targetUri ->
-        val path = pendingSaveFilePath
-        pendingSaveFilePath = null
-        if (targetUri != null && !path.isNullOrBlank()) {
-            onSaveDownloadedApkToUri(path, targetUri)
-        }
-    }
 
     val targetAccent = when (updateState) {
         is AppUpdateUiState.Checking -> VexoraCyan
@@ -1090,7 +1078,7 @@ private fun AppUpdateSectionCard(
                                                 )
                                             }
                                             Text(
-                                                text = "Descargando v${downloadState.versionName} dentro de la app… $downloadedMb$totalMb$pctText",
+                                                text = "Descargando v${downloadState.versionName} para instalar automáticamente… $downloadedMb$totalMb$pctText",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = VexoraCyan
                                             )
@@ -1121,72 +1109,48 @@ private fun AppUpdateSectionCard(
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                     Text(
-                                                        text = "Descarga única completada ✓ • ${downloadState.fileName}",
+                                                        text = "Lista para instalar ✓ • v${downloadState.versionName}",
                                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                                         color = VexoraCyan
                                                     )
                                                 }
                                                 Text(
-                                                    text = "Guardado en: ${downloadState.savedLocationLabel} (${downloadState.fileSizeLabel})",
+                                                    text = "Instalación directa dentro de Vexora TV (${downloadState.fileSizeLabel}) • Sin abrir archivos externos",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = TextPrimary
                                                 )
                                                 Text(
                                                     text = if (downloadState.sha256Verified) {
-                                                        "Firma SHA-256 verificada ✓ (${downloadState.sha256Short}) • Ya descargada: no se repetirá el aviso ni la descarga."
+                                                        "Firma SHA-256 verificada ✓ (${downloadState.sha256Short}) • Toca abajo si no se abrió el instalador."
                                                     } else {
-                                                        "SHA-256 local: ${downloadState.sha256Short} • Ya descargada: no se repetirá el aviso ni la descarga."
+                                                        "SHA-256 local: ${downloadState.sha256Short} • Toca abajo para iniciar el instalador."
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = TextSecondary
                                                 )
-                                                OutlinedButton(
-                                                    onClick = {},
-                                                    enabled = false,
+                                                Button(
+                                                    onClick = onDownloadUpdate,
+                                                    colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
                                                     shape = RoundedCornerShape(8.dp),
-                                                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.35f)),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .minimumInteractiveComponentSize()
-                                                        .testTag("settings_already_downloaded_button")
+                                                        .testTag("settings_install_update_button")
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Filled.Check,
+                                                        imageVector = Icons.Filled.SystemUpdate,
                                                         contentDescription = null,
-                                                        tint = VexoraCyan,
+                                                        tint = ObsidianBg,
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
-                                                        text = "Actualización v${downloadState.versionName} ya descargada ✓",
-                                                        color = VexoraCyan,
-                                                        fontWeight = FontWeight.SemiBold,
+                                                        text = "Instalar actualización v${downloadState.versionName} ahora",
+                                                        color = ObsidianBg,
+                                                        fontWeight = FontWeight.Bold,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
-                                                }
-                                                if (!downloadState.savedViaMediaStore) {
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            pendingSaveFilePath = downloadState.localFilePath
-                                                            createApkLauncher.launch(downloadState.fileName)
-                                                        },
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.7f)),
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .minimumInteractiveComponentSize()
-                                                            .testTag("settings_export_apk_button")
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Download,
-                                                            contentDescription = null,
-                                                            tint = VexoraCyan,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text("Guardar copia en Descargas", color = VexoraCyan)
-                                                    }
                                                 }
                                             }
                                         }
@@ -1215,7 +1179,7 @@ private fun AppUpdateSectionCard(
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = "Reintentar descarga v${info.remoteVersionName}",
+                                                text = "Reintentar actualizar e instalar v${info.remoteVersionName}",
                                                 color = ObsidianBg,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -1233,14 +1197,14 @@ private fun AppUpdateSectionCard(
                                                 .testTag("settings_download_update_button")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Download,
+                                                imageVector = Icons.Filled.SystemUpdate,
                                                 contentDescription = null,
                                                 tint = ObsidianBg,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = "Descargar actualización v${info.remoteVersionName} (${info.releaseSizeLabel})",
+                                                text = "Actualizar e instalar v${info.remoteVersionName} (${info.releaseSizeLabel})",
                                                 color = ObsidianBg,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
@@ -1353,7 +1317,7 @@ private fun AppUpdateSectionCard(
                 is AppUpdateUiState.Checking -> "Validando tag oficial y firma SHA-256"
                 is AppUpdateUiState.UpToDate -> "Última revisión: ${updateState.info.checkedAtLabel} • Sin cambios pendientes"
                 is AppUpdateUiState.UpdateAvailable -> if (downloadState is AppUpdateDownloadState.Downloaded) {
-                    "v${updateState.info.remoteVersionName} ya descargada • Comprobar versión más nueva"
+                    "v${updateState.info.remoteVersionName} lista para instalar • Comprobar versión más nueva"
                 } else {
                     "Actualización lista • ${updateState.info.remoteTag}"
                 }

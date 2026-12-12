@@ -305,4 +305,13 @@ class StreamResilienceEngineTest {
         assertTrue(catBackups.any { "worldtvgt" in it })
         assertTrue(catBackups.any { "soltvlive" in it })
     }
+
+    @Test
+    fun deadAndWeakStreamDetection_filtersPrunedHostsOnly() {
+        assertTrue(StreamResilienceEngine.isKnownDeadOrWeakStream("https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8"))
+        assertTrue(StreamResilienceEngine.isKnownDeadOrWeakStream("https://ch1-tva.duin.dev/live/azteca.m3u8"))
+        assertTrue(StreamResilienceEngine.isKnownDeadOrWeakStream("http://stream.oursnetworktv.com/live/gt.m3u8"))
+        org.junit.Assert.assertFalse(StreamResilienceEngine.isKnownDeadOrWeakStream("https://d1jzu95oc8fgt3.cloudfront.net/FOX_Sports.m3u8"))
+        org.junit.Assert.assertFalse(StreamResilienceEngine.isKnownDeadOrWeakStream("https://jmp2.uk/plu-5f32d2db0af67400077f29c4.m3u8"))
+    }
 }

@@ -20,6 +20,7 @@ object UpdateNotificationHelper {
 
     const val CHANNEL_ID = "vexora_updates"
     const val EXTRA_OPEN_UPDATES = "extra_open_updates"
+    const val EXTRA_AUTO_INSTALL_UPDATES = "extra_auto_install_updates"
     private const val NOTIFICATION_ID = 7001
     private const val NOTIFICATION_DOWNLOADED_ID = 7002
 
@@ -116,6 +117,7 @@ object UpdateNotificationHelper {
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_OPEN_UPDATES, true)
+            putExtra(EXTRA_AUTO_INSTALL_UPDATES, true)
         }
 
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -126,19 +128,24 @@ object UpdateNotificationHelper {
             pendingFlags
         )
 
-        val shortText = "Vexora TV v${downloaded.versionName} lista en ${downloaded.savedLocationLabel}"
+        val shortText = "Vexora TV v${downloaded.versionName} lista para instalar automáticamente"
         val expandedText =
-            "Descarga completada dentro de Vexora TV (${downloaded.fileSizeLabel}, SHA ${downloaded.sha256Short}). Guardado en ${downloaded.savedLocationLabel}."
+            "Paquete verificado (${downloaded.fileSizeLabel}, SHA ${downloaded.sha256Short}). Toca para instalar Vexora TV v${downloaded.versionName} sin abrir archivos."
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_vexora)
-            .setContentTitle("Actualización descargada en Vexora TV")
+            .setContentTitle("Actualización lista para instalar")
             .setContentText(shortText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
             .setContentIntent(contentPendingIntent)
+            .addAction(
+                R.drawable.ic_notification_vexora,
+                "Instalar ahora",
+                contentPendingIntent
+            )
             .build()
 
         return runCatching {

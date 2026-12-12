@@ -14,6 +14,30 @@ object CatalogDataSource {
     const val PUBLIC_SERIES_M3U_URL = "https://iptv-org.github.io/iptv/categories/series.m3u"
     const val PUBLIC_CLASSIC_M3U_URL = "https://iptv-org.github.io/iptv/categories/classic.m3u"
     const val PUBLIC_SPORTS_M3U_URL = "https://iptv-org.github.io/iptv/categories/sports.m3u"
+    const val PUBLIC_NEWS_M3U_URL = "https://iptv-org.github.io/iptv/categories/news.m3u"
+    const val PUBLIC_ENTERTAINMENT_M3U_URL = "https://iptv-org.github.io/iptv/categories/entertainment.m3u"
+    const val PUBLIC_KIDS_M3U_URL = "https://iptv-org.github.io/iptv/categories/kids.m3u"
+    const val PUBLIC_ANIMATION_M3U_URL = "https://iptv-org.github.io/iptv/categories/animation.m3u"
+    const val PUBLIC_COMEDY_M3U_URL = "https://iptv-org.github.io/iptv/categories/comedy.m3u"
+    const val PUBLIC_DOCUMENTARY_M3U_URL = "https://iptv-org.github.io/iptv/categories/documentary.m3u"
+    const val PUBLIC_MUSIC_M3U_URL = "https://iptv-org.github.io/iptv/categories/music.m3u"
+    const val PUBLIC_SCIENCE_M3U_URL = "https://iptv-org.github.io/iptv/categories/science.m3u"
+    const val PUBLIC_FAMILY_M3U_URL = "https://iptv-org.github.io/iptv/categories/family.m3u"
+    const val PUBLIC_GENERAL_M3U_URL = "https://iptv-org.github.io/iptv/categories/general.m3u"
+    const val PUBLIC_LIFESTYLE_M3U_URL = "https://iptv-org.github.io/iptv/categories/lifestyle.m3u"
+    const val PUBLIC_TRAVEL_M3U_URL = "https://iptv-org.github.io/iptv/categories/travel.m3u"
+    const val PUBLIC_CULTURE_M3U_URL = "https://iptv-org.github.io/iptv/categories/culture.m3u"
+    const val PUBLIC_EDUCATION_M3U_URL = "https://iptv-org.github.io/iptv/categories/education.m3u"
+    const val PUBLIC_COOKING_M3U_URL = "https://iptv-org.github.io/iptv/categories/cooking.m3u"
+    const val PUBLIC_WEATHER_M3U_URL = "https://iptv-org.github.io/iptv/categories/weather.m3u"
+    const val PUBLIC_AUTO_M3U_URL = "https://iptv-org.github.io/iptv/categories/auto.m3u"
+    const val PUBLIC_BUSINESS_M3U_URL = "https://iptv-org.github.io/iptv/categories/business.m3u"
+    const val PUBLIC_LEGISLATIVE_M3U_URL = "https://iptv-org.github.io/iptv/categories/legislative.m3u"
+    const val PUBLIC_OUTDOOR_M3U_URL = "https://iptv-org.github.io/iptv/categories/outdoor.m3u"
+    const val PUBLIC_RELAX_M3U_URL = "https://iptv-org.github.io/iptv/categories/relax.m3u"
+    const val PUBLIC_RELIGIOUS_M3U_URL = "https://iptv-org.github.io/iptv/categories/religious.m3u"
+    const val PUBLIC_SHOP_M3U_URL = "https://iptv-org.github.io/iptv/categories/shop.m3u"
+
     const val PUBLIC_SPAIN_M3U_URL = "https://iptv-org.github.io/iptv/countries/es.m3u"
     const val TDT_CHANNELS_SPAIN_M3U8_URL = "https://www.tdtchannels.com/lists/tv.m3u8"
     const val FREE_TV_SPAIN_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_spain.m3u8"
@@ -21,6 +45,7 @@ object CatalogDataSource {
     const val FREE_TV_GERMANY_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_germany.m3u8"
     const val FREE_TV_ITALY_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_italy.m3u8"
     const val FREE_TV_FRANCE_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_france.m3u8"
+    const val FREE_TV_JAPAN_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_japan.m3u8"
     const val PUBLIC_GUATEMALA_M3U_URL = "https://iptv-org.github.io/iptv/countries/gt.m3u"
     const val PUBLIC_USA_M3U_URL = "https://iptv-org.github.io/iptv/countries/us.m3u"
     const val PUBLIC_EL_SALVADOR_M3U_URL = "https://iptv-org.github.io/iptv/countries/sv.m3u"
@@ -28,8 +53,142 @@ object CatalogDataSource {
     const val PUBLIC_COSTA_RICA_M3U_URL = "https://iptv-org.github.io/iptv/countries/cr.m3u"
     const val PUBLIC_PANAMA_M3U_URL = "https://iptv-org.github.io/iptv/countries/pa.m3u"
     const val IPTV_ORG_INDEX_M3U_URL = "https://iptv-org.github.io/iptv/index.m3u"
+    const val IPTV_ORG_CATEGORY_M3U_URL = "https://iptv-org.github.io/iptv/index.category.m3u"
+    const val IPTV_ORG_COUNTRY_M3U_URL = "https://iptv-org.github.io/iptv/index.country.m3u"
+    const val IPTV_ORG_LANGUAGE_M3U_URL = "https://iptv-org.github.io/iptv/index.language.m3u"
     const val FREE_TV_IPTV_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"
     const val FREE_TV_USA_M3U_URL = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa.m3u8"
+    const val ACIPTV_TESTCHANNEL_M3U_URL = "https://aciptv.acvid.site/m3ulist/testchannel.m3u"
+    const val PUBLIC_BRAZIL_M3U_URL = "https://iptv-org.github.io/iptv/countries/br.m3u"
+    const val PUBLIC_PORTUGUESE_M3U_URL = "https://iptv-org.github.io/iptv/languages/por.m3u"
+
+    const val APSATTV_SAMSUNG_M3U_URL = "https://www.apsattv.com/ssungusa.m3u"
+    const val APSATTV_ROKU_M3U_URL = "https://www.apsattv.com/rok.m3u"
+    const val APSATTV_TUBI_M3U_URL = "https://www.apsattv.com/tubi.m3u"
+    const val APSATTV_LG_M3U_URL = "https://www.apsattv.com/lg.m3u"
+    const val APSATTV_VIZIO_M3U_URL = "https://www.apsattv.com/vizio.m3u"
+    const val APSATTV_RAKUTEN_M3U_URL = "https://www.apsattv.com/rakuten.m3u"
+    const val APSATTV_DISTRO_M3U_URL = "https://www.apsattv.com/distro.m3u"
+    const val APSATTV_LOCALNOW_M3U_URL = "https://www.apsattv.com/localnow.m3u"
+    const val APSATTV_XIAOMI_M3U_URL = "https://www.apsattv.com/xiaomi.m3u"
+    const val APSATTV_CINEVERSE_M3U_URL = "https://www.apsattv.com/cineverse.m3u"
+    const val APSATTV_FIRETV_M3U_URL = "https://www.apsattv.com/firetv.m3u"
+    const val APSATTV_REDBOX_M3U_URL = "https://www.apsattv.com/redbox.m3u"
+    const val APSATTV_KLOWD_M3U_URL = "https://www.apsattv.com/klowd.m3u"
+
+    private val aciptvPreferredGroups = setOf("Spanish", "Portuguese", "Undefined", "English")
+
+    val allPublicIptvFeeds: List<VexoraRepository.PublicFeedBatchItem> = listOf(
+        // 1. User-requested & Guatemala/Spain priority feeds
+        VexoraRepository.PublicFeedBatchItem("aciptv", ACIPTV_TESTCHANNEL_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español / Portugués / HD", 15_000, prioritizeSports = true, preferredGroups = aciptvPreferredGroups),
+        VexoraRepository.PublicFeedBatchItem("sports", PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial • HD", 5_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("br", PUBLIC_BRAZIL_M3U_URL, ChannelCategory.ENTERTAINMENT, "Portugués • Brasil", 5_000, prioritizeSports = true, forcedCountryCode = "br", forcedCountryLabel = "Brasil"),
+        VexoraRepository.PublicFeedBatchItem("por", PUBLIC_PORTUGUESE_M3U_URL, ChannelCategory.ENTERTAINMENT, "Portugués", 5_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("gt", PUBLIC_GUATEMALA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Guatemala", 2_000, prioritizeSports = true, forcedCountryCode = "gt", forcedCountryLabel = "Guatemala"),
+        VexoraRepository.PublicFeedBatchItem("free_tv_es", FREE_TV_SPAIN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV España • HD", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
+        VexoraRepository.PublicFeedBatchItem("tdt_es", TDT_CHANNELS_SPAIN_M3U8_URL, ChannelCategory.ENTERTAINMENT, "TDT España • HD", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
+        VexoraRepository.PublicFeedBatchItem("es_iptv", PUBLIC_SPAIN_M3U_URL, ChannelCategory.SPORTS, "España • IPTV ORG", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
+
+        // 2. Americas, LATAM, USA & Canada
+        VexoraRepository.PublicFeedBatchItem("us_iptv", PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 5_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("free_tv_usa", FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 2_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("spa", PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 5_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español • México", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "mx", forcedCountryLabel = "México"),
+        VexoraRepository.PublicFeedBatchItem("ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español • Argentina", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "ar", forcedCountryLabel = "Argentina"),
+        VexoraRepository.PublicFeedBatchItem("co", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.SPORTS, "Español • Colombia", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "co", forcedCountryLabel = "Colombia"),
+        VexoraRepository.PublicFeedBatchItem("pe", "https://iptv-org.github.io/iptv/countries/pe.m3u", ChannelCategory.SPORTS, "Español • Perú", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "pe", forcedCountryLabel = "Perú"),
+        VexoraRepository.PublicFeedBatchItem("cl", "https://iptv-org.github.io/iptv/countries/cl.m3u", ChannelCategory.SPORTS, "Español • Chile", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "cl", forcedCountryLabel = "Chile"),
+        VexoraRepository.PublicFeedBatchItem("ec", "https://iptv-org.github.io/iptv/countries/ec.m3u", ChannelCategory.ENTERTAINMENT, "Español • Ecuador", 1_500, prioritizeSports = true, forcedCountryCode = "ec", forcedCountryLabel = "Ecuador"),
+        VexoraRepository.PublicFeedBatchItem("uy", "https://iptv-org.github.io/iptv/countries/uy.m3u", ChannelCategory.ENTERTAINMENT, "Español • Uruguay", 1_500, prioritizeSports = true, forcedCountryCode = "uy", forcedCountryLabel = "Uruguay"),
+        VexoraRepository.PublicFeedBatchItem("ve", "https://iptv-org.github.io/iptv/countries/ve.m3u", ChannelCategory.ENTERTAINMENT, "Español • Venezuela", 1_500, prioritizeSports = true, forcedCountryCode = "ve", forcedCountryLabel = "Venezuela"),
+        VexoraRepository.PublicFeedBatchItem("bo", "https://iptv-org.github.io/iptv/countries/bo.m3u", ChannelCategory.ENTERTAINMENT, "Español • Bolivia", 1_500, prioritizeSports = true, forcedCountryCode = "bo", forcedCountryLabel = "Bolivia"),
+        VexoraRepository.PublicFeedBatchItem("py", "https://iptv-org.github.io/iptv/countries/py.m3u", ChannelCategory.ENTERTAINMENT, "Español • Paraguay", 1_500, prioritizeSports = true, forcedCountryCode = "py", forcedCountryLabel = "Paraguay"),
+        VexoraRepository.PublicFeedBatchItem("sv", PUBLIC_EL_SALVADOR_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • El Salvador", 1_000, prioritizeSports = true, forcedCountryCode = "sv", forcedCountryLabel = "El Salvador"),
+        VexoraRepository.PublicFeedBatchItem("hn", PUBLIC_HONDURAS_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Honduras", 1_000, prioritizeSports = true, forcedCountryCode = "hn", forcedCountryLabel = "Honduras"),
+        VexoraRepository.PublicFeedBatchItem("cr", PUBLIC_COSTA_RICA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Costa Rica", 1_000, prioritizeSports = true, forcedCountryCode = "cr", forcedCountryLabel = "Costa Rica"),
+        VexoraRepository.PublicFeedBatchItem("pa", PUBLIC_PANAMA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Panamá", 1_000, prioritizeSports = true, forcedCountryCode = "pa", forcedCountryLabel = "Panamá"),
+        VexoraRepository.PublicFeedBatchItem("ni", "https://iptv-org.github.io/iptv/countries/ni.m3u", ChannelCategory.ENTERTAINMENT, "Español • Nicaragua", 1_000, prioritizeSports = true, forcedCountryCode = "ni", forcedCountryLabel = "Nicaragua"),
+        VexoraRepository.PublicFeedBatchItem("do", "https://iptv-org.github.io/iptv/countries/do.m3u", ChannelCategory.ENTERTAINMENT, "Español • Rep. Dominicana", 1_000, prioritizeSports = true, forcedCountryCode = "do", forcedCountryLabel = "República Dominicana"),
+        VexoraRepository.PublicFeedBatchItem("cu", "https://iptv-org.github.io/iptv/countries/cu.m3u", ChannelCategory.ENTERTAINMENT, "Español • Cuba", 1_000, prioritizeSports = true, forcedCountryCode = "cu", forcedCountryLabel = "Cuba"),
+        VexoraRepository.PublicFeedBatchItem("pr", "https://iptv-org.github.io/iptv/countries/pr.m3u", ChannelCategory.ENTERTAINMENT, "Español • Puerto Rico", 1_000, prioritizeSports = true, forcedCountryCode = "pr", forcedCountryLabel = "Puerto Rico"),
+        VexoraRepository.PublicFeedBatchItem("ca", "https://iptv-org.github.io/iptv/countries/ca.m3u", ChannelCategory.ENTERTAINMENT, "Canadá", 2_000, prioritizeSports = true, forcedCountryCode = "ca", forcedCountryLabel = "Canadá"),
+
+        // 3. All IPTV-ORG Topic Categories
+        VexoraRepository.PublicFeedBatchItem("cat_movies", PUBLIC_MOVIES_M3U_URL, ChannelCategory.MOVIES, "Cine Internacional", 3_000, prioritizeCategory = ChannelCategory.HORROR),
+        VexoraRepository.PublicFeedBatchItem("cat_series", PUBLIC_SERIES_M3U_URL, ChannelCategory.SERIES, "Series TV", 3_000, prioritizeCategory = ChannelCategory.SERIES),
+        VexoraRepository.PublicFeedBatchItem("cat_classic", PUBLIC_CLASSIC_M3U_URL, ChannelCategory.SERIES, "Clásicos TV", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_news", PUBLIC_NEWS_M3U_URL, ChannelCategory.NEWS, "Noticias Mundial", 3_000),
+        VexoraRepository.PublicFeedBatchItem("cat_entertainment", PUBLIC_ENTERTAINMENT_M3U_URL, ChannelCategory.ENTERTAINMENT, "Entretenimiento", 3_000),
+        VexoraRepository.PublicFeedBatchItem("cat_kids", PUBLIC_KIDS_M3U_URL, ChannelCategory.ENTERTAINMENT, "Infantil", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_animation", PUBLIC_ANIMATION_M3U_URL, ChannelCategory.SERIES, "Animación", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_comedy", PUBLIC_COMEDY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Comedia", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_documentary", PUBLIC_DOCUMENTARY_M3U_URL, ChannelCategory.DOCUMENTARY, "Documentales", 3_000),
+        VexoraRepository.PublicFeedBatchItem("cat_music", PUBLIC_MUSIC_M3U_URL, ChannelCategory.MUSIC, "Música 24/7", 3_000),
+        VexoraRepository.PublicFeedBatchItem("cat_science", PUBLIC_SCIENCE_M3U_URL, ChannelCategory.DOCUMENTARY, "Ciencia y Espacio", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_family", PUBLIC_FAMILY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Familia", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_general", PUBLIC_GENERAL_M3U_URL, ChannelCategory.ENTERTAINMENT, "General", 3_000),
+        VexoraRepository.PublicFeedBatchItem("cat_lifestyle", PUBLIC_LIFESTYLE_M3U_URL, ChannelCategory.ENTERTAINMENT, "Estilo de vida", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_travel", PUBLIC_TRAVEL_M3U_URL, ChannelCategory.DOCUMENTARY, "Viajes", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_culture", PUBLIC_CULTURE_M3U_URL, ChannelCategory.DOCUMENTARY, "Cultura", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_education", PUBLIC_EDUCATION_M3U_URL, ChannelCategory.DOCUMENTARY, "Educación", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_cooking", PUBLIC_COOKING_M3U_URL, ChannelCategory.ENTERTAINMENT, "Cocina", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_weather", PUBLIC_WEATHER_M3U_URL, ChannelCategory.NEWS, "Clima", 1_500),
+        VexoraRepository.PublicFeedBatchItem("cat_auto", PUBLIC_AUTO_M3U_URL, ChannelCategory.SPORTS, "Motor y Autos", 1_500),
+        VexoraRepository.PublicFeedBatchItem("cat_business", PUBLIC_BUSINESS_M3U_URL, ChannelCategory.NEWS, "Negocios", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_legislative", PUBLIC_LEGISLATIVE_M3U_URL, ChannelCategory.NEWS, "Legislativo", 1_500),
+        VexoraRepository.PublicFeedBatchItem("cat_outdoor", PUBLIC_OUTDOOR_M3U_URL, ChannelCategory.SPORTS, "Aire libre", 1_500),
+        VexoraRepository.PublicFeedBatchItem("cat_relax", PUBLIC_RELAX_M3U_URL, ChannelCategory.MUSIC, "Relax", 1_500),
+        VexoraRepository.PublicFeedBatchItem("cat_religious", PUBLIC_RELIGIOUS_M3U_URL, ChannelCategory.ENTERTAINMENT, "Religioso / Fe", 2_000),
+        VexoraRepository.PublicFeedBatchItem("cat_shop", PUBLIC_SHOP_M3U_URL, ChannelCategory.ENTERTAINMENT, "Compras TV", 1_500),
+
+        // 4. Europe & Asia Countries + Free-TV Country Playlists
+        VexoraRepository.PublicFeedBatchItem("free_tv_uk", FREE_TV_UK_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Reino Unido", 1_500, prioritizeSports = true, forcedCountryCode = "uk", forcedCountryLabel = "Reino Unido"),
+        VexoraRepository.PublicFeedBatchItem("uk_iptv", "https://iptv-org.github.io/iptv/countries/uk.m3u", ChannelCategory.SPORTS, "Reino Unido", 2_000, prioritizeSports = true, forcedCountryCode = "uk", forcedCountryLabel = "Reino Unido"),
+        VexoraRepository.PublicFeedBatchItem("free_tv_de", FREE_TV_GERMANY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Alemania", 1_500, prioritizeSports = true, forcedCountryCode = "de", forcedCountryLabel = "Alemania"),
+        VexoraRepository.PublicFeedBatchItem("de_iptv", "https://iptv-org.github.io/iptv/countries/de.m3u", ChannelCategory.SPORTS, "Alemania", 2_000, prioritizeSports = true, forcedCountryCode = "de", forcedCountryLabel = "Alemania"),
+        VexoraRepository.PublicFeedBatchItem("free_tv_it", FREE_TV_ITALY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Italia", 1_500, prioritizeSports = true, forcedCountryCode = "it", forcedCountryLabel = "Italia"),
+        VexoraRepository.PublicFeedBatchItem("it_iptv", "https://iptv-org.github.io/iptv/countries/it.m3u", ChannelCategory.SPORTS, "Italia", 2_000, prioritizeSports = true, forcedCountryCode = "it", forcedCountryLabel = "Italia"),
+        VexoraRepository.PublicFeedBatchItem("free_tv_fr", FREE_TV_FRANCE_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Francia", 1_500, prioritizeSports = true, forcedCountryCode = "fr", forcedCountryLabel = "Francia"),
+        VexoraRepository.PublicFeedBatchItem("fr_iptv", "https://iptv-org.github.io/iptv/countries/fr.m3u", ChannelCategory.SPORTS, "Francia", 2_000, prioritizeSports = true, forcedCountryCode = "fr", forcedCountryLabel = "Francia"),
+        VexoraRepository.PublicFeedBatchItem("pt_iptv", "https://iptv-org.github.io/iptv/countries/pt.m3u", ChannelCategory.SPORTS, "Portugal", 1_500, prioritizeSports = true, forcedCountryCode = "pt", forcedCountryLabel = "Portugal"),
+        VexoraRepository.PublicFeedBatchItem("free_tv_jp", FREE_TV_JAPAN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV Japón", 1_500, prioritizeSports = true, forcedCountryCode = "jp", forcedCountryLabel = "Japón"),
+        VexoraRepository.PublicFeedBatchItem("jp_iptv", "https://iptv-org.github.io/iptv/countries/jp.m3u", ChannelCategory.ENTERTAINMENT, "Japón", 1_500, prioritizeSports = true, forcedCountryCode = "jp", forcedCountryLabel = "Japón"),
+        VexoraRepository.PublicFeedBatchItem("kr_iptv", "https://iptv-org.github.io/iptv/countries/kr.m3u", ChannelCategory.ENTERTAINMENT, "Corea del Sur", 1_500, prioritizeSports = true, forcedCountryCode = "kr", forcedCountryLabel = "Corea del Sur"),
+
+        // 5. Major World Languages
+        VexoraRepository.PublicFeedBatchItem("lang_eng", "https://iptv-org.github.io/iptv/languages/eng.m3u", ChannelCategory.ENTERTAINMENT, "Inglés", 5_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("lang_fra", "https://iptv-org.github.io/iptv/languages/fra.m3u", ChannelCategory.ENTERTAINMENT, "Francés", 3_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("lang_deu", "https://iptv-org.github.io/iptv/languages/deu.m3u", ChannelCategory.ENTERTAINMENT, "Alemán", 3_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("lang_ita", "https://iptv-org.github.io/iptv/languages/ita.m3u", ChannelCategory.ENTERTAINMENT, "Italiano", 3_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("lang_jpn", "https://iptv-org.github.io/iptv/languages/jpn.m3u", ChannelCategory.ENTERTAINMENT, "Japonés", 2_000),
+        VexoraRepository.PublicFeedBatchItem("lang_kor", "https://iptv-org.github.io/iptv/languages/kor.m3u", ChannelCategory.ENTERTAINMENT, "Coreano", 2_000),
+        VexoraRepository.PublicFeedBatchItem("lang_zho", "https://iptv-org.github.io/iptv/languages/zho.m3u", ChannelCategory.ENTERTAINMENT, "Chino", 2_000),
+        VexoraRepository.PublicFeedBatchItem("lang_ara", "https://iptv-org.github.io/iptv/languages/ara.m3u", ChannelCategory.ENTERTAINMENT, "Árabe", 2_000),
+        VexoraRepository.PublicFeedBatchItem("lang_hin", "https://iptv-org.github.io/iptv/languages/hin.m3u", ChannelCategory.ENTERTAINMENT, "Hindi", 2_000),
+        VexoraRepository.PublicFeedBatchItem("lang_rus", "https://iptv-org.github.io/iptv/languages/rus.m3u", ChannelCategory.ENTERTAINMENT, "Ruso", 2_000),
+
+        // 6. Legal Public FAST TV Playlists (Samsung, Roku, Tubi, LG, Vizio, Rakuten, Distro, etc.)
+        VexoraRepository.PublicFeedBatchItem("apsattv_samsung", APSATTV_SAMSUNG_M3U_URL, ChannelCategory.ENTERTAINMENT, "Samsung TV Plus FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("apsattv_roku", APSATTV_ROKU_M3U_URL, ChannelCategory.MOVIES, "Roku Channel FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("apsattv_tubi", APSATTV_TUBI_M3U_URL, ChannelCategory.MOVIES, "Tubi TV FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("apsattv_lg", APSATTV_LG_M3U_URL, ChannelCategory.ENTERTAINMENT, "LG Channels FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("apsattv_vizio", APSATTV_VIZIO_M3U_URL, ChannelCategory.ENTERTAINMENT, "Vizio WatchFree+ FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("apsattv_rakuten", APSATTV_RAKUTEN_M3U_URL, ChannelCategory.MOVIES, "Rakuten TV FAST", 4_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("apsattv_distro", APSATTV_DISTRO_M3U_URL, ChannelCategory.ENTERTAINMENT, "DistroTV FAST", 4_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("apsattv_localnow", APSATTV_LOCALNOW_M3U_URL, ChannelCategory.NEWS, "Local Now FAST", 4_000, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("apsattv_xiaomi", APSATTV_XIAOMI_M3U_URL, ChannelCategory.ENTERTAINMENT, "Xiaomi TV+ FAST", 4_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("apsattv_cineverse", APSATTV_CINEVERSE_M3U_URL, ChannelCategory.MOVIES, "Cineverse FAST", 3_000, prioritizeCategory = ChannelCategory.HORROR),
+        VexoraRepository.PublicFeedBatchItem("apsattv_firetv", APSATTV_FIRETV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Fire TV Channels FAST", 3_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("apsattv_redbox", APSATTV_REDBOX_M3U_URL, ChannelCategory.MOVIES, "Redbox Live FAST", 3_000, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("apsattv_klowd", APSATTV_KLOWD_M3U_URL, ChannelCategory.ENTERTAINMENT, "KlowdTV FAST", 3_000, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+
+        // 7. Full Global Master Indexes
+        VexoraRepository.PublicFeedBatchItem("free_tv_iptv", FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 5_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("iptv_org_main", IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Índice Global", 25_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("iptv_org_cat_idx", IPTV_ORG_CATEGORY_M3U_URL, ChannelCategory.ENTERTAINMENT, "IPTV ORG • Por Categoría", 25_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("iptv_org_country_idx", IPTV_ORG_COUNTRY_M3U_URL, ChannelCategory.ENTERTAINMENT, "IPTV ORG • Por País", 25_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("iptv_org_lang_idx", IPTV_ORG_LANGUAGE_M3U_URL, ChannelCategory.ENTERTAINMENT, "IPTV ORG • Por Idioma", 25_000, prioritizeSports = true)
+    )
 
     val curatedChannels: List<TvChannel> = (listOf(
         TvChannel(
@@ -112,13 +271,13 @@ object CatalogDataSource {
         TvChannel(
             id = "ch_nasa_cosmos",
             number = "301",
-            name = "Espacio & Ciencia TV",
+            name = "NASA / Ciencia & Espacio TV HD",
             category = ChannelCategory.DOCUMENTARY,
             country = "EE. UU. / Global",
             language = "Inglés / Multilingüe",
-            streamUrl = "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8",
-            fallbackStreamUrl = "https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8",
-            currentProgram = "Misiones orbitales, astronomía y Tierra en directo"
+            streamUrl = "https://jmp2.uk/plu-563a970aa1a1f7fe7c9daad7.m3u8",
+            fallbackStreamUrl = "https://lds-wonder-rakuten.amagi.tv/playlist.m3u8||https://jmp2.uk/plu-5f21ea08007a49000762d349.m3u8",
+            currentProgram = "Ciencia espacial, cosmos, astronomía y documentales HD 24/7"
         ),
         TvChannel(
             id = "ch_redbull",
