@@ -65,11 +65,15 @@ object ChannelDeduplicator {
 
     fun deduplicate(channels: List<TvChannel>): List<TvChannel> {
         if (channels.size <= 1) return channels
-        val seenUrls = HashSet<String>(channels.size * 2)
-        val resultIndexByName = HashMap<String, Int>(channels.size * 2)
+        val seenIds = HashSet<String>(channels.size)
+        val seenUrls = HashSet<String>(channels.size)
+        val resultIndexByName = HashMap<String, Int>(channels.size)
         val result = ArrayList<TvChannel>(channels.size)
 
         for (channel in channels) {
+            if (!seenIds.add(channel.id)) {
+                continue
+            }
             val urlKey = normalizeStreamUrl(channel.streamUrl)
             if (urlKey.isNotEmpty() && !seenUrls.add(urlKey)) {
                 continue

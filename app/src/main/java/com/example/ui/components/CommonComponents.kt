@@ -88,6 +88,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
+import com.example.R
 import com.example.data.ChannelBrandBadgeSpec
 import com.example.data.ChannelLogoResolver
 import com.example.model.CountryRegion
@@ -161,11 +162,14 @@ fun VexoraTopBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f)
         ) {
-            VexoraBrandMark(modifier = Modifier.size(34.dp))
+            VexoraBrandMark(modifier = Modifier.size(36.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "VEXORA TV",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    ),
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -176,8 +180,11 @@ fun VexoraTopBar(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = VexoraCyan.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f))
+                        color = VexoraCyan.copy(alpha = 0.16f),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            brush = Brush.horizontalGradient(listOf(VexoraCyan, VexoraViolet, VexoraAmber))
+                        )
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -193,10 +200,11 @@ fun VexoraTopBar(
                                 )
                             }
                             Text(
-                                text = if (isChristmas) "NAVIDAD PRO" else "PRO ULTRA",
+                                text = if (isChristmas) "NAVIDAD PRO" else "ULTRA PRO",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 9.5.sp
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 0.6.sp
                                 ),
                                 color = VexoraCyan,
                                 maxLines = 1,
@@ -321,8 +329,17 @@ fun VexoraTopBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (!userPhotoUrl.isNullOrBlank()) {
+                        val context = LocalContext.current
+                        val avatarRequest = remember(userPhotoUrl, context) {
+                            ImageRequest.Builder(context)
+                                .data(userPhotoUrl)
+                                .size(128, 128)
+                                .precision(Precision.INEXACT)
+                                .bitmapConfig(Bitmap.Config.RGB_565)
+                                .build()
+                        }
                         AsyncImage(
-                            model = userPhotoUrl,
+                            model = avatarRequest,
                             contentDescription = "Cuenta de usuario",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -545,8 +562,17 @@ fun AccountProfileDialog(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (!photoUrl.isNullOrBlank()) {
+                            val context = LocalContext.current
+                            val avatarRequest = remember(photoUrl, context) {
+                                ImageRequest.Builder(context)
+                                    .data(photoUrl)
+                                    .size(128, 128)
+                                    .precision(Precision.INEXACT)
+                                    .bitmapConfig(Bitmap.Config.RGB_565)
+                                    .build()
+                            }
                             AsyncImage(
-                                model = photoUrl,
+                                model = avatarRequest,
                                 contentDescription = displayName,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
@@ -732,45 +758,26 @@ private fun AccountStatPill(
 
 @Composable
 fun VexoraBrandMark(modifier: Modifier = Modifier) {
-    val isChristmas = LocalChristmasMode.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(11.dp),
-        color = ObsidianSurfaceElevated,
+        color = Color(0xFF040B1B),
         border = BorderStroke(
-            width = 1.2.dp,
+            width = 1.3.dp,
             brush = Brush.linearGradient(
-                if (isChristmas) listOf(VexoraCyan, VexoraViolet, VexoraAmber)
-                else listOf(VexoraCyan, VexoraViolet, VexoraAmber)
+                listOf(VexoraCyan, VexoraViolet, VexoraAmber)
             )
         )
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-            val vPath = Path().apply {
-                moveTo(size.width * 0.14f, size.height * 0.18f)
-                lineTo(size.width * 0.34f, size.height * 0.18f)
-                lineTo(size.width * 0.50f, size.height * 0.66f)
-                lineTo(size.width * 0.66f, size.height * 0.18f)
-                lineTo(size.width * 0.86f, size.height * 0.18f)
-                lineTo(size.width * 0.56f, size.height * 0.88f)
-                lineTo(size.width * 0.44f, size.height * 0.88f)
-                close()
-            }
-            drawPath(
-                path = vPath,
-                brush = Brush.linearGradient(listOf(VexoraCyan, VexoraViolet))
-            )
-            val playDot = Path().apply {
-                moveTo(size.width * 0.44f, size.height * 0.22f)
-                lineTo(size.width * 0.60f, size.height * 0.32f)
-                lineTo(size.width * 0.44f, size.height * 0.42f)
-                close()
-            }
-            drawPath(
-                path = playDot,
-                color = VexoraAmber
-            )
-        }
+        Image(
+            painter = painterResource(id = R.drawable.vexora_ultra_pro_icon),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(2.dp)
+                .clip(RoundedCornerShape(9.dp))
+        )
     }
 }
 
@@ -840,12 +847,12 @@ fun ChannelCard(
         shape = RoundedCornerShape(18.dp),
         color = ObsidianSurfaceElevated,
         border = BorderStroke(
-            width = 1.dp,
+            width = 1.15.dp,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    VexoraCyan.copy(alpha = 0.32f),
+                    VexoraCyan.copy(alpha = 0.46f),
                     DividerSubtle,
-                    VexoraViolet.copy(alpha = 0.28f)
+                    VexoraAmber.copy(alpha = 0.34f)
                 )
             )
         )
@@ -1216,12 +1223,12 @@ fun SeriesPosterCard(
         shape = RoundedCornerShape(18.dp),
         color = ObsidianSurface,
         border = BorderStroke(
-            width = 1.dp,
+            width = 1.15.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.18f),
+                    VexoraCyan.copy(alpha = 0.34f),
                     DividerSubtle,
-                    VexoraCyan.copy(alpha = 0.24f)
+                    VexoraAmber.copy(alpha = 0.28f)
                 )
             )
         )

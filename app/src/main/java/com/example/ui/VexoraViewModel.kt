@@ -121,11 +121,9 @@ data class VexoraUiState(
         channels
             .filter { isChampionsLeagueChannel(it) }
             .sortedWith(
-                compareByDescending<TvChannel> {
-                    val text = "${it.name} ${it.currentProgram}".lowercase()
-                    "champions" in text || "uefa" in text || "golazo" in text
-                }
-                    .thenByDescending { it.countryCode in setOf("es", "uk", "de", "it", "fr") }
+                compareByDescending<TvChannel> { ch ->
+                    hasNameOrProgramToken(ch, "champions", "uefa", "golazo")
+                }.thenByDescending { it.countryCode in EUROPEAN_FOOTBALL_CODES }
             )
     }
 
@@ -133,19 +131,12 @@ data class VexoraUiState(
         channels
             .filter { isGuatemalaChannel(it) }
             .sortedWith(
-                compareByDescending<TvChannel> {
-                    val text = "${it.name} ${it.currentProgram}".lowercase()
-                    "guatevisión" in text || "guatevision" in text || "noti7" in text
+                compareByDescending<TvChannel> { ch ->
+                    hasNameOrProgramToken(ch, "guatevisión", "guatevision", "noti7")
                 }
                     .thenByDescending { it.category == ChannelCategory.NEWS }
-                    .thenByDescending {
-                        val text = "${it.name} ${it.currentProgram}".lowercase()
-                        it.category == ChannelCategory.SPORTS ||
-                            "liga" in text ||
-                            "fútbol" in text ||
-                            "futbol" in text ||
-                            "azteca" in text ||
-                            "antigua sports" in text
+                    .thenByDescending { ch ->
+                        itIsGtSportsOrPriority(ch)
                     }
                     .thenByDescending { it.countryCode == "gt" }
             )
@@ -155,9 +146,8 @@ data class VexoraUiState(
         channels
             .filter { isUsaChannel(it) }
             .sortedWith(
-                compareByDescending<TvChannel> {
-                    val t = "${it.name} ${it.currentProgram}".lowercase()
-                    "fox sports" in t || "fox deportes" in t || "fox weather" in t || "espn" in t || "fs1" in t || "fs2" in t
+                compareByDescending<TvChannel> { ch ->
+                    hasNameOrProgramToken(ch, "fox sports", "fox deportes", "fox weather", "espn", "fs1", "fs2")
                 }
                     .thenByDescending { isUsaSportsChannel(it) }
                     .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
@@ -170,13 +160,12 @@ data class VexoraUiState(
             .filter { isEspnChannel(it) }
             .sortedWith(
                 compareByDescending<TvChannel> { it.streamUrl.startsWith("https://", ignoreCase = true) }
-                    .thenByDescending {
-                        val t = "${it.name} ${it.language}".lowercase()
-                        "deportes" in t || "español" in t || "espanol" in t || "latam" in t
+                    .thenByDescending { ch ->
+                        hasTokenIn(ch.name, "deportes", "español", "espanol", "latam") ||
+                            hasTokenIn(ch.language, "deportes", "español", "espanol", "latam")
                     }
-                    .thenByDescending {
-                        val t = it.name.lowercase()
-                        "ocho" in t || "espn 2" in t || "espn2" in t || "espn+" in t
+                    .thenByDescending { ch ->
+                        hasTokenIn(ch.name, "ocho", "espn 2", "espn2", "espn+")
                     }
             )
     }
@@ -205,7 +194,7 @@ data class VexoraUiState(
             .sortedWith(
                 compareByDescending<TvChannel> { it.category == ChannelCategory.HORROR }
                     .thenByDescending { it.category == ChannelCategory.SERIES }
-                    .thenByDescending { "español" in it.language.lowercase() }
+                    .thenByDescending { it.language.contains("español", ignoreCase = true) }
             )
     }
 
@@ -233,11 +222,11 @@ data class VexoraUiState(
             }
             ChannelCategory.SPORTS -> countryChannels
                 .filter {
-                    it.category == ChannelCategory.SPORTS ||
+                    (it.category == ChannelCategory.SPORTS ||
                         isSpanishLeagueChannel(it) ||
-                        isGuatemalaLeagueChannel(it)
+                        isGuatemalaLeagueChannel(it)) &&
+                        matchesFootballLeague(it, selectedLeague)
                 }
-                .filter { matchesFootballLeague(it, selectedLeague) }
                 .sortedWith(
                     compareByDescending<TvChannel> { isGuatemalaLeagueChannel(it) }
                         .thenByDescending { isSpanishLeagueChannel(it) }
@@ -247,164 +236,87 @@ data class VexoraUiState(
                 .filter { it.category == ChannelCategory.NEWS }
                 .sortedWith(
                     compareByDescending<TvChannel> { it.countryCode == "gt" }
-                        .thenByDescending {
-                            val t = "${it.name} ${it.currentProgram}".lowercase()
-                            "guatevisión" in t || "guatevision" in t || "noti7" in t
+                        .thenByDescending { ch ->
+                            hasNameOrProgramToken(ch, "guatevisión", "guatevision", "noti7")
                         }
-                        .thenByDescending { "español" in it.language.lowercase() }
+                        .thenByDescending { it.language.contains("español", ignoreCase = true) }
                 )
             else -> countryChannels.filter { it.category == selectedCategory }
         }
     }
 
+    private fun itIsGtSportsOrPriority(ch: TvChannel): Boolean =
+        ch.category == ChannelCategory.SPORTS ||
+            hasNameOrProgramToken(ch, "liga", "fútbol", "futbol", "azteca", "antigua sports")
+
     private fun isSpanishLeagueChannel(channel: TvChannel): Boolean {
-        val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
         if (channel.countryCode == "es" && (channel.category == ChannelCategory.SPORTS ||
-                "fútbol" in text || "futbol" in text || "laliga" in text ||
-                "copa del rey" in text || "deport" in text || "teledeporte" in text ||
-                "real madrid" in text || "barça" in text || "barca" in text ||
-                "betis" in text || "sevilla" in text || "málaga" in text || "malaga" in text ||
-                "tv3" in text || "etb" in text || "canal sur" in text || "tvg" in text ||
-                "gol play" in text || "esport3" in text || "vinx" in text || "la 1" in text)
+                channelHasAnyToken(channel, SPANISH_LEAGUE_ES_TOKENS))
         ) {
             return true
         }
-        return "laliga" in text ||
-            "fútbol español" in text ||
-            "futbol espanol" in text ||
-            "real madrid" in text ||
-            "top barça" in text ||
-            "top barca" in text ||
-            "fc barcelona" in text ||
-            "betis tv" in text ||
-            "sevilla fc" in text ||
-            "málaga cf" in text ||
-            "malaga cf" in text ||
-            "canal sur" in text ||
-            "tv3 hd" in text ||
-            "etb 1" in text ||
-            "tvg eventos" in text ||
-            "morethansports" in text ||
-            "vinx deportes" in text ||
-            "esport3" in text ||
-            "teledeporte" in text ||
-            "gol play" in text ||
-            "fifa+ españa" in text ||
-            "bein sports xtra en español" in text
+        return channelHasAnyToken(channel, SPANISH_LEAGUE_GLOBAL_TOKENS)
     }
 
     private fun isChampionsLeagueChannel(channel: TvChannel): Boolean {
-        val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
-        if ("champions" in text ||
-            "uefa" in text ||
-            "europa league" in text ||
-            "golazo" in text ||
-            "real madrid" in text ||
-            "top barça" in text ||
-            "top barca" in text ||
-            "fc barcelona" in text ||
-            "bein sports xtra" in text
-        ) {
+        if (channelHasAnyToken(channel, CHAMPIONS_TOKENS)) {
             return true
         }
-        return (channel.countryCode in setOf("es", "uk", "de", "it", "fr") &&
-            channel.category == ChannelCategory.SPORTS)
+        return channel.countryCode in EUROPEAN_FOOTBALL_CODES &&
+            channel.category == ChannelCategory.SPORTS
     }
 
     private fun isGuatemalaChannel(channel: TvChannel): Boolean {
         if (channel.countryCode == "gt") return true
-        if (channel.playlistId in setOf("pub_gt", "pub_gt_more", "pub_gt_sports_iptv", "iptv_org_gt", "country_gt")) {
-            return true
-        }
+        if (channel.playlistId in GT_PLAYLIST_IDS) return true
         if (channel.countryCode != "all" && channel.countryCode.isNotBlank()) return false
-        val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
-        return "guatemala" in text ||
-            "azteca guate" in text ||
-            "antigua sports" in text ||
-            "aurora media" in text
+        return channelHasAnyToken(channel, GUATEMALA_TOKENS)
     }
 
     private fun isUsaChannel(channel: TvChannel): Boolean {
         if (isGuatemalaChannel(channel)) return false
         if (channel.countryCode == "us") return true
-        if (channel.playlistId in setOf(
-                "pub_us_iptv",
-                "pub_free_tv_usa",
-                "pub_us_more",
-                "pub_free_tv_usa_more",
-                "pub_us_sports_iptv",
-                "pub_free_tv_us_sports",
-                "iptv_org_us",
-                "free_tv_usa",
-                "country_us"
-            )
-        ) {
-            return true
-        }
+        if (channel.playlistId in US_PLAYLIST_IDS) return true
         if (channel.countryCode != "all" && channel.countryCode.isNotBlank()) return false
-        val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
-        return "estados unidos" in text || "ee. uu." in text
+        return channelHasAnyToken(channel, USA_COUNTRY_TOKENS)
     }
 
     private fun isGuatemalaLeagueChannel(channel: TvChannel): Boolean {
-        val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
         if (channel.countryCode == "gt") return true
-        return "guatemala" in text ||
-            "liga nacional" in text ||
-            "antigua sports" in text ||
-            "azteca guate" in text ||
-            "centroamérica" in text ||
-            "centroamerica" in text
+        return channelHasAnyToken(channel, GUATEMALA_LEAGUE_TOKENS)
     }
 
-    private fun isEspnChannel(channel: TvChannel): Boolean {
-        val text = "${channel.id} ${channel.name} ${channel.currentProgram}".lowercase()
-        return "espn" in text || "the ocho" in text
-    }
+    private fun isEspnChannel(channel: TvChannel): Boolean =
+        channel.id.contains("espn", ignoreCase = true) ||
+            channel.id.contains("the ocho", ignoreCase = true) ||
+            channel.name.contains("espn", ignoreCase = true) ||
+            channel.name.contains("the ocho", ignoreCase = true) ||
+            channel.currentProgram.contains("espn", ignoreCase = true) ||
+            channel.currentProgram.contains("the ocho", ignoreCase = true)
 
     private fun isUsaSportsChannel(channel: TvChannel): Boolean {
-        val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
         if (channel.countryCode == "us" && channel.category == ChannelCategory.SPORTS) return true
-        return "estados unidos" in text ||
-            "ee. uu." in text ||
-            "mls" in text ||
-            "cbs sports" in text ||
-            "golazo" in text ||
-            "acc digital" in text ||
-            "stadium" in text ||
-            "the ocho" in text ||
-            "espn8" in text ||
-            "fox sports" in text ||
-            "fox deportes" in text ||
-            "fs1" in text ||
-            "fs2" in text ||
-            "roku sports" in text ||
-            "yahoo" in text ||
-            "floracing" in text ||
-            "swerve combat" in text ||
-            "bein sports xtra" in text
+        return channelHasAnyToken(channel, USA_SPORTS_TOKENS)
     }
 
     private fun matchesFootballLeague(channel: TvChannel, league: FootballLeagueFilter): Boolean {
-        if (league == FootballLeagueFilter.ALL) return true
-        val text = "${channel.name} ${channel.currentProgram} ${channel.country}".lowercase()
         return when (league) {
             FootballLeagueFilter.ALL -> true
             FootballLeagueFilter.LALIGA -> isSpanishLeagueChannel(channel) ||
-                "laliga" in text || "españa" in text
+                channelHasAnyToken(channel, LALIGA_TOKENS)
             FootballLeagueFilter.LIGA_GT -> isGuatemalaLeagueChannel(channel)
             FootballLeagueFilter.USA_SPORTS -> isUsaSportsChannel(channel)
             FootballLeagueFilter.CHAMPIONS -> isChampionsLeagueChannel(channel)
-            FootballLeagueFilter.PREMIER -> "premier" in text || "reino unido" in text ||
-                channel.countryCode == "uk" || "golazo" in text || "bein sports xtra" in text
-            FootballLeagueFilter.BUNDESLIGA -> "bundesliga" in text || "alemania" in text ||
-                channel.countryCode == "de" || "red bull" in text
-            FootballLeagueFilter.SERIE_A -> "serie a" in text || "calcio" in text ||
-                "italia" in text || channel.countryCode == "it" || "golazo" in text
-            FootballLeagueFilter.LIGUE_1 -> "ligue 1" in text || "francia" in text ||
-                channel.countryCode == "fr" || "bein sports xtra" in text
-            FootballLeagueFilter.LIGA_MX -> "liga mx" in text || "méxico" in text ||
-                "mexico" in text || channel.countryCode == "mx" || "claro sports" in text
+            FootballLeagueFilter.PREMIER -> channel.countryCode == "uk" ||
+                channelHasAnyToken(channel, PREMIER_TOKENS)
+            FootballLeagueFilter.BUNDESLIGA -> channel.countryCode == "de" ||
+                channelHasAnyToken(channel, BUNDESLIGA_TOKENS)
+            FootballLeagueFilter.SERIE_A -> channel.countryCode == "it" ||
+                channelHasAnyToken(channel, SERIE_A_TOKENS)
+            FootballLeagueFilter.LIGUE_1 -> channel.countryCode == "fr" ||
+                channelHasAnyToken(channel, LIGUE_1_TOKENS)
+            FootballLeagueFilter.LIGA_MX -> channel.countryCode == "mx" ||
+                channelHasAnyToken(channel, LIGA_MX_TOKENS)
         }
     }
 
@@ -417,25 +329,111 @@ data class VexoraUiState(
     }
 
     val searchMatchingChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
-        val q = searchQuery.trim().lowercase()
+        val q = searchQuery.trim()
         if (q.isEmpty()) return@lazy channels.take(6)
-        channels.filter {
-            it.name.lowercase().contains(q) ||
-                it.category.labelEs.lowercase().contains(q) ||
-                it.currentProgram.lowercase().contains(q) ||
-                it.country.lowercase().contains(q)
-        }
+        channels.asSequence()
+            .filter {
+                it.name.contains(q, ignoreCase = true) ||
+                    it.category.labelEs.contains(q, ignoreCase = true) ||
+                    it.currentProgram.contains(q, ignoreCase = true) ||
+                    it.country.contains(q, ignoreCase = true)
+            }
+            .take(150)
+            .toList()
     }
 
     val searchMatchingSeries: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
-        val q = searchQuery.trim().lowercase()
+        val q = searchQuery.trim()
         if (q.isEmpty()) return@lazy series
         series.filter {
-            it.title.lowercase().contains(q) ||
-                it.genre.labelEs.lowercase().contains(q) ||
-                it.synopsis.lowercase().contains(q) ||
-                it.creator.lowercase().contains(q) ||
-                it.episodes.any { ep -> ep.title.lowercase().contains(q) }
+            it.title.contains(q, ignoreCase = true) ||
+                it.genre.labelEs.contains(q, ignoreCase = true) ||
+                it.synopsis.contains(q, ignoreCase = true) ||
+                it.creator.contains(q, ignoreCase = true) ||
+                it.episodes.any { ep -> ep.title.contains(q, ignoreCase = true) }
+        }
+    }
+
+    private companion object {
+        val EUROPEAN_FOOTBALL_CODES = setOf("es", "uk", "de", "it", "fr")
+        val GT_PLAYLIST_IDS = setOf(
+            "pub_gt", "pub_gt_more", "pub_gt_sports_iptv", "iptv_org_gt", "country_gt"
+        )
+        val US_PLAYLIST_IDS = setOf(
+            "pub_us_iptv",
+            "pub_free_tv_usa",
+            "pub_us_more",
+            "pub_free_tv_usa_more",
+            "pub_us_sports_iptv",
+            "pub_free_tv_us_sports",
+            "iptv_org_us",
+            "free_tv_usa",
+            "country_us"
+        )
+
+        val SPANISH_LEAGUE_ES_TOKENS = arrayOf(
+            "fútbol", "futbol", "laliga", "copa del rey", "deport", "teledeporte",
+            "real madrid", "barça", "barca", "betis", "sevilla", "málaga", "malaga",
+            "tv3", "etb", "canal sur", "tvg", "gol play", "esport3", "vinx", "la 1"
+        )
+        val SPANISH_LEAGUE_GLOBAL_TOKENS = arrayOf(
+            "laliga", "fútbol español", "futbol espanol", "real madrid", "top barça",
+            "top barca", "fc barcelona", "betis tv", "sevilla fc", "málaga cf", "malaga cf",
+            "canal sur", "tv3 hd", "etb 1", "tvg eventos", "morethansports",
+            "vinx deportes", "esport3", "teledeporte", "gol play", "fifa+ españa",
+            "bein sports xtra en español"
+        )
+        val CHAMPIONS_TOKENS = arrayOf(
+            "champions", "uefa", "europa league", "golazo", "real madrid",
+            "top barça", "top barca", "fc barcelona", "bein sports xtra"
+        )
+        val GUATEMALA_TOKENS = arrayOf("guatemala", "azteca guate", "antigua sports", "aurora media")
+        val USA_COUNTRY_TOKENS = arrayOf("estados unidos", "ee. uu.")
+        val GUATEMALA_LEAGUE_TOKENS = arrayOf(
+            "guatemala", "liga nacional", "antigua sports", "azteca guate",
+            "centroamérica", "centroamerica"
+        )
+        val USA_SPORTS_TOKENS = arrayOf(
+            "estados unidos", "ee. uu.", "mls", "cbs sports", "golazo", "acc digital",
+            "stadium", "the ocho", "espn8", "fox sports", "fox deportes", "fs1", "fs2",
+            "roku sports", "yahoo", "floracing", "swerve combat", "bein sports xtra"
+        )
+        val LALIGA_TOKENS = arrayOf("laliga", "españa")
+        val PREMIER_TOKENS = arrayOf("premier", "reino unido", "golazo", "bein sports xtra")
+        val BUNDESLIGA_TOKENS = arrayOf("bundesliga", "alemania", "red bull")
+        val SERIE_A_TOKENS = arrayOf("serie a", "calcio", "italia", "golazo")
+        val LIGUE_1_TOKENS = arrayOf("ligue 1", "francia", "bein sports xtra")
+        val LIGA_MX_TOKENS = arrayOf("liga mx", "méxico", "mexico", "claro sports")
+
+        fun hasTokenIn(text: String, vararg tokens: String): Boolean {
+            if (text.isEmpty()) return false
+            for (token in tokens) {
+                if (text.contains(token, ignoreCase = true)) return true
+            }
+            return false
+        }
+
+        fun hasNameOrProgramToken(channel: TvChannel, vararg tokens: String): Boolean {
+            for (token in tokens) {
+                if (channel.name.contains(token, ignoreCase = true) ||
+                    channel.currentProgram.contains(token, ignoreCase = true)
+                ) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        fun channelHasAnyToken(channel: TvChannel, tokens: Array<String>): Boolean {
+            for (token in tokens) {
+                if (channel.name.contains(token, ignoreCase = true) ||
+                    channel.currentProgram.contains(token, ignoreCase = true) ||
+                    channel.country.contains(token, ignoreCase = true)
+                ) {
+                    return true
+                }
+            }
+            return false
         }
     }
 }
@@ -464,6 +462,7 @@ class VexoraViewModel(
     private val countryPageMap = ConcurrentHashMap<CountryRegion, Int>()
     private val preloadSemaphore = Semaphore(2)
     private var archiveSearchJob: Job? = null
+    private var preloadPublicChannelsJob: Job? = null
 
     private val bgExceptionHandler = CoroutineExceptionHandler { _, throwable ->
         if (throwable is CancellationException) throw throwable
@@ -490,12 +489,24 @@ class VexoraViewModel(
     }
 
     private fun preloadPublicChannels() {
-        val batches = CatalogDataSource.allPublicIptvFeeds.chunked(8)
-        safeLaunch {
-            batches.forEachIndexed { index, batch ->
+        preloadPublicChannelsJob?.cancel()
+        val allFeeds = CatalogDataSource.allPublicIptvFeeds
+        val priorityBatches = allFeeds.take(12).chunked(6)
+        val backgroundBatches = allFeeds.drop(12).chunked(12)
+        preloadPublicChannelsJob = safeLaunch {
+            priorityBatches.forEachIndexed { index, batch ->
                 repository.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = 60_000)
-                if (index < batches.lastIndex) {
-                    delay(150L)
+                if (index < priorityBatches.lastIndex) {
+                    delay(120L)
+                }
+            }
+            if (backgroundBatches.isNotEmpty()) {
+                delay(650L)
+                backgroundBatches.forEachIndexed { index, batch ->
+                    repository.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = 60_000)
+                    if (index < backgroundBatches.lastIndex) {
+                        delay(420L)
+                    }
                 }
             }
         }
@@ -1025,7 +1036,8 @@ class VexoraViewModel(
     }
 
     fun loadPublicSpanishChannels() {
-        safeLaunch {
+        preloadPublicChannelsJob?.cancel()
+        preloadPublicChannelsJob = safeLaunch {
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
             val batches = CatalogDataSource.allPublicIptvFeeds.chunked(8)
@@ -1035,7 +1047,7 @@ class VexoraViewModel(
                     maxPreloadedTotal = 60_000
                 )
                 if (index < batches.lastIndex) {
-                    delay(120L)
+                    delay(180L)
                 }
             }
             importState.value = if (addedTotal > 0) {

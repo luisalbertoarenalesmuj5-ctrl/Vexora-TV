@@ -83,6 +83,20 @@ private enum class SeriesSubFilter(val labelEs: String) {
     SCIFI_RETRO("Sci-Fi y Retro")
 }
 
+private val LATAM_ESPN_CODES = setOf("ar", "co", "mx", "pe", "cl", "gt")
+
+private fun chMatchesAny(ch: TvChannel, vararg tokens: String): Boolean {
+    for (token in tokens) {
+        if (ch.name.contains(token, ignoreCase = true) ||
+            ch.currentProgram.contains(token, ignoreCase = true) ||
+            ch.language.contains(token, ignoreCase = true)
+        ) {
+            return true
+        }
+    }
+    return false
+}
+
 private enum class UsaSubFilter(val labelEs: String) {
     ALL("Todo EE. UU."),
     SPORTS("Deportes y MLS"),
@@ -1179,56 +1193,66 @@ fun LiveTvScreen(
             seriesSubFilter,
             espnSubFilter
         ) {
-            when (uiState.selectedCategory) {
-                ChannelCategory.USA_IPTV -> uiState.filteredChannels.filter { ch ->
-                    val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
-                    when (usaSubFilter) {
-                        UsaSubFilter.ALL -> true
-                        UsaSubFilter.SPORTS -> ch.category == ChannelCategory.SPORTS ||
-                            "golazo" in text || "acc" in text || "fifa" in text ||
-                            "bein" in text || "mls" in text || "sport" in text || "stadium" in text
-                        UsaSubFilter.HORROR_MOVIES -> ch.category == ChannelCategory.HORROR ||
+            val source = uiState.filteredChannels
+            val filtered = when (uiState.selectedCategory) {
+                ChannelCategory.USA_IPTV -> when (usaSubFilter) {
+                    UsaSubFilter.ALL -> source
+                    UsaSubFilter.SPORTS -> source.filter { ch ->
+                        ch.category == ChannelCategory.SPORTS ||
+                            chMatchesAny(ch, "golazo", "acc", "fifa", "bein", "mls", "sport", "stadium")
+                    }
+                    UsaSubFilter.HORROR_MOVIES -> source.filter { ch ->
+                        ch.category == ChannelCategory.HORROR ||
                             ch.category == ChannelCategory.MOVIES ||
-                            "horror" in text || "terror" in text || "movie" in text ||
-                            "cine" in text || "cinema" in text || "fright" in text || "scream" in text
-                        UsaSubFilter.SERIES_NEWS -> ch.category == ChannelCategory.SERIES ||
+                            chMatchesAny(ch, "horror", "terror", "movie", "cine", "cinema", "fright", "scream")
+                    }
+                    UsaSubFilter.SERIES_NEWS -> source.filter { ch ->
+                        ch.category == ChannelCategory.SERIES ||
                             ch.category == ChannelCategory.NEWS ||
                             ch.category == ChannelCategory.DOCUMENTARY ||
-                            "news" in text || "noticia" in text || "series" in text || "pbs" in text || "nasa" in text
+                            chMatchesAny(ch, "news", "noticia", "series", "pbs", "nasa")
                     }
                 }
-                ChannelCategory.HORROR -> uiState.filteredChannels.filter { ch ->
-                    val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
-                    when (horrorSubFilter) {
-                        HorrorSubFilter.ALL -> true
-                        HorrorSubFilter.SPANISH -> "español" in text || "latam" in ch.country.lowercase() || "españa" in ch.country.lowercase()
-                        HorrorSubFilter.GORE_ZOMBIES -> "gore" in text || "zombi" in text || "ultratumba" in text || "xtrema" in text || "scream" in text || "fright" in text
-                        HorrorSubFilter.SUSPENSE_CRIME -> "suspens" in text || "crimen" in text || "psycho" in text || "thriller" in text || "mister" in text || "haunt" in text
+                ChannelCategory.HORROR -> when (horrorSubFilter) {
+                    HorrorSubFilter.ALL -> source
+                    HorrorSubFilter.SPANISH -> source.filter { ch ->
+                        chMatchesAny(ch, "español") ||
+                            ch.country.contains("latam", ignoreCase = true) ||
+                            ch.country.contains("españa", ignoreCase = true)
+                    }
+                    HorrorSubFilter.GORE_ZOMBIES -> source.filter { ch ->
+                        chMatchesAny(ch, "gore", "zombi", "ultratumba", "xtrema", "scream", "fright")
+                    }
+                    HorrorSubFilter.SUSPENSE_CRIME -> source.filter { ch ->
+                        chMatchesAny(ch, "suspens", "crimen", "psycho", "thriller", "mister", "haunt")
                     }
                 }
-                ChannelCategory.SERIES -> uiState.filteredChannels.filter { ch ->
-                    val text = "${ch.name} ${ch.currentProgram} ${ch.language}".lowercase()
-                    when (seriesSubFilter) {
-                        SeriesSubFilter.ALL -> true
-                        SeriesSubFilter.SPANISH -> "español" in text || "españa" in ch.country.lowercase()
-                        SeriesSubFilter.ACTION_CRIME -> "acción" in text || "accion" in text || "crimen" in text || "mister" in text || "midsomer" in text || "comisario" in text
-                        SeriesSubFilter.SCIFI_RETRO -> "sci-fi" in text || "scifi" in text || "retro" in text || "andromeda" in text || "k-drama" in text || "clásic" in text || "classic" in text
+                ChannelCategory.SERIES -> when (seriesSubFilter) {
+                    SeriesSubFilter.ALL -> source
+                    SeriesSubFilter.SPANISH -> source.filter { ch ->
+                        chMatchesAny(ch, "español") || ch.country.contains("españa", ignoreCase = true)
+                    }
+                    SeriesSubFilter.ACTION_CRIME -> source.filter { ch ->
+                        chMatchesAny(ch, "acción", "accion", "crimen", "mister", "midsomer", "comisario")
+                    }
+                    SeriesSubFilter.SCIFI_RETRO -> source.filter { ch ->
+                        chMatchesAny(ch, "sci-fi", "scifi", "retro", "andromeda", "k-drama", "clásic", "classic")
                     }
                 }
-                ChannelCategory.ESPN_PRO -> uiState.filteredChannels.filter { ch ->
-                    val text = "${ch.name} ${ch.currentProgram} ${ch.language} ${ch.country}".lowercase()
-                    when (espnSubFilter) {
-                        EspnSubFilter.ALL -> true
-                        EspnSubFilter.LATAM_ES -> "deportes" in text || "español" in text ||
-                            "espanol" in text || "latam" in text ||
-                            ch.countryCode in setOf("ar", "co", "mx", "pe", "cl", "gt")
-                        EspnSubFilter.USA_OCHO -> "ocho" in text || "espn8" in text ||
-                            "espn 2" in text || "espn2" in text ||
-                            "ee. uu." in text || "estados unidos" in text || ch.countryCode == "us"
+                ChannelCategory.ESPN_PRO -> when (espnSubFilter) {
+                    EspnSubFilter.ALL -> source
+                    EspnSubFilter.LATAM_ES -> source.filter { ch ->
+                        ch.countryCode in LATAM_ESPN_CODES ||
+                            chMatchesAny(ch, "deportes", "español", "espanol", "latam")
+                    }
+                    EspnSubFilter.USA_OCHO -> source.filter { ch ->
+                        ch.countryCode == "us" ||
+                            chMatchesAny(ch, "ocho", "espn8", "espn 2", "espn2", "ee. uu.", "estados unidos")
                     }
                 }
-                else -> uiState.filteredChannels
+                else -> source
             }
+            if (filtered.size <= 1) filtered else filtered.distinctBy { it.id }
         }
         val activeRegionText = when (uiState.selectedCategory) {
             ChannelCategory.GUATEMALA_IPTV -> "Guatemala Exclusivo"
@@ -1278,7 +1302,6 @@ fun LiveTvScreen(
                     maxWidth >= 600.dp -> 2
                     else -> 1
                 }
-                val uniqueChannels = remember(channels) { channels.distinctBy { it.id } }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -1287,7 +1310,7 @@ fun LiveTvScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(
-                        items = uniqueChannels,
+                        items = channels,
                         key = { it.id },
                         contentType = { "channel_card" }
                     ) { channel ->

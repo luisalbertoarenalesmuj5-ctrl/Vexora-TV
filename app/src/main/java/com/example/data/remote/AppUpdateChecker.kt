@@ -94,8 +94,11 @@ sealed interface AppUpdateDownloadState {
 
 class AppUpdateChecker(
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .dns(com.example.data.VexoraNetworkTuning.ipv4FirstDns)
+        .connectionPool(com.example.data.VexoraNetworkTuning.createWifiConnectionPool(4))
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .followRedirects(true)
         .build()
 ) {

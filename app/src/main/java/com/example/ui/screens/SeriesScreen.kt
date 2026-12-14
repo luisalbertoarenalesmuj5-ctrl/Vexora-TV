@@ -157,7 +157,9 @@ fun SeriesScreen(
                     style = MaterialTheme.typography.headlineMedium,
                     color = TextPrimary
                 )
-                val totalEps = displayedSeries.sumOf { it.episodes.size }
+                val totalEps = remember(displayedSeries) {
+                    displayedSeries.sumOf { it.episodes.size }
+                }
                 Text(
                     text = "$totalEps títulos listos • +${uiState.archiveTotalAvailable} en Archive.org",
                     style = MaterialTheme.typography.bodyMedium,
@@ -229,7 +231,7 @@ fun SeriesScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(SeriesGenre.entries) { genre ->
+                items(SeriesGenre.entries, key = { it.name }) { genre ->
                     val selected = uiState.selectedGenre == genre
                     FilterChip(
                         selected = selected,
@@ -338,17 +340,22 @@ fun SeriesScreen(
         }
 
         if (groupByGenreMode) {
-            val sourceSeries = if (onlyMarathonSeries) {
-                uiState.countrySeries.filter { it.episodes.size >= 5 }
-            } else {
-                uiState.countrySeries
-            }
-            val grouped = SeriesGenre.entries
-                .filter { it != SeriesGenre.ALL }
-                .mapNotNull { genre ->
-                    val matching = sourceSeries.filter { it.genre == genre }
-                    if (matching.isNotEmpty()) genre to matching else null
+            val grouped = remember(uiState.countrySeries, onlyMarathonSeries) {
+                val buckets = LinkedHashMap<SeriesGenre, ArrayList<TvSeries>>()
+                val seenPerGenre = LinkedHashMap<SeriesGenre, HashSet<String>>()
+                for (item in uiState.countrySeries) {
+                    if (item.genre == SeriesGenre.ALL) continue
+                    if (onlyMarathonSeries && item.episodes.size < 5) continue
+                    val seen = seenPerGenre.getOrPut(item.genre) { HashSet() }
+                    if (seen.add(item.id)) {
+                        buckets.getOrPut(item.genre) { ArrayList() }.add(item)
+                    }
                 }
+                SeriesGenre.entries.mapNotNull { genre ->
+                    val list = buckets[genre]
+                    if (list != null && list.isNotEmpty()) genre to list else null
+                }
+            }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -367,7 +374,7 @@ fun SeriesScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(list.distinctBy { it.id }, key = { "grp_${genre.name}_${it.id}" }) { series ->
+                            items(list, key = { "grp_${genre.name}_${it.id}" }, contentType = { "series_poster" }) { series ->
                                 SeriesPosterCard(
                                     series = series,
                                     onClick = { onOpenSeries(series) },
@@ -387,6 +394,9 @@ fun SeriesScreen(
                 }
             }
         } else {
+            val uniqueDisplayedSeries = remember(displayedSeries) {
+                if (displayedSeries.size <= 1) displayedSeries else displayedSeries.distinctBy { it.id }
+            }
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val columns = when {
                     maxWidth >= 900.dp -> 4
@@ -401,7 +411,7 @@ fun SeriesScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(displayedSeries.distinctBy { it.id }, key = { it.id }) { series ->
+                    items(uniqueDisplayedSeries, key = { it.id }, contentType = { "series_poster" }) { series ->
                         SeriesPosterCard(
                             series = series,
                             onClick = { onOpenSeries(series) }

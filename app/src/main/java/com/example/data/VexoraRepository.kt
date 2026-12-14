@@ -31,7 +31,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 
 class VexoraRepository(
@@ -44,6 +46,7 @@ class VexoraRepository(
     val curatedSeries: List<TvSeries> = CatalogDataSource.curatedSeries
 
     private val stateMutationMutex = Mutex()
+    private val feedFetchSemaphore = Semaphore(4)
     private val archiveSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
     private val resolvedCuratedFlow = MutableStateFlow<Map<String, List<com.example.model.Episode>>>(emptyMap())
     private val countryLiveChannelsFlow = MutableStateFlow<Map<String, List<TvChannel>>>(emptyMap())
@@ -97,37 +100,56 @@ class VexoraRepository(
         preloadedPublicChannelsFlow,
         extraMirrorsByCanonicalNameFlow
     ) { customEntities, countryMap, publicChannels, mirrorIndex ->
-        val countryChannels = countryMap.values.flatten()
-        val rawCombined = CatalogDataSource.curatedChannels +
-            countryChannels +
-            publicChannels +
-            customEntities.map { it.toDomain() }
+        val hasCountry = countryMap.isNotEmpty()
+        val hasCustom = customEntities.isNotEmpty()
         val hasMirrors = mirrorIndex.isNotEmpty()
-        val enriched = rawCombined.map { channel ->
-            val withLogo = ChannelLogoResolver.enrichChannel(channel)
-            if (!hasMirrors) {
-                withLogo
-            } else {
-                val canonical = ChannelDeduplicator.canonicalNameKey(withLogo.name)
+
+        val baseList: List<TvChannel> = if (!hasCountry && !hasCustom) {
+            ArrayList<TvChannel>(CatalogDataSource.curatedChannels.size + publicChannels.size).apply {
+                addAll(CatalogDataSource.curatedChannels)
+                addAll(publicChannels)
+            }
+        } else {
+            val countrySize = if (hasCountry) countryMap.values.sumOf { it.size } else 0
+            val merged = ArrayList<TvChannel>(
+                CatalogDataSource.curatedChannels.size + countrySize + publicChannels.size + customEntities.size
+            )
+            merged.addAll(CatalogDataSource.curatedChannels)
+            if (hasCountry) {
+                for (list in countryMap.values) merged.addAll(list)
+            }
+            merged.addAll(publicChannels)
+            if (hasCustom) {
+                for (entity in customEntities) {
+                    merged.add(ChannelLogoResolver.enrichChannel(entity.toDomain()))
+                }
+            }
+            ChannelDeduplicator.deduplicate(merged)
+        }
+
+        if (!hasMirrors) {
+            baseList
+        } else {
+            baseList.map { channel ->
+                val canonical = ChannelDeduplicator.canonicalNameKey(channel.name)
                 val extraMirrors = if (ChannelDeduplicator.isGenericPlaceholderName(canonical)) {
                     emptyList()
                 } else {
                     mirrorIndex[canonical].orEmpty()
                 }
                 if (extraMirrors.isEmpty()) {
-                    withLogo
+                    channel
                 } else {
-                    withLogo.copy(
+                    channel.copy(
                         fallbackStreamUrl = StreamResilienceEngine.mergeBackupUrls(
-                            primaryUrl = withLogo.streamUrl,
-                            existingFallback = withLogo.fallbackStreamUrl,
+                            primaryUrl = channel.streamUrl,
+                            existingFallback = channel.fallbackStreamUrl,
                             additionalUrls = extraMirrors
                         )
                     )
                 }
             }
-        }.distinctBy { it.id }
-        ChannelDeduplicator.deduplicate(enriched)
+        }
     }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -317,17 +339,19 @@ class VexoraRepository(
         val fetched = coroutineScope {
             specs.map { spec ->
                 async(Dispatchers.IO) {
-                    val parsed = fetcher.fetchAndParseWithMirrors(
-                        playlistId = "pub_${spec.feedKey}",
-                        url = spec.url,
-                        maxChannels = spec.maxChannels,
-                        skipGeoBlocked = false,
-                        prioritizeSports = spec.prioritizeSports,
-                        prioritizeCategory = spec.prioritizeCategory,
-                        skipWeakSignals = false,
-                        requireHttpsSignals = false,
-                        preferredGroups = spec.preferredGroups
-                    ).getOrNull() ?: return@async spec to null
+                    val parsed = feedFetchSemaphore.withPermit {
+                        fetcher.fetchAndParseWithMirrors(
+                            playlistId = "pub_${spec.feedKey}",
+                            url = spec.url,
+                            maxChannels = spec.maxChannels,
+                            skipGeoBlocked = false,
+                            prioritizeSports = spec.prioritizeSports,
+                            prioritizeCategory = spec.prioritizeCategory,
+                            skipWeakSignals = false,
+                            requireHttpsSignals = false,
+                            preferredGroups = spec.preferredGroups
+                        ).getOrNull()
+                    } ?: return@async spec to null
 
                     val sortedChannels = if (spec.verifySignalStrength && parsed.channels.isNotEmpty()) {
                         val verified = fetcher.filterVerifiedStrongSignals(
@@ -336,24 +360,24 @@ class VexoraRepository(
                             maxCandidatesToProbe = minOf(maxOf(spec.maxChannels + 20, 60), 90)
                         )
                         if (verified.isNotEmpty()) verified else parsed.channels
+                    } else if (parsed.channels.size > spec.maxChannels) {
+                        parsed.channels
+                            .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                            .take(spec.maxChannels)
                     } else {
-                        parsed.channels.sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                        parsed.channels
                     }
-                    spec to parsed.copy(channels = sortedChannels.take(spec.maxChannels))
+                    spec to parsed.copy(channels = sortedChannels)
                 }
             }.awaitAll()
         }
         return stateMutationMutex.withLock {
             val existingPreloaded = preloadedPublicChannelsFlow.value
-            val currentPool = CatalogDataSource.curatedChannels + existingPreloaded
-            val existingUrls = currentPool
-                .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
-                .filter { it.isNotEmpty() }
-                .toHashSet()
-            val existingNames = currentPool
-                .map { ChannelDeduplicator.canonicalNameKey(it.name) }
-                .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
-                .toHashSet()
+            val expectedCap = CatalogDataSource.curatedChannels.size + existingPreloaded.size
+            val existingUrls = HashSet<String>(expectedCap)
+            val existingNames = HashSet<String>(expectedCap)
+            collectExistingChannelKeys(CatalogDataSource.curatedChannels, existingUrls, existingNames)
+            collectExistingChannelKeys(existingPreloaded, existingUrls, existingNames)
 
             val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
             val newChannels = mutableListOf<TvChannel>()
@@ -416,7 +440,7 @@ class VexoraRepository(
             }
             if (newChannels.isNotEmpty()) {
                 preloadedPublicChannelsFlow.update { existing ->
-                    ChannelDeduplicator.deduplicate(existing + newChannels)
+                    existing + newChannels
                 }
             }
             newChannels.size
@@ -461,15 +485,12 @@ class VexoraRepository(
             }
             stateMutationMutex.withLock {
                 val parsed = resolvedChannels
-                val currentPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
-                val existingUrls = currentPool
-                    .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
-                    .filter { it.isNotEmpty() }
-                    .toHashSet()
-                val existingNames = currentPool
-                    .map { ChannelDeduplicator.canonicalNameKey(it.name) }
-                    .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
-                    .toHashSet()
+                val existingPreloaded = preloadedPublicChannelsFlow.value
+                val expectedCap = CatalogDataSource.curatedChannels.size + existingPreloaded.size
+                val existingUrls = HashSet<String>(expectedCap)
+                val existingNames = HashSet<String>(expectedCap)
+                collectExistingChannelKeys(CatalogDataSource.curatedChannels, existingUrls, existingNames)
+                collectExistingChannelKeys(existingPreloaded, existingUrls, existingNames)
 
                 val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
                 parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
@@ -770,15 +791,12 @@ class VexoraRepository(
             }
         ).mapCatching { parsedOutput ->
             val parsedChannels = parsedOutput.channels
-            val existingPool = CatalogDataSource.curatedChannels + preloadedPublicChannelsFlow.value
-            val existingUrls = existingPool
-                .map { ChannelDeduplicator.normalizeStreamUrl(it.streamUrl) }
-                .filter { it.isNotEmpty() }
-                .toHashSet()
-            val existingNames = existingPool
-                .map { ChannelDeduplicator.canonicalNameKey(it.name) }
-                .filter { !ChannelDeduplicator.isGenericPlaceholderName(it) }
-                .toHashSet()
+            val existingPreloaded = preloadedPublicChannelsFlow.value
+            val expectedCap = CatalogDataSource.curatedChannels.size + existingPreloaded.size
+            val existingUrls = HashSet<String>(expectedCap)
+            val existingNames = HashSet<String>(expectedCap)
+            collectExistingChannelKeys(CatalogDataSource.curatedChannels, existingUrls, existingNames)
+            collectExistingChannelKeys(existingPreloaded, existingUrls, existingNames)
 
             val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
             parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
@@ -892,6 +910,19 @@ class VexoraRepository(
                 }
             }
             current
+        }
+    }
+
+    private fun collectExistingChannelKeys(
+        source: List<TvChannel>,
+        existingUrls: HashSet<String>,
+        existingNames: HashSet<String>
+    ) {
+        for (channel in source) {
+            val urlKey = ChannelDeduplicator.normalizeStreamUrl(channel.streamUrl)
+            if (urlKey.isNotEmpty()) existingUrls.add(urlKey)
+            val nameKey = ChannelDeduplicator.canonicalNameKey(channel.name)
+            if (!ChannelDeduplicator.isGenericPlaceholderName(nameKey)) existingNames.add(nameKey)
         }
     }
 }

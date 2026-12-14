@@ -27,14 +27,18 @@ class M3uPlaylistFetcher {
         private const val MAX_SCANNED_CHANNELS_PRIORITY = 60_000
 
         private val sharedDispatcher = Dispatcher().apply {
-            maxRequests = 12
-            maxRequestsPerHost = 4
+            maxRequests = 16
+            maxRequestsPerHost = 6
         }
 
         private val sharedClient = OkHttpClient.Builder()
             .dispatcher(sharedDispatcher)
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(16, TimeUnit.SECONDS)
+            .dns(VexoraNetworkTuning.ipv4FirstDns)
+            .connectionPool(VexoraNetworkTuning.createWifiConnectionPool(10))
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(13, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .followRedirects(true)
             .build()
 
@@ -45,9 +49,11 @@ class M3uPlaylistFetcher {
 
         private val probeClient = OkHttpClient.Builder()
             .dispatcher(probeDispatcher)
-            .connectTimeout(1_800, TimeUnit.MILLISECONDS)
-            .readTimeout(2_000, TimeUnit.MILLISECONDS)
-            .callTimeout(2_800, TimeUnit.MILLISECONDS)
+            .dns(VexoraNetworkTuning.ipv4FirstDns)
+            .connectionPool(VexoraNetworkTuning.createWifiConnectionPool(6))
+            .connectTimeout(1_400, TimeUnit.MILLISECONDS)
+            .readTimeout(1_600, TimeUnit.MILLISECONDS)
+            .callTimeout(2_300, TimeUnit.MILLISECONDS)
             .followRedirects(true)
             .build()
 
@@ -361,13 +367,15 @@ class M3uPlaylistFetcher {
                 if (line.startsWith("http://", ignoreCase = true) ||
                     line.startsWith("https://", ignoreCase = true)
                 ) {
-                    val requestHeaders = StreamRequestHeaders(
-                        userAgent = pendingUserAgent,
-                        referrer = pendingReferrer,
-                        origin = pendingOrigin
-                    )
-                    if (!requestHeaders.isEmpty()) {
-                        StreamResilienceEngine.registerStreamHeaders(line, requestHeaders)
+                    if (pendingUserAgent != null || pendingReferrer != null || pendingOrigin != null) {
+                        val requestHeaders = StreamRequestHeaders(
+                            userAgent = pendingUserAgent,
+                            referrer = pendingReferrer,
+                            origin = pendingOrigin
+                        )
+                        if (!requestHeaders.isEmpty()) {
+                            StreamResilienceEngine.registerStreamHeaders(line, requestHeaders)
+                        }
                     }
                     val rawName = pendingName.orEmpty()
                     val isGeoBlocked = rawName.contains("[Geo-blocked]", ignoreCase = true)

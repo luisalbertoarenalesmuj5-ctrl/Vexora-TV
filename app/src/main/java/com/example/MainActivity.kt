@@ -924,10 +924,12 @@ fun VexoraTvApp(
                             val series = uiState.series.find { it.id == route.seriesId }
                                 ?: viewModel.getSeries(route.seriesId)
                             if (series != null) {
-                                val similar = uiState.series
-                                    .filter { it.id != series.id && it.genre == series.genre }
-                                    .ifEmpty { uiState.series.filter { it.id != series.id } }
-                                    .take(10)
+                                val similar = remember(series.id, uiState.series) {
+                                    uiState.series
+                                        .filter { it.id != series.id && it.genre == series.genre }
+                                        .ifEmpty { uiState.series.filter { it.id != series.id } }
+                                        .take(10)
+                                }
                                 SeriesDetailScreen(
                                     series = series,
                                     isFavorite = uiState.favoriteIds.contains(series.id),

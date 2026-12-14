@@ -567,7 +567,7 @@ class M3uParserTest {
     @Test
     fun allPublicIptvFeeds_includesEveryPublicIptvUrlWithoutDuplicates() {
         val feeds = CatalogDataSource.allPublicIptvFeeds
-        assertTrue("Expected at least 80 public IPTV feeds, got ${feeds.size}", feeds.size >= 80)
+        assertTrue("Expected at least 115 public IPTV feeds, got ${feeds.size}", feeds.size >= 115)
 
         val keys = feeds.map { it.feedKey }
         val urls = feeds.map { it.url }
@@ -609,9 +609,106 @@ class M3uParserTest {
             CatalogDataSource.APSATTV_CINEVERSE_M3U_URL,
             CatalogDataSource.APSATTV_FIRETV_M3U_URL,
             CatalogDataSource.APSATTV_REDBOX_M3U_URL,
-            CatalogDataSource.APSATTV_KLOWD_M3U_URL
+            CatalogDataSource.APSATTV_KLOWD_M3U_URL,
+            CatalogDataSource.APSATTV_PLUTO_M3U_URL,
+            CatalogDataSource.APSATTV_PLEX_M3U_URL,
+            CatalogDataSource.APSATTV_XUMO_M3U_URL,
+            CatalogDataSource.APSATTV_STIRR_M3U_URL,
+            CatalogDataSource.APSATTV_TCLPLUS_M3U_URL,
+            CatalogDataSource.APSATTV_TCL_M3U_URL,
+            CatalogDataSource.APSATTV_TABLO_M3U_URL,
+            CatalogDataSource.APSATTV_SSUNGSG_M3U_URL,
+            CatalogDataSource.APSATTV_SSUNGTH_M3U_URL,
+            CatalogDataSource.APSATTV_SSUNGPH_M3U_URL
         ).forEach { expectedUrl ->
             assertTrue("Missing public IPTV feed URL: $expectedUrl", urlSet.contains(expectedUrl))
         }
+    }
+
+    @Test
+    fun ultraCollection_containsHorrorActionMoviesAndSeriesWithValidStreams() {
+        val items = com.example.data.CatalogUltraCollection.extraItems
+        assertTrue("Expected at least 18 items in CatalogUltraCollection", items.size >= 18)
+
+        val ids = items.map { it.id }
+        assertEquals("CatalogUltraCollection IDs must be unique", ids.size, ids.toSet().size)
+
+        val actionItems = items.filter { it.genre == com.example.model.SeriesGenre.ACTION }
+        val horrorItems = items.filter { it.genre == com.example.model.SeriesGenre.HORROR }
+        val movieOrSciFiOrAnim = items.filter {
+            it.genre == com.example.model.SeriesGenre.MOVIES ||
+                it.genre == com.example.model.SeriesGenre.ANIMATION ||
+                it.genre == com.example.model.SeriesGenre.SCI_FI ||
+                it.genre == com.example.model.SeriesGenre.MYSTERY
+        }
+
+        assertTrue("Expected at least 6 action movies (1973+)", actionItems.size >= 6)
+        assertTrue("All action movies must be >= 1973", actionItems.all { it.year >= 1973 })
+        assertTrue("Expected at least 6 horror movies/series", horrorItems.size >= 6)
+        assertTrue("Expected movies, animation, sci-fi & mystery series", movieOrSciFiOrAnim.size >= 4)
+
+        val allSeriesIds = CatalogDataSource.curatedSeries.map { it.id }
+        assertEquals("All curatedSeries IDs must be unique", allSeriesIds.size, allSeriesIds.toSet().size)
+        assertTrue(allSeriesIds.toSet().containsAll(ids))
+
+        items.forEach { series ->
+            assertTrue("${series.id} must have episodes", series.episodes.isNotEmpty())
+            assertTrue("${series.id} must have creator", series.creator.isNotBlank())
+            series.episodes.forEach { ep ->
+                assertTrue("${ep.id} must use https://", ep.streamUrl.startsWith("https://"))
+            }
+        }
+    }
+
+    @Test
+    fun vexoraUiState_filtersAndSearchMatchAccurately() {
+        val state = com.example.ui.VexoraUiState(
+            searchQuery = "Shaolin"
+        )
+        assertTrue(state.spanishLeagueChannels.isNotEmpty())
+        assertTrue(state.guatemalaChannels.isNotEmpty())
+        assertTrue(state.usaChannels.isNotEmpty())
+        assertTrue(state.horrorAndSeriesLiveChannels.isNotEmpty())
+        assertTrue(
+            "Search for Shaolin should find new action movies",
+            state.searchMatchingSeries.any { it.id == "mov_ultra_heroes_east_1978" }
+        )
+        val horrorSearchState = com.example.ui.VexoraUiState(searchQuery = "Mesías")
+        assertTrue(
+            "Search for Mesías should find new horror movies",
+            horrorSearchState.searchMatchingSeries.any { it.id == "mov_ultra2_messiah_of_evil_1973" }
+        )
+    }
+
+    @Test
+    fun ultraWave2_containsVerifiedNewHorrorActionSciFiAndSeries() {
+        val wave2 = com.example.data.CatalogUltraWave2.extraItems
+        assertTrue("Expected at least 14 items in CatalogUltraWave2", wave2.size >= 14)
+
+        val ids = wave2.map { it.id }
+        assertEquals("CatalogUltraWave2 IDs must be unique", ids.size, ids.toSet().size)
+
+        val allIds = CatalogDataSource.curatedSeries.map { it.id }
+        assertEquals("All curatedSeries IDs must stay unique", allIds.size, allIds.toSet().size)
+        assertTrue(allIds.toSet().containsAll(ids))
+
+        wave2.forEach { series ->
+            assertTrue("${series.id} must have episodes", series.episodes.isNotEmpty())
+            assertTrue("${series.id} must have archiveIdentifier", !series.archiveIdentifier.isNullOrBlank())
+            series.episodes.forEach { ep ->
+                assertTrue("${ep.id} must use https://", ep.streamUrl.startsWith("https://"))
+            }
+        }
+    }
+
+    @Test
+    fun wifiIpv4FirstDnsOrdering_prioritizesIpv4BeforeIpv6() {
+        val v6 = java.net.InetAddress.getByName("2606:4700:4700::1111")
+        val v4 = java.net.InetAddress.getByName("1.1.1.1")
+        val v6b = java.net.InetAddress.getByName("2606:4700:4700::1001")
+        val v4b = java.net.InetAddress.getByName("1.0.0.1")
+
+        val ordered = com.example.data.VexoraNetworkTuning.orderAddressesIpv4First(listOf(v6, v4, v6b, v4b))
+        assertEquals(listOf(v4, v4b, v6, v6b), ordered)
     }
 }

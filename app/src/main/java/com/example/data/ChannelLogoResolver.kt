@@ -272,10 +272,14 @@ object ChannelLogoResolver {
             return cached.ifEmpty { null }
         }
         val matched = keywordLogoRules.firstOrNull { (pattern, _) -> pattern.containsMatchIn(lower) }?.second
-        if (keywordLookupCache.size < 1_500) {
+        if (keywordLookupCache.size < 1_000) {
             keywordLookupCache[lower] = matched ?: NO_LOGO_SENTINEL
         }
         return matched
+    }
+
+    fun trimCaches() {
+        keywordLookupCache.clear()
     }
 
     fun enrichChannel(channel: TvChannel): TvChannel {

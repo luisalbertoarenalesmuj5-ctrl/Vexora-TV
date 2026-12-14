@@ -14,6 +14,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.source.BehindLiveWindowException
+import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.example.model.ChannelCategory
@@ -471,25 +472,27 @@ object StreamResilienceEngine {
         isLowRamDevice: Boolean = false
     ): DefaultLoadControl {
         val minBufferMs = if (isLowRamDevice) {
-            if (isChannel) 5_500 else 8_000
+            if (isChannel) 3_500 else 5_500
         } else {
-            if (isChannel) 7_500 else 10_000
+            if (isChannel) 5_000 else 7_500
         }
         val maxBufferMs = if (isLowRamDevice) {
-            if (isChannel) 11_000 else 14_000
+            if (isChannel) 7_500 else 10_000
         } else {
-            if (isChannel) 16_000 else 20_000
+            if (isChannel) 11_000 else 15_000
         }
+        val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
         return DefaultLoadControl.Builder()
+            .setAllocator(allocator)
             .setBufferDurationsMs(
                 minBufferMs,
                 maxBufferMs,
-                if (isChannel) 750 else 1_100,
-                if (isChannel) 1_400 else 2_200
+                if (isChannel) 420 else 750,
+                if (isChannel) 900 else 1_400
             )
-            .setTargetBufferBytes(if (isLowRamDevice) 8 * 1024 * 1024 else 14 * 1024 * 1024)
+            .setTargetBufferBytes(if (isLowRamDevice) 4 * 1024 * 1024 else 8 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
-            .setBackBuffer(if (isLowRamDevice) 1_500 else 2_000, false)
+            .setBackBuffer(if (isLowRamDevice) 750 else 1_200, false)
             .build()
     }
 
@@ -509,8 +512,8 @@ object StreamResilienceEngine {
             DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)
                 .setKeepPostFor302Redirects(true)
-                .setConnectTimeoutMs(6_000)
-                .setReadTimeoutMs(9_000)
+                .setConnectTimeoutMs(4_500)
+                .setReadTimeoutMs(6_500)
                 .setUserAgent(ua)
                 .setDefaultRequestProperties(props)
                 .createDataSource()

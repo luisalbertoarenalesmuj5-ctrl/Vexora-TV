@@ -22,8 +22,12 @@ data class ArchivePageResult(
 class ArchiveCatalogFetcher {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .dns(VexoraNetworkTuning.ipv4FirstDns)
+        .connectionPool(VexoraNetworkTuning.createWifiConnectionPool(6))
+        .connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .followRedirects(true)
         .build()
 

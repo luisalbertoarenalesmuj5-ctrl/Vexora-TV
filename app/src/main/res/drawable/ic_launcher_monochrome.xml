@@ -3,7 +3,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Outer stylized V monogram safely centered inside 66dp safe zone -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M34,36H74C76.21,36 78,37.79 78,40V64C78,66.21 76.21,68 74,68H60V72H66V75H42V72H48V68H34C31.79,68 30,66.21 30,64V40C30,37.79 31.79,36 34,36ZM34,40V64H74V40H34ZM49,45L63,52L49,59V45Z" />
+        android:pathData="M27,32 L41,32 L54,67 L67,32 L81,32 L59,80 L49,80 Z" />
+    <!-- Inner centered prism play triangle cutout accent -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M46,37 L62,37 L54,54 Z" />
 </vector>

@@ -275,16 +275,22 @@ fun VideoPlayerScreen(
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
             .setLoadErrorHandlingPolicy(StreamResilienceEngine.createLoadErrorHandlingPolicy())
 
+        val isLowRam = StreamResilienceEngine.isLowRamDevice(context)
         val trackSelector = DefaultTrackSelector(context).apply {
             parameters = buildUponParameters()
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true)
-                .setExceedRendererCapabilitiesIfNecessary(true)
+                .setExceedRendererCapabilitiesIfNecessary(!isLowRam)
+                .apply {
+                    if (isLowRam) {
+                        setMaxVideoSize(1280, 720)
+                        setMaxVideoBitrate(3_500_000)
+                    }
+                }
                 .build()
         }
 
-        val isLowRam = StreamResilienceEngine.isLowRamDevice(context)
         ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
             .setLoadControl(StreamResilienceEngine.createLiveTvLoadControl(isChannel, isLowRam))
@@ -294,6 +300,10 @@ fun VideoPlayerScreen(
             .apply {
                 playWhenReady = true
             }
+    }
+
+    LaunchedEffect(Unit) {
+        VexoraApplication.trimImageMemoryCache(context)
     }
 
     fun switchToNextCandidateOrReload() {
@@ -524,6 +534,7 @@ fun VideoPlayerScreen(
             runCatching { exoPlayer.clearVideoSurface() }
             runCatching { exoPlayer.stop() }
             runCatching { exoPlayer.release() }
+            VexoraApplication.trimImageMemoryCache(context)
         }
     }
 

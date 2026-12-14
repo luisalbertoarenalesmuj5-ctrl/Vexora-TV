@@ -16,28 +16,32 @@ import java.util.concurrent.TimeUnit
 
 class VexoraApplication : Application(), ImageLoaderFactory {
 
+    private val imageHttpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val imageDispatcher = Dispatcher().apply {
+            maxRequests = 8
+            maxRequestsPerHost = 3
+        }
+        OkHttpClient.Builder()
+            .dispatcher(imageDispatcher)
+            .dns(com.example.data.VexoraNetworkTuning.ipv4FirstDns)
+            .connectionPool(com.example.data.VexoraNetworkTuning.createWifiConnectionPool(8))
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
     private val sharedImageLoader: ImageLoader by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val isLowRam = activityManager?.isLowRamDevice == true ||
             (activityManager?.memoryClass ?: 256) <= 128
 
-        val imageDispatcher = Dispatcher().apply {
-            maxRequests = 8
-            maxRequestsPerHost = 3
-        }
-
-        val imageHttpClient = OkHttpClient.Builder()
-            .dispatcher(imageDispatcher)
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(7, TimeUnit.SECONDS)
-            .callTimeout(9, TimeUnit.SECONDS)
-            .build()
-
         ImageLoader.Builder(this)
             .okHttpClient(imageHttpClient)
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(if (isLowRam) 0.04 else 0.07)
+                    .maxSizePercent(if (isLowRam) 0.025 else 0.04)
                     .build()
             }
             .diskCache {
@@ -57,20 +61,31 @@ class VexoraApplication : Application(), ImageLoaderFactory {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE
+        ) {
             runCatching { sharedImageLoader.memoryCache?.clear() }
+            runCatching { imageHttpClient.connectionPool.evictAll() }
+            com.example.data.ChannelLogoResolver.trimCaches()
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
         runCatching { sharedImageLoader.memoryCache?.clear() }
+        runCatching { imageHttpClient.connectionPool.evictAll() }
+        com.example.data.ChannelLogoResolver.trimCaches()
     }
 
     companion object {
         fun trimImageMemoryCache(context: Context) {
             runCatching {
-                context.applicationContext.imageLoader.memoryCache?.clear()
+                val app = context.applicationContext
+                app.imageLoader.memoryCache?.clear()
+                if (app is VexoraApplication) {
+                    app.imageHttpClient.connectionPool.evictAll()
+                }
+                com.example.data.ChannelLogoResolver.trimCaches()
             }
         }
     }

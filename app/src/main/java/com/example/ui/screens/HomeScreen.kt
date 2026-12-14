@@ -104,6 +104,19 @@ import com.example.ui.theme.VexoraViolet
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.delay
 
+private data class HomeSeriesBuckets(
+    val horrorCinema: List<TvSeries>,
+    val actionCinema: List<TvSeries>,
+    val goodMovies: List<TvSeries>,
+    val thrillerAndMystery: List<TvSeries>,
+    val sciFiOnly: List<TvSeries>,
+    val animationComedyDoc: List<TvSeries>,
+    val newlyExpandedCollection: List<TvSeries>,
+    val archiveDiscoveries: List<TvSeries>,
+    val marathonSeries: List<TvSeries>,
+    val top10Series: List<TvSeries>
+)
+
 @Composable
 fun HomeScreen(
     uiState: VexoraUiState,
@@ -147,51 +160,118 @@ fun HomeScreen(
     val activeSeries = uiState.countrySeries
     val activeChannels = uiState.countryChannels
 
-    val horrorCinema = remember(activeSeries) { activeSeries.filter { it.genre == SeriesGenre.HORROR } }
-    val actionCinema = remember(activeSeries) {
-        activeSeries.filter { it.genre == SeriesGenre.ACTION && it.year >= 1973 }
-    }
-    val goodMovies = remember(activeSeries) { activeSeries.filter { it.genre == SeriesGenre.MOVIES } }
-    val thrillerAndMystery = remember(activeSeries) {
-        activeSeries.filter {
-            it.genre == SeriesGenre.THRILLER || it.genre == SeriesGenre.MYSTERY
+    val seriesRails = remember(activeSeries) {
+        val horror = ArrayList<TvSeries>()
+        val action = ArrayList<TvSeries>()
+        val movies = ArrayList<TvSeries>()
+        val thriller = ArrayList<TvSeries>()
+        val scifi = ArrayList<TvSeries>()
+        val animDoc = ArrayList<TvSeries>()
+        val expanded = ArrayList<TvSeries>()
+        val archive = ArrayList<TvSeries>()
+        val marathon = ArrayList<TvSeries>()
+        val top10 = ArrayList<TvSeries>(10)
+        val seenTopIds = HashSet<String>(16)
+
+        for (item in activeSeries) {
+            if (top10.size < 10 && seenTopIds.add(item.id)) {
+                top10.add(item)
+            }
+            when (item.genre) {
+                SeriesGenre.HORROR -> horror.add(item)
+                SeriesGenre.ACTION -> if (item.year >= 1973) action.add(item)
+                SeriesGenre.MOVIES -> movies.add(item)
+                SeriesGenre.THRILLER, SeriesGenre.MYSTERY -> thriller.add(item)
+                SeriesGenre.SCI_FI -> scifi.add(item)
+                SeriesGenre.ANIMATION, SeriesGenre.COMEDY,
+                SeriesGenre.DOCUMENTARY, SeriesGenre.NATURE -> animDoc.add(item)
+                else -> Unit
+            }
+            if (item.id.startsWith("mov_ultra_") || item.id.startsWith("ser_ultra_") ||
+                item.id.startsWith("mov_ultra2_") || item.id.startsWith("ser_ultra2_") ||
+                item.id.startsWith("mov_exp_") || item.id.startsWith("ser_exp_")
+            ) {
+                expanded.add(item)
+            }
+            if (item.id.startsWith("ia_")) archive.add(item)
+            if (item.episodes.size >= 5) marathon.add(item)
         }
-    }
-    val sciFiOnly = remember(activeSeries) { activeSeries.filter { it.genre == SeriesGenre.SCI_FI } }
-    val animationComedyDoc = remember(activeSeries) {
-        activeSeries.filter {
-            it.genre == SeriesGenre.ANIMATION ||
-                it.genre == SeriesGenre.COMEDY ||
-                it.genre == SeriesGenre.DOCUMENTARY ||
-                it.genre == SeriesGenre.NATURE
+        // Order expanded newest-added Ultra items first
+        expanded.sortByDescending {
+            it.id.startsWith("mov_ultra2_") || it.id.startsWith("ser_ultra2_") ||
+                it.id.startsWith("mov_ultra_") || it.id.startsWith("ser_ultra_")
         }
-    }
-    val newlyExpandedCollection = remember(activeSeries) {
-        activeSeries.filter {
-            it.id.startsWith("mov_exp_") || it.id.startsWith("ser_exp_")
+        action.sortByDescending { it.id.startsWith("mov_ultra2_") || it.id.startsWith("mov_ultra_") }
+        horror.sortByDescending {
+            it.id.startsWith("mov_ultra2_") || it.id.startsWith("mov_ultra_") ||
+                it.id.startsWith("ser_ultra_")
         }
+
+        HomeSeriesBuckets(
+            horrorCinema = horror,
+            actionCinema = action,
+            goodMovies = movies,
+            thrillerAndMystery = thriller,
+            sciFiOnly = scifi,
+            animationComedyDoc = animDoc,
+            newlyExpandedCollection = expanded,
+            archiveDiscoveries = archive,
+            marathonSeries = marathon,
+            top10Series = top10
+        )
     }
-    val archiveDiscoveries = remember(activeSeries) { activeSeries.filter { it.id.startsWith("ia_") } }
-    val marathonSeries = remember(activeSeries) { activeSeries.filter { it.episodes.size >= 5 } }
-    val generalActiveChannels = remember(activeChannels, uiState.selectedCountry, uiState.guatemalaChannels, uiState.usaChannels) {
-        if (uiState.selectedCountry.code == "all") {
-            val separatedIds = (uiState.guatemalaChannels.map { it.id } + uiState.usaChannels.map { it.id }).toSet()
-            activeChannels.filterNot { it.id in separatedIds }.ifEmpty { activeChannels }
-        } else {
-            activeChannels
-        }
+    val horrorCinema = seriesRails.horrorCinema
+    val actionCinema = seriesRails.actionCinema
+    val goodMovies = seriesRails.goodMovies
+    val thrillerAndMystery = seriesRails.thrillerAndMystery
+    val sciFiOnly = seriesRails.sciFiOnly
+    val animationComedyDoc = seriesRails.animationComedyDoc
+    val newlyExpandedCollection = seriesRails.newlyExpandedCollection
+    val archiveDiscoveries = seriesRails.archiveDiscoveries
+    val marathonSeries = seriesRails.marathonSeries
+    val top10Series = seriesRails.top10Series
+
+    val watchHistoryUnique = remember(uiState.watchHistory) {
+        uiState.watchHistory.asSequence().distinctBy { it.itemId }.take(8).toList()
     }
-    val top10Series = remember(activeSeries) { activeSeries.distinctBy { it.id }.take(10) }
-    val watchHistoryUnique = remember(uiState.watchHistory) { uiState.watchHistory.distinctBy { it.itemId }.take(8) }
-    val guatemalaRailChannels = remember(uiState.guatemalaChannels) { uiState.guatemalaChannels.distinctBy { it.id }.take(20) }
-    val usaRailChannels = remember(uiState.usaChannels) { uiState.usaChannels.distinctBy { it.id }.take(12) }
-    val espnRailChannels = remember(uiState.espnProChannels) { uiState.espnProChannels.distinctBy { it.id }.take(12) }
+    val guatemalaRailChannels = remember(uiState.guatemalaChannels) {
+        uiState.guatemalaChannels.asSequence().distinctBy { it.id }.take(20).toList()
+    }
+    val usaRailChannels = remember(uiState.usaChannels) {
+        uiState.usaChannels.asSequence().distinctBy { it.id }.take(12).toList()
+    }
+    val espnRailChannels = remember(uiState.espnProChannels) {
+        uiState.espnProChannels.asSequence().distinctBy { it.id }.take(12).toList()
+    }
     val laLigaAndChampionsRail = remember(uiState.spanishLeagueChannels, uiState.championsLeagueChannels) {
-        (uiState.spanishLeagueChannels + uiState.championsLeagueChannels).distinctBy { it.id }.take(14)
+        (uiState.spanishLeagueChannels.asSequence() + uiState.championsLeagueChannels.asSequence())
+            .distinctBy { it.id }
+            .take(14)
+            .toList()
     }
-    val footballRailChannels = remember(uiState.footballLeaguesChannels) { uiState.footballLeaguesChannels.distinctBy { it.id }.take(14) }
-    val horrorAndSeriesRail = remember(uiState.horrorAndSeriesLiveChannels) { uiState.horrorAndSeriesLiveChannels.distinctBy { it.id }.take(14) }
-    val generalRailChannels = remember(generalActiveChannels) { generalActiveChannels.distinctBy { it.id }.take(14) }
+    val footballRailChannels = remember(uiState.footballLeaguesChannels) {
+        uiState.footballLeaguesChannels.asSequence().distinctBy { it.id }.take(14).toList()
+    }
+    val horrorAndSeriesRail = remember(uiState.horrorAndSeriesLiveChannels) {
+        uiState.horrorAndSeriesLiveChannels.asSequence().distinctBy { it.id }.take(14).toList()
+    }
+    val generalRailChannels = remember(activeChannels, uiState.selectedCountry, uiState.guatemalaChannels, uiState.usaChannels) {
+        if (uiState.selectedCountry.code == "all") {
+            val separatedIds = HashSet<String>(
+                uiState.guatemalaChannels.size + uiState.usaChannels.size + 16
+            )
+            for (ch in uiState.guatemalaChannels) separatedIds.add(ch.id)
+            for (ch in uiState.usaChannels) separatedIds.add(ch.id)
+            val filtered = activeChannels.asSequence()
+                .filterNot { it.id in separatedIds }
+                .distinctBy { it.id }
+                .take(14)
+                .toList()
+            filtered.ifEmpty { activeChannels.asSequence().distinctBy { it.id }.take(14).toList() }
+        } else {
+            activeChannels.asSequence().distinctBy { it.id }.take(14).toList()
+        }
+    }
 
     Box(
         modifier = modifier
@@ -271,10 +351,10 @@ fun HomeScreen(
                                         .background(
                                             Brush.verticalGradient(
                                                 colorStops = arrayOf(
-                                                    0.0f to ObsidianBg.copy(alpha = 0.86f),
-                                                    0.26f to ObsidianBg.copy(alpha = 0.18f),
-                                                    0.56f to ObsidianBg.copy(alpha = 0.45f),
-                                                    0.82f to ObsidianBg.copy(alpha = 0.88f),
+                                                    0.0f to ObsidianBg.copy(alpha = 0.90f),
+                                                    0.26f to ObsidianBg.copy(alpha = 0.16f),
+                                                    0.54f to ObsidianBg.copy(alpha = 0.44f),
+                                                    0.82f to ObsidianBg.copy(alpha = 0.92f),
                                                     1.0f to ObsidianBg
                                                 )
                                             )
@@ -293,19 +373,22 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = VexoraViolet.copy(alpha = 0.34f),
-                                        border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.72f))
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = ObsidianBg.copy(alpha = 0.72f),
+                                        border = BorderStroke(
+                                            width = 1.1.dp,
+                                            brush = Brush.horizontalGradient(listOf(VexoraCyan, VexoraViolet, VexoraAmber))
+                                        )
                                     ) {
                                         Text(
                                             text = if (LocalChristmasMode.current) {
-                                                "ESPECIAL NAVIDAD • PRO"
+                                                "ESPECIAL NAVIDAD • ULTRA PRO"
                                             } else {
-                                                "PRO ULTRA • 4K STREAM"
+                                                "ULTRA PRO • 4K STREAM"
                                             },
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                             color = if (LocalChristmasMode.current) Color(0xFFFFE6EC) else Color(0xFFE6F9FF),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                         )
                                     }
                                     Text(
@@ -493,11 +576,12 @@ fun HomeScreen(
 
         // Quick Genre Pills
         item {
+            val quickGenres = remember { SeriesGenre.entries.filter { it != SeriesGenre.ALL } }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(SeriesGenre.entries.filter { it != SeriesGenre.ALL }) { genre ->
+                items(quickGenres, key = { it.name }) { genre ->
                     FilterChip(
                         selected = false,
                         onClick = { onSeeAllSeries(genre) },
@@ -991,11 +1075,12 @@ fun HomeScreen(
                         onActionClick = onOpenSportsChannels,
                         actionTestTag = "see_sports_leagues_button"
                     )
+                    val leagueFilters = remember { FootballLeagueFilter.entries.filter { it != FootballLeagueFilter.ALL } }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(FootballLeagueFilter.entries.filter { it != FootballLeagueFilter.ALL }) { league ->
+                        items(leagueFilters, key = { it.name }) { league ->
                             FilterChip(
                                 selected = false,
                                 onClick = { onOpenFootballLeague(league) },
@@ -1536,9 +1621,9 @@ private fun QuickHubTile(
         shape = RoundedCornerShape(16.dp),
         color = ObsidianSurfaceElevated,
         border = BorderStroke(
-            width = 1.dp,
+            width = 1.15.dp,
             brush = Brush.verticalGradient(
-                listOf(accent.copy(alpha = 0.65f), DividerSubtle)
+                listOf(accent.copy(alpha = 0.78f), DividerSubtle)
             )
         )
     ) {
@@ -1547,7 +1632,7 @@ private fun QuickHubTile(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(accent.copy(alpha = 0.14f), ObsidianSurfaceElevated)
+                        listOf(accent.copy(alpha = 0.18f), ObsidianSurfaceElevated)
                     )
                 )
                 .padding(horizontal = 8.dp, vertical = 13.dp),
@@ -1556,8 +1641,8 @@ private fun QuickHubTile(
         ) {
             Surface(
                 shape = CircleShape,
-                color = accent.copy(alpha = 0.18f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                color = accent.copy(alpha = 0.22f),
+                border = BorderStroke(1.1.dp, accent.copy(alpha = 0.58f)),
                 modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
