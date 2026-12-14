@@ -85,6 +85,9 @@ object CatalogDataSource {
     const val APSATTV_SSUNGSG_M3U_URL = "https://www.apsattv.com/ssungsg.m3u"
     const val APSATTV_SSUNGTH_M3U_URL = "https://www.apsattv.com/ssungth.m3u"
     const val APSATTV_SSUNGPH_M3U_URL = "https://www.apsattv.com/ssungph.m3u"
+    const val BUDDY_TUBI_ALL_M3U_URL = "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/refs/heads/main/playlists/tubi_all.m3u"
+    const val BUDDY_SAMSUNG_US_M3U_URL = "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/samsungtvplus_us.m3u"
+    const val BUDDY_PLUTO_US_M3U_URL = "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_us.m3u"
 
     private val aciptvPreferredGroups = setOf("Spanish", "Portuguese", "Undefined", "English")
 
@@ -229,6 +232,9 @@ object CatalogDataSource {
         VexoraRepository.PublicFeedBatchItem("apsattv_ssungsg", APSATTV_SSUNGSG_M3U_URL, ChannelCategory.ENTERTAINMENT, "Samsung TV Plus SG FAST", 2_000),
         VexoraRepository.PublicFeedBatchItem("apsattv_ssungth", APSATTV_SSUNGTH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Samsung TV Plus TH FAST", 2_000),
         VexoraRepository.PublicFeedBatchItem("apsattv_ssungph", APSATTV_SSUNGPH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Samsung TV Plus PH FAST", 2_000),
+        VexoraRepository.PublicFeedBatchItem("buddy_tubi", BUDDY_TUBI_ALL_M3U_URL, ChannelCategory.MOVIES, "Tubi TV Completo FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("buddy_samsung_us", BUDDY_SAMSUNG_US_M3U_URL, ChannelCategory.SPORTS, "Samsung TV Plus US FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+        VexoraRepository.PublicFeedBatchItem("buddy_pluto_us", BUDDY_PLUTO_US_M3U_URL, ChannelCategory.SPORTS, "Pluto TV US FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
 
         // 7. Full Global Master Indexes
         VexoraRepository.PublicFeedBatchItem("free_tv_iptv", FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 5_000, prioritizeSports = true),

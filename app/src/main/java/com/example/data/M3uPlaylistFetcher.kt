@@ -27,17 +27,17 @@ class M3uPlaylistFetcher {
         private const val MAX_SCANNED_CHANNELS_PRIORITY = 60_000
 
         private val sharedDispatcher = Dispatcher().apply {
-            maxRequests = 16
-            maxRequestsPerHost = 6
+            maxRequests = 24
+            maxRequestsPerHost = 8
         }
 
         private val sharedClient = OkHttpClient.Builder()
             .dispatcher(sharedDispatcher)
             .dns(VexoraNetworkTuning.ipv4FirstDns)
-            .connectionPool(VexoraNetworkTuning.createWifiConnectionPool(10))
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .callTimeout(13, TimeUnit.SECONDS)
+            .connectionPool(VexoraNetworkTuning.createWifiConnectionPool(16))
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(10, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .build()

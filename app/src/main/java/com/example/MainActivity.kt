@@ -11,6 +11,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -119,6 +124,7 @@ import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SeriesDetailScreen
 import com.example.ui.screens.SeriesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.VexoraStartupScreen
 import com.example.ui.screens.VideoPlayerScreen
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
@@ -204,6 +210,9 @@ private fun VexoraRoot(
     var guestModeEnabled by rememberSaveable {
         mutableStateOf(prefs.getBoolean("guest_mode_enabled", false))
     }
+    var startupCompleted by rememberSaveable {
+        mutableStateOf(false)
+    }
 
     LaunchedEffect(firebaseAuth) {
         if (firebaseAuth?.currentUser == null && !guestModeEnabled) {
@@ -211,6 +220,7 @@ private fun VexoraRoot(
                 context = context,
                 credentialManager = credentialManager,
                 onAuthSuccess = {
+                    startupCompleted = false
                     guestModeEnabled = false
                     prefs.edit().putBoolean("guest_mode_enabled", false).apply()
                 },
@@ -226,10 +236,12 @@ private fun VexoraRoot(
             Box(modifier = Modifier.fillMaxSize()) {
                 AuthScreen(
                     onAuthSuccess = {
+                        startupCompleted = false
                         guestModeEnabled = false
                         prefs.edit().putBoolean("guest_mode_enabled", false).apply()
                     },
                     onContinueWithoutAccount = {
+                        startupCompleted = false
                         guestModeEnabled = true
                         prefs.edit().putBoolean("guest_mode_enabled", true).apply()
                     }
@@ -239,35 +251,50 @@ private fun VexoraRoot(
                 }
             }
         } else {
-            val sessionKey = user?.uid ?: "local_guest"
-            key(sessionKey) {
-                VexoraTvApp(
-                    currentUser = user,
-                    christmasModeEnabled = christmasModeEnabled,
-                    snowfallEnabled = snowfallEnabled,
-                    openUpdatesFromNotification = openUpdatesFromNotification,
-                    autoInstallUpdatesFromNotification = autoInstallUpdatesFromNotification,
-                    onConsumeOpenUpdatesNotification = onConsumeOpenUpdatesNotification,
-                    onConsumeAutoInstallNotification = onConsumeAutoInstallNotification,
-                    onToggleChristmasMode = { enabled ->
-                        christmasModeEnabled = enabled
-                        VexoraThemeState.christmasMode = enabled
-                        prefs.edit().putBoolean("christmas_mode_enabled", enabled).apply()
-                    },
-                    onToggleSnowfall = { enabled ->
-                        snowfallEnabled = enabled
-                        prefs.edit().putBoolean("snowfall_enabled", enabled).apply()
-                    },
-                    onSignOut = {
-                        guestModeEnabled = false
-                        prefs.edit().putBoolean("guest_mode_enabled", false).apply()
-                        signOut(credentialManager = credentialManager, scope = scope)
-                    },
-                    onConnectGoogle = {
-                        guestModeEnabled = false
-                        prefs.edit().putBoolean("guest_mode_enabled", false).apply()
+            AnimatedContent(
+                targetState = startupCompleted,
+                transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(220)) },
+                label = "vexora_startup_transition"
+            ) { isReady ->
+                if (!isReady) {
+                    VexoraStartupScreen(
+                        onStartupComplete = { startupCompleted = true },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    val sessionKey = user?.uid ?: "local_guest"
+                    key(sessionKey) {
+                        VexoraTvApp(
+                            currentUser = user,
+                            christmasModeEnabled = christmasModeEnabled,
+                            snowfallEnabled = snowfallEnabled,
+                            openUpdatesFromNotification = openUpdatesFromNotification,
+                            autoInstallUpdatesFromNotification = autoInstallUpdatesFromNotification,
+                            onConsumeOpenUpdatesNotification = onConsumeOpenUpdatesNotification,
+                            onConsumeAutoInstallNotification = onConsumeAutoInstallNotification,
+                            onToggleChristmasMode = { enabled ->
+                                christmasModeEnabled = enabled
+                                VexoraThemeState.christmasMode = enabled
+                                prefs.edit().putBoolean("christmas_mode_enabled", enabled).apply()
+                            },
+                            onToggleSnowfall = { enabled ->
+                                snowfallEnabled = enabled
+                                prefs.edit().putBoolean("snowfall_enabled", enabled).apply()
+                            },
+                            onSignOut = {
+                                startupCompleted = false
+                                guestModeEnabled = false
+                                prefs.edit().putBoolean("guest_mode_enabled", false).apply()
+                                signOut(credentialManager = credentialManager, scope = scope)
+                            },
+                            onConnectGoogle = {
+                                startupCompleted = false
+                                guestModeEnabled = false
+                                prefs.edit().putBoolean("guest_mode_enabled", false).apply()
+                            }
+                        )
                     }
-                )
+                }
             }
         }
     }

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CatalogDataSource
 import com.example.data.VexoraRepository
+import com.example.data.VexoraSessionCatalogStore
 import com.example.data.local.FavoriteEntity
 import com.example.data.remote.AppUpdateChecker
 import com.example.data.remote.AppUpdateDownloadState
@@ -31,6 +32,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +41,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -77,8 +82,18 @@ data class VexoraUiState(
     val selectedCountry: CountryRegion = CountryRegion.ALL,
     val isLoadingCountry: Boolean = false,
     val appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
-    val appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle
+    val appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
+    internal val precomputedRails: PrecomputedChannelRails? = null
 ) {
+    private val effectiveRails: PrecomputedChannelRails by lazy(LazyThreadSafetyMode.NONE) {
+        val pre = precomputedRails
+        if (pre != null && pre.sourceChannels === channels) {
+            pre
+        } else {
+            VexoraChannelIndex.computeChannelRails(channels)
+        }
+    }
+
     val countryChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
         if (selectedCountry == CountryRegion.ALL) {
             channels
@@ -108,218 +123,68 @@ data class VexoraUiState(
         (picked + pool).distinctBy { it.id }.take(5)
     }
 
-    val spanishLeagueChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
-        channels
-            .filter { isSpanishLeagueChannel(it) }
-            .sortedWith(
-                compareByDescending<TvChannel> { it.countryCode == "es" }
-                    .thenByDescending { it.category == ChannelCategory.SPORTS }
-            )
-    }
+    val spanishLeagueChannels: List<TvChannel>
+        get() = effectiveRails.spanishLeagueChannels
 
-    val championsLeagueChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
-        channels
-            .filter { isChampionsLeagueChannel(it) }
-            .sortedWith(
-                compareByDescending<TvChannel> { ch ->
-                    hasNameOrProgramToken(ch, "champions", "uefa", "golazo")
-                }.thenByDescending { it.countryCode in EUROPEAN_FOOTBALL_CODES }
-            )
-    }
+    val championsLeagueChannels: List<TvChannel>
+        get() = effectiveRails.championsLeagueChannels
 
-    val guatemalaChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
-        channels
-            .filter { isGuatemalaChannel(it) }
-            .sortedWith(
-                compareByDescending<TvChannel> { ch ->
-                    hasNameOrProgramToken(ch, "guatevisión", "guatevision", "noti7")
-                }
-                    .thenByDescending { it.category == ChannelCategory.NEWS }
-                    .thenByDescending { ch ->
-                        itIsGtSportsOrPriority(ch)
-                    }
-                    .thenByDescending { it.countryCode == "gt" }
-            )
-    }
+    val guatemalaChannels: List<TvChannel>
+        get() = effectiveRails.guatemalaChannels
 
-    val usaChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
-        channels
-            .filter { isUsaChannel(it) }
-            .sortedWith(
-                compareByDescending<TvChannel> { ch ->
-                    hasNameOrProgramToken(ch, "fox sports", "fox deportes", "fox weather", "espn", "fs1", "fs2")
-                }
-                    .thenByDescending { isUsaSportsChannel(it) }
-                    .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
-                    .thenByDescending { it.category == ChannelCategory.HORROR || it.category == ChannelCategory.MOVIES }
-            )
-    }
+    val usaChannels: List<TvChannel>
+        get() = effectiveRails.usaChannels
 
-    val espnProChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
-        channels
-            .filter { isEspnChannel(it) }
-            .sortedWith(
-                compareByDescending<TvChannel> { it.streamUrl.startsWith("https://", ignoreCase = true) }
-                    .thenByDescending { ch ->
-                        hasTokenIn(ch.name, "deportes", "español", "espanol", "latam") ||
-                            hasTokenIn(ch.language, "deportes", "español", "espanol", "latam")
-                    }
-                    .thenByDescending { ch ->
-                        hasTokenIn(ch.name, "ocho", "espn 2", "espn2", "espn+")
-                    }
-            )
-    }
+    val espnProChannels: List<TvChannel>
+        get() = effectiveRails.espnProChannels
 
-    val footballLeaguesChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
-        channels
-            .filter {
-                it.category == ChannelCategory.SPORTS ||
-                    isSpanishLeagueChannel(it) ||
-                    isGuatemalaLeagueChannel(it)
-            }
-            .sortedWith(
-                compareByDescending<TvChannel> { isGuatemalaLeagueChannel(it) }
-                    .thenByDescending { isSpanishLeagueChannel(it) }
-                    .thenByDescending { isUsaSportsChannel(it) }
-            )
-    }
+    val footballLeaguesChannels: List<TvChannel>
+        get() = effectiveRails.footballLeaguesChannels
 
-    val horrorAndSeriesLiveChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
-        channels
-            .filter {
-                it.category == ChannelCategory.HORROR ||
-                    it.category == ChannelCategory.SERIES ||
-                    it.category == ChannelCategory.MOVIES
-            }
-            .sortedWith(
-                compareByDescending<TvChannel> { it.category == ChannelCategory.HORROR }
-                    .thenByDescending { it.category == ChannelCategory.SERIES }
-                    .thenByDescending { it.language.contains("español", ignoreCase = true) }
-            )
-    }
+    val horrorAndSeriesLiveChannels: List<TvChannel>
+        get() = effectiveRails.horrorAndSeriesLiveChannels
 
     val filteredChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
         when (selectedCategory) {
             ChannelCategory.ALL -> countryChannels
-            ChannelCategory.GUATEMALA_IPTV -> guatemalaChannels
-            ChannelCategory.LIGA_GUATEMALA -> channels
-                .filter { isGuatemalaLeagueChannel(it) }
-                .sortedWith(
-                    compareByDescending<TvChannel> { it.countryCode == "gt" }
-                        .thenByDescending { it.category == ChannelCategory.SPORTS }
-                )
-            ChannelCategory.USA_IPTV -> usaChannels
-            ChannelCategory.ESPN_PRO -> espnProChannels
+            ChannelCategory.GUATEMALA_IPTV -> effectiveRails.guatemalaChannels
+            ChannelCategory.LIGA_GUATEMALA -> effectiveRails.byCategory[ChannelCategory.LIGA_GUATEMALA].orEmpty()
+            ChannelCategory.USA_IPTV -> effectiveRails.usaChannels
+            ChannelCategory.ESPN_PRO -> effectiveRails.espnProChannels
             ChannelCategory.SPANISH_LEAGUE -> if (selectedLeague == FootballLeagueFilter.ALL || selectedLeague == FootballLeagueFilter.LALIGA) {
-                spanishLeagueChannels
+                effectiveRails.spanishLeagueChannels
             } else {
-                footballLeaguesChannels.filter { matchesFootballLeague(it, selectedLeague) }
+                effectiveRails.footballLeaguesChannels.filter { VexoraChannelIndex.matchesFootballLeague(it, selectedLeague) }
             }
             ChannelCategory.CHAMPIONS_LEAGUE -> if (selectedLeague == FootballLeagueFilter.ALL || selectedLeague == FootballLeagueFilter.CHAMPIONS) {
-                championsLeagueChannels
+                effectiveRails.championsLeagueChannels
             } else {
-                footballLeaguesChannels.filter { matchesFootballLeague(it, selectedLeague) }
+                effectiveRails.footballLeaguesChannels.filter { VexoraChannelIndex.matchesFootballLeague(it, selectedLeague) }
             }
-            ChannelCategory.SPORTS -> countryChannels
-                .filter {
-                    (it.category == ChannelCategory.SPORTS ||
-                        isSpanishLeagueChannel(it) ||
-                        isGuatemalaLeagueChannel(it)) &&
-                        matchesFootballLeague(it, selectedLeague)
-                }
-                .sortedWith(
-                    compareByDescending<TvChannel> { isGuatemalaLeagueChannel(it) }
-                        .thenByDescending { isSpanishLeagueChannel(it) }
-                        .thenByDescending { isUsaSportsChannel(it) }
-                )
-            ChannelCategory.NEWS -> countryChannels
-                .filter { it.category == ChannelCategory.NEWS }
-                .sortedWith(
-                    compareByDescending<TvChannel> { it.countryCode == "gt" }
-                        .thenByDescending { ch ->
-                            hasNameOrProgramToken(ch, "guatevisión", "guatevision", "noti7")
-                        }
-                        .thenByDescending { it.language.contains("español", ignoreCase = true) }
-                )
-            else -> countryChannels.filter { it.category == selectedCategory }
+            ChannelCategory.SPORTS -> if (selectedCountry == CountryRegion.ALL) {
+                val base = effectiveRails.footballLeaguesChannels
+                if (selectedLeague == FootballLeagueFilter.ALL) base else base.filter { VexoraChannelIndex.matchesFootballLeague(it, selectedLeague) }
+            } else {
+                countryChannels
+                    .filter {
+                        (it.category == ChannelCategory.SPORTS ||
+                            VexoraChannelIndex.isSpanishLeagueChannel(it) ||
+                            VexoraChannelIndex.isGuatemalaLeagueChannel(it)) &&
+                            VexoraChannelIndex.matchesFootballLeague(it, selectedLeague)
+                    }
+                    .sortedWith(
+                        compareByDescending<TvChannel> { VexoraChannelIndex.isGuatemalaLeagueChannel(it) }
+                            .thenByDescending { VexoraChannelIndex.isSpanishLeagueChannel(it) }
+                            .thenByDescending { VexoraChannelIndex.isUsaSportsChannel(it) }
+                    )
+            }
+            else -> if (selectedCountry == CountryRegion.ALL) {
+                effectiveRails.byCategory[selectedCategory].orEmpty()
+            } else {
+                countryChannels.filter { it.category == selectedCategory }
+            }
         }
     }
-
-    private fun itIsGtSportsOrPriority(ch: TvChannel): Boolean =
-        ch.category == ChannelCategory.SPORTS ||
-            hasNameOrProgramToken(ch, "liga", "fútbol", "futbol", "azteca", "antigua sports")
-
-    private fun isSpanishLeagueChannel(channel: TvChannel): Boolean {
-        if (channel.countryCode == "es" && (channel.category == ChannelCategory.SPORTS ||
-                channelHasAnyToken(channel, SPANISH_LEAGUE_ES_TOKENS))
-        ) {
-            return true
-        }
-        return channelHasAnyToken(channel, SPANISH_LEAGUE_GLOBAL_TOKENS)
-    }
-
-    private fun isChampionsLeagueChannel(channel: TvChannel): Boolean {
-        if (channelHasAnyToken(channel, CHAMPIONS_TOKENS)) {
-            return true
-        }
-        return channel.countryCode in EUROPEAN_FOOTBALL_CODES &&
-            channel.category == ChannelCategory.SPORTS
-    }
-
-    private fun isGuatemalaChannel(channel: TvChannel): Boolean {
-        if (channel.countryCode == "gt") return true
-        if (channel.playlistId in GT_PLAYLIST_IDS) return true
-        if (channel.countryCode != "all" && channel.countryCode.isNotBlank()) return false
-        return channelHasAnyToken(channel, GUATEMALA_TOKENS)
-    }
-
-    private fun isUsaChannel(channel: TvChannel): Boolean {
-        if (isGuatemalaChannel(channel)) return false
-        if (channel.countryCode == "us") return true
-        if (channel.playlistId in US_PLAYLIST_IDS) return true
-        if (channel.countryCode != "all" && channel.countryCode.isNotBlank()) return false
-        return channelHasAnyToken(channel, USA_COUNTRY_TOKENS)
-    }
-
-    private fun isGuatemalaLeagueChannel(channel: TvChannel): Boolean {
-        if (channel.countryCode == "gt") return true
-        return channelHasAnyToken(channel, GUATEMALA_LEAGUE_TOKENS)
-    }
-
-    private fun isEspnChannel(channel: TvChannel): Boolean =
-        channel.id.contains("espn", ignoreCase = true) ||
-            channel.id.contains("the ocho", ignoreCase = true) ||
-            channel.name.contains("espn", ignoreCase = true) ||
-            channel.name.contains("the ocho", ignoreCase = true) ||
-            channel.currentProgram.contains("espn", ignoreCase = true) ||
-            channel.currentProgram.contains("the ocho", ignoreCase = true)
-
-    private fun isUsaSportsChannel(channel: TvChannel): Boolean {
-        if (channel.countryCode == "us" && channel.category == ChannelCategory.SPORTS) return true
-        return channelHasAnyToken(channel, USA_SPORTS_TOKENS)
-    }
-
-    private fun matchesFootballLeague(channel: TvChannel, league: FootballLeagueFilter): Boolean {
-        return when (league) {
-            FootballLeagueFilter.ALL -> true
-            FootballLeagueFilter.LALIGA -> isSpanishLeagueChannel(channel) ||
-                channelHasAnyToken(channel, LALIGA_TOKENS)
-            FootballLeagueFilter.LIGA_GT -> isGuatemalaLeagueChannel(channel)
-            FootballLeagueFilter.USA_SPORTS -> isUsaSportsChannel(channel)
-            FootballLeagueFilter.CHAMPIONS -> isChampionsLeagueChannel(channel)
-            FootballLeagueFilter.PREMIER -> channel.countryCode == "uk" ||
-                channelHasAnyToken(channel, PREMIER_TOKENS)
-            FootballLeagueFilter.BUNDESLIGA -> channel.countryCode == "de" ||
-                channelHasAnyToken(channel, BUNDESLIGA_TOKENS)
-            FootballLeagueFilter.SERIE_A -> channel.countryCode == "it" ||
-                channelHasAnyToken(channel, SERIE_A_TOKENS)
-            FootballLeagueFilter.LIGUE_1 -> channel.countryCode == "fr" ||
-                channelHasAnyToken(channel, LIGUE_1_TOKENS)
-            FootballLeagueFilter.LIGA_MX -> channel.countryCode == "mx" ||
-                channelHasAnyToken(channel, LIGA_MX_TOKENS)
-        }
-    }
-
     val filteredSeries: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
         if (selectedGenre == SeriesGenre.ALL) {
             countrySeries
@@ -354,88 +219,6 @@ data class VexoraUiState(
         }
     }
 
-    private companion object {
-        val EUROPEAN_FOOTBALL_CODES = setOf("es", "uk", "de", "it", "fr")
-        val GT_PLAYLIST_IDS = setOf(
-            "pub_gt", "pub_gt_more", "pub_gt_sports_iptv", "iptv_org_gt", "country_gt"
-        )
-        val US_PLAYLIST_IDS = setOf(
-            "pub_us_iptv",
-            "pub_free_tv_usa",
-            "pub_us_more",
-            "pub_free_tv_usa_more",
-            "pub_us_sports_iptv",
-            "pub_free_tv_us_sports",
-            "iptv_org_us",
-            "free_tv_usa",
-            "country_us"
-        )
-
-        val SPANISH_LEAGUE_ES_TOKENS = arrayOf(
-            "fútbol", "futbol", "laliga", "copa del rey", "deport", "teledeporte",
-            "real madrid", "barça", "barca", "betis", "sevilla", "málaga", "malaga",
-            "tv3", "etb", "canal sur", "tvg", "gol play", "esport3", "vinx", "la 1"
-        )
-        val SPANISH_LEAGUE_GLOBAL_TOKENS = arrayOf(
-            "laliga", "fútbol español", "futbol espanol", "real madrid", "top barça",
-            "top barca", "fc barcelona", "betis tv", "sevilla fc", "málaga cf", "malaga cf",
-            "canal sur", "tv3 hd", "etb 1", "tvg eventos", "morethansports",
-            "vinx deportes", "esport3", "teledeporte", "gol play", "fifa+ españa",
-            "bein sports xtra en español"
-        )
-        val CHAMPIONS_TOKENS = arrayOf(
-            "champions", "uefa", "europa league", "golazo", "real madrid",
-            "top barça", "top barca", "fc barcelona", "bein sports xtra"
-        )
-        val GUATEMALA_TOKENS = arrayOf("guatemala", "azteca guate", "antigua sports", "aurora media")
-        val USA_COUNTRY_TOKENS = arrayOf("estados unidos", "ee. uu.")
-        val GUATEMALA_LEAGUE_TOKENS = arrayOf(
-            "guatemala", "liga nacional", "antigua sports", "azteca guate",
-            "centroamérica", "centroamerica"
-        )
-        val USA_SPORTS_TOKENS = arrayOf(
-            "estados unidos", "ee. uu.", "mls", "cbs sports", "golazo", "acc digital",
-            "stadium", "the ocho", "espn8", "fox sports", "fox deportes", "fs1", "fs2",
-            "roku sports", "yahoo", "floracing", "swerve combat", "bein sports xtra"
-        )
-        val LALIGA_TOKENS = arrayOf("laliga", "españa")
-        val PREMIER_TOKENS = arrayOf("premier", "reino unido", "golazo", "bein sports xtra")
-        val BUNDESLIGA_TOKENS = arrayOf("bundesliga", "alemania", "red bull")
-        val SERIE_A_TOKENS = arrayOf("serie a", "calcio", "italia", "golazo")
-        val LIGUE_1_TOKENS = arrayOf("ligue 1", "francia", "bein sports xtra")
-        val LIGA_MX_TOKENS = arrayOf("liga mx", "méxico", "mexico", "claro sports")
-
-        fun hasTokenIn(text: String, vararg tokens: String): Boolean {
-            if (text.isEmpty()) return false
-            for (token in tokens) {
-                if (text.contains(token, ignoreCase = true)) return true
-            }
-            return false
-        }
-
-        fun hasNameOrProgramToken(channel: TvChannel, vararg tokens: String): Boolean {
-            for (token in tokens) {
-                if (channel.name.contains(token, ignoreCase = true) ||
-                    channel.currentProgram.contains(token, ignoreCase = true)
-                ) {
-                    return true
-                }
-            }
-            return false
-        }
-
-        fun channelHasAnyToken(channel: TvChannel, tokens: Array<String>): Boolean {
-            for (token in tokens) {
-                if (channel.name.contains(token, ignoreCase = true) ||
-                    channel.currentProgram.contains(token, ignoreCase = true) ||
-                    channel.country.contains(token, ignoreCase = true)
-                ) {
-                    return true
-                }
-            }
-            return false
-        }
-    }
 }
 
 class VexoraViewModel(
@@ -480,18 +263,31 @@ class VexoraViewModel(
                 }
             }
         }
-        // Let the first Compose frame settle before launching lightweight background catalog preloads
-        safeLaunch {
-            delay(550L)
+        val alreadyLoadedAllAtStartup = VexoraSessionCatalogStore.allPublicChannelsLoaded.value &&
+            VexoraSessionCatalogStore.preloadedPublicChannelsFlow.value.isNotEmpty()
+        if (!alreadyLoadedAllAtStartup) {
+            // Let the first Compose frame settle before launching lightweight background catalog preloads
+            safeLaunch {
+                delay(450L)
+                preloadInitialCatalog()
+                preloadPublicChannels()
+            }
+        } else {
             preloadInitialCatalog()
-            preloadPublicChannels()
         }
     }
 
     private fun preloadPublicChannels() {
+        if (VexoraSessionCatalogStore.allPublicChannelsLoaded.value &&
+            VexoraSessionCatalogStore.preloadedPublicChannelsFlow.value.isNotEmpty()
+        ) {
+            return
+        }
         preloadPublicChannelsJob?.cancel()
         val allFeeds = CatalogDataSource.allPublicIptvFeeds
-        val priorityBatches = allFeeds.take(12).chunked(6)
+        val skipTier1 = VexoraSessionCatalogStore.tier1ChannelsLoaded.value &&
+            VexoraSessionCatalogStore.preloadedPublicChannelsFlow.value.isNotEmpty()
+        val priorityBatches = if (skipTier1) emptyList() else allFeeds.take(12).chunked(6)
         val backgroundBatches = allFeeds.drop(12).chunked(12)
         preloadPublicChannelsJob = safeLaunch {
             priorityBatches.forEachIndexed { index, batch ->
@@ -500,8 +296,11 @@ class VexoraViewModel(
                     delay(120L)
                 }
             }
+            if (priorityBatches.isNotEmpty()) {
+                VexoraSessionCatalogStore.tier1ChannelsLoaded.value = true
+            }
             if (backgroundBatches.isNotEmpty()) {
-                delay(650L)
+                delay(if (skipTier1) 250L else 650L)
                 backgroundBatches.forEachIndexed { index, batch ->
                     repository.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = 60_000)
                     if (index < backgroundBatches.lastIndex) {
@@ -509,16 +308,34 @@ class VexoraViewModel(
                     }
                 }
             }
+            if (VexoraSessionCatalogStore.preloadedPublicChannelsFlow.value.isNotEmpty()) {
+                VexoraSessionCatalogStore.allPublicChannelsLoaded.value = true
+            }
         }
     }
 
     private fun preloadInitialCatalog() {
-        val initialGenres = listOf(
-            SeriesGenre.HORROR,
-            SeriesGenre.ACTION,
-            SeriesGenre.MOVIES,
-            SeriesGenre.THRILLER
-        )
+        val coreAlreadyLoaded = VexoraSessionCatalogStore.archiveCoreLoaded.value &&
+            VexoraSessionCatalogStore.archiveSeriesFlow.value.isNotEmpty()
+        val initialGenres = if (coreAlreadyLoaded) {
+            listOf(
+                SeriesGenre.HORROR,
+                SeriesGenre.ACTION,
+                SeriesGenre.MOVIES,
+                SeriesGenre.THRILLER
+            ).forEach { g ->
+                genrePageMap.compute(g) { _, prev -> maxOf(prev ?: 0, 1) }
+            }
+            archiveUiState.update { it.copy(pagesLoaded = genrePageMap.values.sum()) }
+            emptyList()
+        } else {
+            listOf(
+                SeriesGenre.HORROR,
+                SeriesGenre.ACTION,
+                SeriesGenre.MOVIES,
+                SeriesGenre.THRILLER
+            )
+        }
         initialGenres.forEach { genre ->
             safeLaunch {
                 preloadSemaphore.withPermit {
@@ -586,8 +403,30 @@ class VexoraViewModel(
         )
     }
 
+    private val channelsAndRailsFlow = repository.allChannels
+        .map { channels ->
+            val precomputed = VexoraSessionCatalogStore.precomputedChannelRailsFlow.value
+            val rails = if (precomputed != null && precomputed.sourceChannels.size == channels.size &&
+                precomputed.sourceChannels === channels
+            ) {
+                precomputed
+            } else {
+                VexoraChannelIndex.computeChannelRails(channels)
+            }
+            channels to rails
+        }
+        .flowOn(Dispatchers.Default)
+
+    private val initialPrecomputedRails = VexoraSessionCatalogStore.precomputedChannelRailsFlow.value
+
+    private val initialChannelsSeed = initialPrecomputedRails?.sourceChannels
+        ?: CatalogDataSource.curatedChannels
+
+    private val initialSeriesSeed = (CatalogDataSource.curatedSeries + VexoraSessionCatalogStore.archiveSeriesFlow.value)
+        .distinctBy { it.id }
+
     val uiState: StateFlow<VexoraUiState> = combine(
-        repository.allChannels,
+        channelsAndRailsFlow,
         repository.allSeries,
         safeFavoritesFlow,
         safeHistoryFlow,
@@ -598,7 +437,9 @@ class VexoraViewModel(
         extraStateFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
-        val channels = values[0] as List<TvChannel>
+        val channelPair = values[0] as Pair<List<TvChannel>, PrecomputedChannelRails>
+        val channels = channelPair.first
+        val precomputedRails = channelPair.second
         @Suppress("UNCHECKED_CAST")
         val seriesList = values[1] as List<TvSeries>
         @Suppress("UNCHECKED_CAST")
@@ -635,12 +476,19 @@ class VexoraViewModel(
             selectedCountry = extra.country,
             isLoadingCountry = extra.isLoadingCountry,
             appUpdateState = extra.appUpdateState,
-            appUpdateDownloadState = extra.appUpdateDownloadState
+            appUpdateDownloadState = extra.appUpdateDownloadState,
+            precomputedRails = precomputedRails
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = VexoraUiState()
+        initialValue = VexoraUiState(
+            channels = initialChannelsSeed,
+            series = initialSeriesSeed,
+            archivePageLoaded = if (VexoraSessionCatalogStore.archiveCoreLoaded.value) 4 else 0,
+            archiveTotalAvailable = VexoraSessionCatalogStore.archiveTotalFlow.value,
+            precomputedRails = initialPrecomputedRails
+        )
     )
 
     private fun unwrapFirestoreError(error: Throwable, tag: String) {
@@ -1040,16 +888,18 @@ class VexoraViewModel(
         preloadPublicChannelsJob = safeLaunch {
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
-            val batches = CatalogDataSource.allPublicIptvFeeds.chunked(8)
+            val batches = CatalogDataSource.allPublicIptvFeeds.chunked(10)
             batches.forEachIndexed { index, batch ->
                 addedTotal += repository.loadPublicChannelFeedsBatch(
                     specs = batch,
-                    maxPreloadedTotal = 60_000
+                    maxPreloadedTotal = 60_000,
+                    skipAlreadyLoaded = false
                 )
                 if (index < batches.lastIndex) {
-                    delay(180L)
+                    delay(120L)
                 }
             }
+            VexoraSessionCatalogStore.allPublicChannelsLoaded.value = true
             importState.value = if (addedTotal > 0) {
                 ImportPlaylistUiState.Success("Todas las listas IPTV públicas sincronizadas: $addedTotal canales nuevos")
             } else {

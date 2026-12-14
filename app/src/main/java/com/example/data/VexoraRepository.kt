@@ -45,14 +45,15 @@ class VexoraRepository(
 ) {
     val curatedSeries: List<TvSeries> = CatalogDataSource.curatedSeries
 
-    private val stateMutationMutex = Mutex()
-    private val feedFetchSemaphore = Semaphore(4)
-    private val archiveSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
-    private val resolvedCuratedFlow = MutableStateFlow<Map<String, List<com.example.model.Episode>>>(emptyMap())
-    private val countryLiveChannelsFlow = MutableStateFlow<Map<String, List<TvChannel>>>(emptyMap())
-    private val preloadedPublicChannelsFlow = MutableStateFlow<List<TvChannel>>(emptyList())
-    private val extraMirrorsByCanonicalNameFlow = MutableStateFlow<Map<String, List<String>>>(emptyMap())
-    private val archiveTotalFlow = MutableStateFlow(23_600)
+    private val stateMutationMutex = VexoraSessionCatalogStore.stateMutationMutex
+    private val feedFetchSemaphore = Semaphore(8)
+    private val giantIndexSemaphore = Semaphore(2)
+    private val archiveSeriesFlow = VexoraSessionCatalogStore.archiveSeriesFlow
+    private val resolvedCuratedFlow = VexoraSessionCatalogStore.resolvedCuratedFlow
+    private val countryLiveChannelsFlow = VexoraSessionCatalogStore.countryLiveChannelsFlow
+    private val preloadedPublicChannelsFlow = VexoraSessionCatalogStore.preloadedPublicChannelsFlow
+    private val extraMirrorsByCanonicalNameFlow = VexoraSessionCatalogStore.extraMirrorsByCanonicalNameFlow
+    private val archiveTotalFlow = VexoraSessionCatalogStore.archiveTotalFlow
 
     val customMedia: Flow<List<TvSeries>> = dao.observeCustomMedia().map { list ->
         list.map { it.toDomainSeries() }
@@ -333,24 +334,39 @@ class VexoraRepository(
 
     suspend fun loadPublicChannelFeedsBatch(
         specs: List<PublicFeedBatchItem>,
-        maxPreloadedTotal: Int = 60_000
+        maxPreloadedTotal: Int = 60_000,
+        skipAlreadyLoaded: Boolean = true
     ): Int {
-        if (specs.isEmpty()) return 0
+        val effectiveSpecs = if (skipAlreadyLoaded) {
+            specs.filter { it.feedKey !in VexoraSessionCatalogStore.loadedFeedKeys }
+        } else {
+            specs
+        }
+        if (effectiveSpecs.isEmpty()) return 0
         val fetched = coroutineScope {
-            specs.map { spec ->
+            effectiveSpecs.map { spec ->
                 async(Dispatchers.IO) {
+                    val isGiantIndex = spec.maxChannels >= 10_000
+                    val timeoutMs = if (isGiantIndex) 18_000L else 12_000L
                     val parsed = feedFetchSemaphore.withPermit {
-                        fetcher.fetchAndParseWithMirrors(
-                            playlistId = "pub_${spec.feedKey}",
-                            url = spec.url,
-                            maxChannels = spec.maxChannels,
-                            skipGeoBlocked = false,
-                            prioritizeSports = spec.prioritizeSports,
-                            prioritizeCategory = spec.prioritizeCategory,
-                            skipWeakSignals = false,
-                            requireHttpsSignals = false,
-                            preferredGroups = spec.preferredGroups
-                        ).getOrNull()
+                        suspend fun executeFetch() = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                            fetcher.fetchAndParseWithMirrors(
+                                playlistId = "pub_${spec.feedKey}",
+                                url = spec.url,
+                                maxChannels = spec.maxChannels,
+                                skipGeoBlocked = false,
+                                prioritizeSports = spec.prioritizeSports,
+                                prioritizeCategory = spec.prioritizeCategory,
+                                skipWeakSignals = false,
+                                requireHttpsSignals = false,
+                                preferredGroups = spec.preferredGroups
+                            ).getOrNull()
+                        }
+                        if (isGiantIndex) {
+                            giantIndexSemaphore.withPermit { executeFetch() }
+                        } else {
+                            executeFetch()
+                        }
                     } ?: return@async spec to null
 
                     val sortedChannels = if (spec.verifySignalStrength && parsed.channels.isNotEmpty()) {
@@ -374,10 +390,11 @@ class VexoraRepository(
         return stateMutationMutex.withLock {
             val existingPreloaded = preloadedPublicChannelsFlow.value
             val expectedCap = CatalogDataSource.curatedChannels.size + existingPreloaded.size
+            val existingIds = HashSet<String>(expectedCap)
             val existingUrls = HashSet<String>(expectedCap)
             val existingNames = HashSet<String>(expectedCap)
-            collectExistingChannelKeys(CatalogDataSource.curatedChannels, existingUrls, existingNames)
-            collectExistingChannelKeys(existingPreloaded, existingUrls, existingNames)
+            collectExistingChannelKeys(CatalogDataSource.curatedChannels, existingIds, existingUrls, existingNames)
+            collectExistingChannelKeys(existingPreloaded, existingIds, existingUrls, existingNames)
 
             val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
             val newChannels = mutableListOf<TvChannel>()
@@ -385,6 +402,7 @@ class VexoraRepository(
 
             fetched.forEach { (spec, parsedOutput) ->
                 if (parsedOutput == null) return@forEach
+                VexoraSessionCatalogStore.loadedFeedKeys.add(spec.feedKey)
                 parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
                     mirrorUpdates.getOrPut(k) { mutableListOf() }.addAll(urls)
                 }
@@ -396,6 +414,11 @@ class VexoraRepository(
                     if (!ChannelDeduplicator.isGenericPlaceholderName(nameKey) && !existingNames.add(nameKey)) {
                         mirrorUpdates.getOrPut(nameKey) { mutableListOf() }.add(entity.streamUrl)
                         return@forEachIndexed
+                    }
+                    var candidateId = "pub_${spec.feedKey}_${idx + 1}"
+                    if (!existingIds.add(candidateId)) {
+                        candidateId = "pub_${spec.feedKey}_${baseIndex + 1}_${idx + 1}"
+                        if (!existingIds.add(candidateId)) return@forEachIndexed
                     }
                     val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
                         .getOrDefault(spec.defaultCategory)
@@ -411,7 +434,7 @@ class VexoraRepository(
                             entity.country
                         }
                     val baseChannel = TvChannel(
-                        id = "pub_${spec.feedKey}_${idx + 1}",
+                        id = candidateId,
                         number = (700 + baseIndex + 1).toString(),
                         name = entity.name,
                         category = finalCategory,
@@ -444,6 +467,38 @@ class VexoraRepository(
                 }
             }
             newChannels.size
+        }
+    }
+
+    suspend fun getCurrentChannelsSnapshot(): List<TvChannel> = stateMutationMutex.withLock {
+        val publicChannels = preloadedPublicChannelsFlow.value
+        val mirrorIndex = extraMirrorsByCanonicalNameFlow.value
+        val baseList = ArrayList<TvChannel>(CatalogDataSource.curatedChannels.size + publicChannels.size).apply {
+            addAll(CatalogDataSource.curatedChannels)
+            addAll(publicChannels)
+        }
+        if (mirrorIndex.isEmpty()) {
+            baseList
+        } else {
+            baseList.map { channel ->
+                val canonical = ChannelDeduplicator.canonicalNameKey(channel.name)
+                val extraMirrors = if (ChannelDeduplicator.isGenericPlaceholderName(canonical)) {
+                    emptyList()
+                } else {
+                    mirrorIndex[canonical].orEmpty()
+                }
+                if (extraMirrors.isEmpty()) {
+                    channel
+                } else {
+                    channel.copy(
+                        fallbackStreamUrl = StreamResilienceEngine.mergeBackupUrls(
+                            primaryUrl = channel.streamUrl,
+                            existingFallback = channel.fallbackStreamUrl,
+                            additionalUrls = extraMirrors
+                        )
+                    )
+                }
+            }
         }
     }
 
@@ -487,10 +542,11 @@ class VexoraRepository(
                 val parsed = resolvedChannels
                 val existingPreloaded = preloadedPublicChannelsFlow.value
                 val expectedCap = CatalogDataSource.curatedChannels.size + existingPreloaded.size
+                val existingIds = HashSet<String>(expectedCap)
                 val existingUrls = HashSet<String>(expectedCap)
                 val existingNames = HashSet<String>(expectedCap)
-                collectExistingChannelKeys(CatalogDataSource.curatedChannels, existingUrls, existingNames)
-                collectExistingChannelKeys(existingPreloaded, existingUrls, existingNames)
+                collectExistingChannelKeys(CatalogDataSource.curatedChannels, existingIds, existingUrls, existingNames)
+                collectExistingChannelKeys(existingPreloaded, existingIds, existingUrls, existingNames)
 
                 val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
                 parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
@@ -504,6 +560,11 @@ class VexoraRepository(
                     if (!ChannelDeduplicator.isGenericPlaceholderName(nameKey) && !existingNames.add(nameKey)) {
                         mirrorUpdates.getOrPut(nameKey) { mutableListOf() }.add(entity.streamUrl)
                         return@mapIndexedNotNull null
+                    }
+                    var candidateId = "pub_${feedKey}_${idx + 1}"
+                    if (!existingIds.add(candidateId)) {
+                        candidateId = "pub_${feedKey}_${baseIndex + 1}_${idx + 1}"
+                        if (!existingIds.add(candidateId)) return@mapIndexedNotNull null
                     }
                     val parsedCategory = runCatching { ChannelCategory.valueOf(entity.categoryName) }
                         .getOrDefault(defaultCategory)
@@ -519,7 +580,7 @@ class VexoraRepository(
                             entity.country
                         }
                     val baseChannel = TvChannel(
-                        id = "pub_${feedKey}_${idx + 1}",
+                        id = candidateId,
                         number = (700 + baseIndex + idx + 1).toString(),
                         name = entity.name,
                         category = finalCategory,
@@ -793,10 +854,11 @@ class VexoraRepository(
             val parsedChannels = parsedOutput.channels
             val existingPreloaded = preloadedPublicChannelsFlow.value
             val expectedCap = CatalogDataSource.curatedChannels.size + existingPreloaded.size
+            val existingIds = HashSet<String>(expectedCap)
             val existingUrls = HashSet<String>(expectedCap)
             val existingNames = HashSet<String>(expectedCap)
-            collectExistingChannelKeys(CatalogDataSource.curatedChannels, existingUrls, existingNames)
-            collectExistingChannelKeys(existingPreloaded, existingUrls, existingNames)
+            collectExistingChannelKeys(CatalogDataSource.curatedChannels, existingIds, existingUrls, existingNames)
+            collectExistingChannelKeys(existingPreloaded, existingIds, existingUrls, existingNames)
 
             val mirrorUpdates = mutableMapOf<String, MutableList<String>>()
             parsedOutput.extraMirrorsByCanonicalName.forEach { (k, urls) ->
@@ -915,10 +977,12 @@ class VexoraRepository(
 
     private fun collectExistingChannelKeys(
         source: List<TvChannel>,
+        existingIds: HashSet<String>,
         existingUrls: HashSet<String>,
         existingNames: HashSet<String>
     ) {
         for (channel in source) {
+            existingIds.add(channel.id)
             val urlKey = ChannelDeduplicator.normalizeStreamUrl(channel.streamUrl)
             if (urlKey.isNotEmpty()) existingUrls.add(urlKey)
             val nameKey = ChannelDeduplicator.canonicalNameKey(channel.name)

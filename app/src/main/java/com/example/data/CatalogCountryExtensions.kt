@@ -727,6 +727,32 @@ object CatalogCountryExtensions {
             countryCode = "us"
         ),
         TvChannel(
+            id = "ch_us_fubo_sports",
+            number = "433",
+            name = "Fubo Sports Network (Oficial FAST HD)",
+            category = ChannelCategory.SPORTS,
+            country = "Estados Unidos / Global",
+            language = "Inglés / Español",
+            streamUrl = "https://dai2-xumo.fubo.tv/amagi_hls_data_xumo1212A-fubo/CDN/master.m3u8",
+            fallbackStreamUrl = "https://playout.fubo.tv/plex/3.m3u8||https://aegis-cloudfront-1.tubi.video/c2ac89da-5c69-439e-b85d-d87de0548b54/5.m3u8||https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
+            logoUrl = "https://images.fubo.tv/channel-config-ui/station-logos/on-dark/fubo-sports-network-white.png",
+            currentProgram = "Fútbol internacional, resúmenes deportivos y programación Fubo FAST 24/7",
+            countryCode = "us"
+        ),
+        TvChannel(
+            id = "ch_uk_sky_news",
+            number = "106",
+            name = "Sky News International (Reino Unido HD)",
+            category = ChannelCategory.NEWS,
+            country = "Reino Unido / Global",
+            language = "Inglés",
+            streamUrl = "https://linear417-gb-hls1-prd-ak.cdn.skycdp.com/100e/Content/HLS_001_1080_30/Live/channel(skynews)/index_1080-30.m3u8",
+            fallbackStreamUrl = "https://linear021-gb-hls1-prd-ak.cdn.skycdp.com/Content/HLS_001_sd/Live/channel(skynews)/09_hd30.m3u8",
+            logoUrl = "https://upload.wikimedia.org/wikipedia/en/thumb/5/57/Sky_News_logo.svg/640px-Sky_News_logo.svg.png",
+            currentProgram = "Señal oficial abierta Sky News en directo 1080p",
+            countryCode = "uk"
+        ),
+        TvChannel(
             id = "ch_aciptv_space_series",
             number = "640",
             name = "Space Series 1080p HD",

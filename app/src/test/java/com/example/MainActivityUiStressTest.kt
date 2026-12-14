@@ -19,11 +19,21 @@ import com.example.model.CloudUserProfile
 import com.example.model.CloudWatchHistory
 import com.example.model.SeriesGenre
 import com.example.ui.VexoraUiState
+import com.example.ui.startup.StartupBatchOutcome
+import com.example.ui.startup.StartupCatalogBackend
+import com.example.ui.startup.StartupLocalSnapshot
+import com.example.ui.startup.StartupMediaOutcome
+import com.example.ui.startup.VexoraStartupCoordinator
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -32,17 +42,43 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class MainActivityUiStressTest {
 
+    private val composeRule = createAndroidComposeRule<MainActivity>()
+
+    private val startupOverrideRule = object : TestWatcher() {
+        override fun starting(description: Description) {
+            VexoraStartupCoordinator.backendOverride = object : StartupCatalogBackend {
+                override fun hasInternetConnection(context: Context): Boolean = true
+                override suspend fun initializeLocalEngine(context: Context) = StartupLocalSnapshot(60, 40)
+                override suspend fun checkServerConnectivity(context: Context) = true
+                override suspend fun loadChannelBatch(context: Context, batchIndex: Int, totalBatches: Int) =
+                    StartupBatchOutcome(true, 100 + batchIndex * 25)
+                override suspend fun loadMediaGenreStep(context: Context, stepIndex: Int, totalSteps: Int) =
+                    StartupMediaOutcome(true, 45 + stepIndex * 5)
+                override suspend fun prepareCategoriesAndContent(context: Context) = 24
+            }
+        }
+
+        override fun finished(description: Description) {
+            VexoraStartupCoordinator.backendOverride = null
+        }
+    }
+
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val ruleChain: RuleChain = RuleChain.outerRule(startupOverrideRule).around(composeRule)
 
     @Test
     fun mainActivity_guestFlowAndAllTabsRenderWithoutCrashing() {
-        // Starts on AuthScreen unless already signed in
+        // 1. Starts directly on AuthScreen so user picks email/Google or continues without account
         composeRule.waitForIdle()
         val guestButton = composeRule.onNodeWithTag("guest_mode_button")
         guestButton.performScrollTo()
         guestButton.assertIsDisplayed()
         guestButton.performClick()
+
+        // 2. Runs VexoraStartupScreen after selecting guest/account and advances automatically to Home
+        composeRule.waitUntil(timeoutMillis = 6_000L) {
+            composeRule.onAllNodes(hasTestTag("home_screen")).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.waitForIdle()
 
         // Home screen renders
@@ -146,7 +182,7 @@ class MainActivityUiStressTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resIds = (CatalogDataSource.curatedSeries.flatMap {
             listOf(it.posterResId, it.bannerResId)
-        } + R.drawable.vexora_ultra_pro_icon + R.drawable.app_icon_vexora).distinct()
+        } + R.drawable.vexora_ultra_pro_icon + R.drawable.app_icon_vexora + R.drawable.bg_vexora_startup_hero).distinct()
 
         resIds.forEach { resId ->
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }

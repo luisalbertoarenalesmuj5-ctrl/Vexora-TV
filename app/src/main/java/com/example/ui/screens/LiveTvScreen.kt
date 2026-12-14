@@ -1252,7 +1252,11 @@ fun LiveTvScreen(
                 }
                 else -> source
             }
-            if (filtered.size <= 1) filtered else filtered.distinctBy { it.id }
+            if (filtered.size <= 1 || uiState.selectedCategory == ChannelCategory.ALL || filtered.size > 2_500) {
+                filtered
+            } else {
+                filtered.distinctBy { it.id }
+            }
         }
         val activeRegionText = when (uiState.selectedCategory) {
             ChannelCategory.GUATEMALA_IPTV -> "Guatemala Exclusivo"
