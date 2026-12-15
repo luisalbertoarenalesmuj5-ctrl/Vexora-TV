@@ -710,21 +710,24 @@ fun VideoPlayerScreen(
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 if (isFullscreen) {
-                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     controller.hide(WindowInsetsCompat.Type.systemBars())
                 } else {
-                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    controller.show(WindowInsetsCompat.Type.systemBars())
+                    controller.show(WindowInsetsCompat.Type.navigationBars())
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
                 }
             }
         }
         onDispose {
             if (activity != null && activity.window != null) {
                 runCatching {
-                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-                        .show(WindowInsetsCompat.Type.systemBars())
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.show(WindowInsetsCompat.Type.navigationBars())
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
                 }
             }
         }

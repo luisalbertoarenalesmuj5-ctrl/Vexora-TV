@@ -104,6 +104,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -211,6 +214,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(ObsidianBg.toArgb()),
             navigationBarStyle = SystemBarStyle.dark(ObsidianSurface.toArgb())
         )
+        applyImmersiveStatusBar()
         setContent {
             VexoraRoot(
                 initialChristmasMode = initialChristmas,
@@ -219,6 +223,27 @@ class MainActivity : ComponentActivity() {
                 onConsumeOpenUpdatesNotification = { openUpdatesFromNotification = false },
                 onConsumeAutoInstallNotification = { autoInstallUpdatesFromNotification = false }
             )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyImmersiveStatusBar()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyImmersiveStatusBar()
+        }
+    }
+
+    private fun applyImmersiveStatusBar() {
+        runCatching {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.statusBars())
         }
     }
 
