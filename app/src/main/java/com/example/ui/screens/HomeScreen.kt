@@ -208,6 +208,7 @@ fun HomeScreen(
             }
             if (item.id.startsWith("mov_ultra_") || item.id.startsWith("ser_ultra_") ||
                 item.id.startsWith("mov_ultra2_") || item.id.startsWith("ser_ultra2_") ||
+                item.id.startsWith("mov_mega_") || item.id.startsWith("ser_mega_") ||
                 item.id.startsWith("mov_exp_") || item.id.startsWith("ser_exp_")
             ) {
                 expanded.add(item)
@@ -215,14 +216,17 @@ fun HomeScreen(
             if (item.id.startsWith("ia_")) archive.add(item)
             if (item.episodes.size >= 5) marathon.add(item)
         }
-        // Order expanded newest-added Ultra items first
+        // Order expanded newest-added Ultra & Mega items first
         expanded.sortByDescending {
-            it.id.startsWith("mov_ultra2_") || it.id.startsWith("ser_ultra2_") ||
+            it.id.startsWith("mov_mega_") || it.id.startsWith("ser_mega_") ||
+                it.id.startsWith("mov_ultra2_") || it.id.startsWith("ser_ultra2_") ||
                 it.id.startsWith("mov_ultra_") || it.id.startsWith("ser_ultra_")
         }
-        action.sortByDescending { it.id.startsWith("mov_ultra2_") || it.id.startsWith("mov_ultra_") }
+        action.sortByDescending {
+            it.id.startsWith("mov_mega_") || it.id.startsWith("mov_ultra2_") || it.id.startsWith("mov_ultra_")
+        }
         horror.sortByDescending {
-            it.id.startsWith("mov_ultra2_") || it.id.startsWith("mov_ultra_") ||
+            it.id.startsWith("mov_mega_") || it.id.startsWith("mov_ultra2_") || it.id.startsWith("mov_ultra_") ||
                 it.id.startsWith("ser_ultra_")
         }
 
@@ -2092,7 +2096,7 @@ private fun SeriesRailSection(
             onActionClick = onActionClick,
             actionTestTag = actionTestTag
         )
-        val uniqueSeries = remember(seriesList) { seriesList.distinctBy { it.id }.take(12) }
+        val uniqueSeries = remember(seriesList) { seriesList.distinctBy { it.id }.take(20) }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)

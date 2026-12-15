@@ -24,10 +24,11 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
@@ -72,6 +73,13 @@ import com.example.ui.theme.VexoraCyan
 import com.example.ui.theme.VexoraLiveRed
 import com.example.ui.theme.VexoraViolet
 
+private enum class SeriesSortOrder(val labelEs: String) {
+    DEFAULT("Destacadas"),
+    MOST_EPISODES("+ Episodios"),
+    NEWEST("Recientes"),
+    TITLE_AZ("A-Z")
+}
+
 @Composable
 fun SeriesScreen(
     uiState: VexoraUiState,
@@ -89,13 +97,20 @@ fun SeriesScreen(
 ) {
     var groupByGenreMode by remember { mutableStateOf(false) }
     var onlyMarathonSeries by remember { mutableStateOf(false) }
+    var sortOrder by remember { mutableStateOf(SeriesSortOrder.DEFAULT) }
     val gridState = rememberLazyGridState()
 
-    val displayedSeries = remember(uiState.filteredSeries, onlyMarathonSeries) {
-        if (onlyMarathonSeries) {
+    val displayedSeries = remember(uiState.filteredSeries, onlyMarathonSeries, sortOrder) {
+        val base = if (onlyMarathonSeries) {
             uiState.filteredSeries.filter { it.episodes.size >= 5 }
         } else {
             uiState.filteredSeries
+        }
+        when (sortOrder) {
+            SeriesSortOrder.DEFAULT -> base
+            SeriesSortOrder.MOST_EPISODES -> base.sortedByDescending { it.episodes.size }
+            SeriesSortOrder.NEWEST -> base.sortedByDescending { it.year }
+            SeriesSortOrder.TITLE_AZ -> base.sortedBy { it.title }
         }
     }
 
@@ -144,85 +159,142 @@ fun SeriesScreen(
             )
         }
 
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Películas y Series (${displayedSeries.size})",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = TextPrimary
-                )
-                val totalEps = remember(displayedSeries) {
-                    displayedSeries.sumOf { it.episodes.size }
+            val isCompactHeader = maxWidth < 520.dp
+            val totalEps = remember(displayedSeries) {
+                displayedSeries.sumOf { it.episodes.size }
+            }
+            val headerTitle: @Composable (Modifier) -> Unit = { titleMod ->
+                Column(modifier = titleMod) {
+                    Text(
+                        text = "Películas y Series (${displayedSeries.size})",
+                        style = if (isCompactHeader) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$totalEps títulos listos • +${uiState.archiveTotalAvailable} en Archive.org",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Text(
-                    text = "$totalEps títulos listos • +${uiState.archiveTotalAvailable} en Archive.org",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
+            }
+            val headerChips: @Composable () -> Unit = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = sortOrder != SeriesSortOrder.DEFAULT,
+                        onClick = {
+                            sortOrder = when (sortOrder) {
+                                SeriesSortOrder.DEFAULT -> SeriesSortOrder.MOST_EPISODES
+                                SeriesSortOrder.MOST_EPISODES -> SeriesSortOrder.NEWEST
+                                SeriesSortOrder.NEWEST -> SeriesSortOrder.TITLE_AZ
+                                SeriesSortOrder.TITLE_AZ -> SeriesSortOrder.DEFAULT
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Sort,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(sortOrder.labelEs, maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VexoraCyan,
+                            selectedLabelColor = ObsidianBg,
+                            selectedLeadingIconColor = ObsidianBg,
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextSecondary,
+                            iconColor = VexoraCyan
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = sortOrder != SeriesSortOrder.DEFAULT,
+                            borderColor = DividerSubtle,
+                            selectedBorderColor = VexoraCyan
+                        ),
+                        modifier = Modifier.testTag("series_sort_toggle")
+                    )
+
+                    FilterChip(
+                        selected = onlyMarathonSeries,
+                        onClick = { onlyMarathonSeries = !onlyMarathonSeries },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("+5 Ep.", maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VexoraAmber,
+                            selectedLabelColor = ObsidianBg,
+                            selectedLeadingIconColor = ObsidianBg,
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextSecondary,
+                            iconColor = VexoraAmber
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = onlyMarathonSeries,
+                            borderColor = DividerSubtle,
+                            selectedBorderColor = VexoraAmber
+                        ),
+                        modifier = Modifier.testTag("series_marathon_toggle")
+                    )
+
+                    FilterChip(
+                        selected = groupByGenreMode,
+                        onClick = { groupByGenreMode = !groupByGenreMode },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (groupByGenreMode) Icons.Filled.GridView else Icons.Filled.ViewAgenda,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(if (groupByGenreMode) "Grid" else "Géneros", maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VexoraViolet,
+                            selectedLabelColor = TextPrimary,
+                            selectedLeadingIconColor = TextPrimary,
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextSecondary,
+                            iconColor = VexoraCyan
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = groupByGenreMode,
+                            borderColor = DividerSubtle,
+                            selectedBorderColor = VexoraViolet
+                        ),
+                        modifier = Modifier.testTag("series_view_mode_toggle")
+                    )
+                }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(
-                    selected = onlyMarathonSeries,
-                    onClick = { onlyMarathonSeries = !onlyMarathonSeries },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.PlaylistPlay,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text("+5 Ep.") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VexoraAmber,
-                        selectedLabelColor = ObsidianBg,
-                        selectedLeadingIconColor = ObsidianBg,
-                        containerColor = ObsidianSurfaceElevated,
-                        labelColor = TextSecondary,
-                        iconColor = VexoraAmber
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = onlyMarathonSeries,
-                        borderColor = DividerSubtle,
-                        selectedBorderColor = VexoraAmber
-                    ),
-                    modifier = Modifier.testTag("series_marathon_toggle")
-                )
-
-                FilterChip(
-                    selected = groupByGenreMode,
-                    onClick = { groupByGenreMode = !groupByGenreMode },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (groupByGenreMode) Icons.Filled.GridView else Icons.Filled.ViewAgenda,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text(if (groupByGenreMode) "Grid" else "Géneros") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VexoraViolet,
-                        selectedLabelColor = TextPrimary,
-                        selectedLeadingIconColor = TextPrimary,
-                        containerColor = ObsidianSurfaceElevated,
-                        labelColor = TextSecondary,
-                        iconColor = VexoraCyan
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = groupByGenreMode,
-                        borderColor = DividerSubtle,
-                        selectedBorderColor = VexoraViolet
-                    ),
-                    modifier = Modifier.testTag("series_view_mode_toggle")
-                )
+            if (isCompactHeader) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    headerTitle(Modifier.fillMaxWidth())
+                    headerChips()
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    headerTitle(Modifier.weight(1f))
+                    headerChips()
+                }
             }
         }
 
@@ -399,8 +471,9 @@ fun SeriesScreen(
             }
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val columns = when {
-                    maxWidth >= 900.dp -> 4
-                    maxWidth >= 600.dp -> 3
+                    maxWidth >= 900.dp -> 5
+                    maxWidth >= 600.dp -> 4
+                    maxWidth >= 420.dp -> 3
                     else -> 2
                 }
                 LazyVerticalGrid(

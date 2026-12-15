@@ -81,6 +81,22 @@ class VexoraHorizontalLayoutTest {
         composeRule.onNodeWithTag("nav_movies").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("movies_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("movies_spotlight_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("movies_sort_toggle").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("nav_series").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("series_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("series_sort_toggle").performClick()
+        composeRule.waitForIdle()
+        val firstSeriesId = com.example.data.CatalogDataSource.curatedSeries.first().id
+        composeRule.onNodeWithTag("series_card_$firstSeriesId").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("series_detail_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("series_play_first_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("series_detail_back_button").performClick()
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("nav_sports").performClick()
         composeRule.waitForIdle()

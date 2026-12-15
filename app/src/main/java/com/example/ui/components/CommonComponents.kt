@@ -1303,6 +1303,13 @@ fun SeriesPosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val firstDuration = remember(series.id, series.episodes) {
+        series.episodes.firstOrNull()?.durationLabel.orEmpty()
+    }
+    val ratingNumeric = remember(series.ratingLabel) {
+        series.ratingLabel.substringBefore('•').trim().takeIf { it.firstOrNull()?.isDigit() == true } ?: "HD"
+    }
+
     Surface(
         modifier = modifier
             .tvFocusHighlight(shape = RoundedCornerShape(18.dp))
@@ -1315,9 +1322,9 @@ fun SeriesPosterCard(
             width = 1.25.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    VexoraCyan.copy(alpha = 0.62f),
-                    VexoraViolet.copy(alpha = 0.45f),
-                    VexoraAmber.copy(alpha = 0.25f)
+                    VexoraCyan.copy(alpha = 0.68f),
+                    VexoraViolet.copy(alpha = 0.52f),
+                    VexoraAmber.copy(alpha = 0.28f)
                 )
             )
         )
@@ -1356,10 +1363,10 @@ fun SeriesPosterCard(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to ObsidianBg.copy(alpha = 0.25f),
-                                0.35f to Color.Transparent,
-                                0.65f to ObsidianBg.copy(alpha = 0.55f),
-                                1.0f to ObsidianBg.copy(alpha = 0.96f)
+                                0.0f to ObsidianBg.copy(alpha = 0.34f),
+                                0.30f to Color.Transparent,
+                                0.60f to ObsidianBg.copy(alpha = 0.56f),
+                                1.0f to ObsidianBg.copy(alpha = 0.97f)
                             )
                         )
                     )
@@ -1374,57 +1381,106 @@ fun SeriesPosterCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(7.dp),
-                    color = ObsidianBg.copy(alpha = 0.80f),
-                    border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.55f))
+                    color = ObsidianBg.copy(alpha = 0.84f),
+                    border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.65f))
                 ) {
                     Text(
                         text = series.genre.labelEs.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp
+                        ),
                         color = VexoraAmber,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                     )
                 }
-                if (series.year > 0) {
-                    Surface(
-                        shape = RoundedCornerShape(7.dp),
-                        color = ObsidianBg.copy(alpha = 0.72f)
-                    ) {
-                        Text(
-                            text = series.year.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)
-                        )
-                    }
+                Surface(
+                    shape = RoundedCornerShape(7.dp),
+                    color = ObsidianBg.copy(alpha = 0.82f),
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.48f))
+                ) {
+                    Text(
+                        text = if (series.episodes.size > 1) "${series.episodes.size} EP" else if (series.year > 0) series.year.toString() else "HD",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp
+                        ),
+                        color = VexoraCyan,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                    )
                 }
             }
 
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(11.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = series.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 19.sp
+                    ),
                     color = TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                val episodeInfo = if (!series.episodesLoaded) {
-                    "Archivo • Gratis"
-                } else {
-                    "${series.episodes.size} ep. • ${series.ratingLabel}"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = VexoraAmber,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = ratingNumeric,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = VexoraAmber,
+                            maxLines = 1
+                        )
+                        val detailText = when {
+                            !series.episodesLoaded -> "Archivo"
+                            series.episodes.size > 1 -> "${series.episodes.size} ep."
+                            firstDuration.isNotBlank() -> firstDuration
+                            else -> "HD"
+                        }
+                        Text(
+                            text = "• $detailText",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VexoraCyan.copy(alpha = 0.92f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = VexoraViolet.copy(alpha = 0.85f),
+                        modifier = Modifier.size(22.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = episodeInfo,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = VexoraCyan.copy(alpha = 0.90f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
