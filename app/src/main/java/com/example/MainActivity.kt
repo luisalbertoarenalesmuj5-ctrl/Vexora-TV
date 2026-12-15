@@ -42,24 +42,31 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.LocalMovies
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.LocalMovies
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsSoccer
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -70,7 +77,9 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -132,6 +141,7 @@ import com.example.ui.components.AccountProfileDialog
 import com.example.ui.components.ChristmasHairlineDivider
 import com.example.ui.components.ChristmasSnowfallOverlay
 import com.example.ui.components.CountryPickerSheet
+import com.example.ui.components.LocalOpenDrawerAction
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.VexoraBrandMark
 import com.example.ui.components.VoiceLanguageSheet
@@ -598,9 +608,11 @@ fun VexoraTvApp(
             add(TopLevelDestination("Películas", Icons.Filled.LocalMovies, Icons.Outlined.LocalMovies, MoviesRoute, "nav_movies"))
             add(TopLevelDestination("Series", Icons.Filled.Movie, Icons.Outlined.Movie, SeriesRoute, "nav_series"))
             add(TopLevelDestination("Deportes", Icons.Filled.SportsSoccer, Icons.Outlined.SportsSoccer, SportsRoute, "nav_sports"))
+            add(TopLevelDestination("Continuar viendo", Icons.Filled.PlayCircle, Icons.Outlined.PlayCircle, MyListRoute, "side_continue"))
             add(TopLevelDestination("Favoritos", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, MyListRoute, "nav_mylist"))
+            add(TopLevelDestination("Recientes", Icons.Filled.History, Icons.Outlined.History, MoviesRoute, "side_recent"))
+            add(TopLevelDestination("Configuración", Icons.Filled.Settings, Icons.Outlined.Settings, SettingsRoute, "nav_settings"))
             add(TopLevelDestination("Perfil", Icons.Filled.Person, Icons.Outlined.Person, ProfileRoute, "nav_profile"))
-            add(TopLevelDestination("Ajustes", Icons.Filled.Settings, Icons.Outlined.Settings, SettingsRoute, "nav_settings"))
             if (uiState.isAdmin) {
                 add(TopLevelDestination("Panel Admin", Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, AdminRoute, "nav_admin"))
             }
@@ -678,106 +690,148 @@ fun VexoraTvApp(
     }
 
     val deviceReport = rememberDeviceAnalysisReport()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg)
     ) {
-        val useRail = maxWidth >= 600.dp || deviceReport.formFactor == DeviceFormFactor.TV
+        val useRail = maxWidth >= 560.dp || maxWidth > maxHeight || deviceReport.formFactor == DeviceFormFactor.TV
+        val sidebarWidth = if (maxWidth >= 900.dp) 216.dp else 184.dp
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = ObsidianBg,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            bottomBar = {
-                if (showChrome && !useRail) {
-                    Column {
-                        if (christmasModeEnabled) {
-                            ChristmasHairlineDivider()
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.5.dp)
-                                    .background(
-                                        androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                            listOf(
-                                                VexoraCyan.copy(alpha = 0.7f),
-                                                com.example.ui.theme.VexoraViolet.copy(alpha = 0.7f),
-                                                com.example.ui.theme.VexoraAmber.copy(alpha = 0.65f),
-                                                VexoraCyan.copy(alpha = 0.7f)
-                                            )
-                                        )
-                                    )
-                            )
-                        }
-                        NavigationBar(
-                            containerColor = ObsidianSurface,
-                            contentColor = TextPrimary
+        val checkSideSelected: (TopLevelDestination) -> Boolean = { dest ->
+            when (dest.testTag) {
+                "nav_home" -> currentDestination?.hasRoute<HomeRoute>() == true
+                "nav_channels" -> currentDestination?.hasRoute<LiveTvRoute>() == true
+                "nav_movies" -> currentDestination?.hasRoute<MoviesRoute>() == true
+                "nav_series" -> currentDestination?.hasRoute<SeriesRoute>() == true
+                "nav_sports" -> currentDestination?.hasRoute<SportsRoute>() == true
+                "nav_mylist" -> currentDestination?.hasRoute<MyListRoute>() == true
+                "nav_profile" -> currentDestination?.hasRoute<ProfileRoute>() == true
+                "nav_settings" -> currentDestination?.hasRoute<SettingsRoute>() == true
+                "nav_admin" -> currentDestination?.hasRoute<AdminRoute>() == true
+                else -> false
+            }
+        }
+
+        val drawerOpenAction: (() -> Unit)? = if (!useRail && showChrome) {
+            { uiScope.launch { drawerState.open() } }
+        } else {
+            null
+        }
+
+        LaunchedEffect(showChrome, useRail) {
+            if ((!showChrome || useRail) && drawerState.isOpen) {
+                drawerState.close()
+            }
+        }
+
+        CompositionLocalProvider(LocalOpenDrawerAction provides drawerOpenAction) {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = !useRail && showChrome,
+                drawerContent = {
+                    if (!useRail) {
+                        ModalDrawerSheet(
+                            drawerContainerColor = Color(0xFF0A071A),
+                            modifier = Modifier.width(268.dp)
                         ) {
-                            destinations.forEach { dest ->
-                                val selected = when (dest.route) {
-                                    is HomeRoute -> currentDestination?.hasRoute<HomeRoute>() == true
-                                    is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
-                                    is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
-                                    is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
-                                    is SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
-                                    else -> false
-                                }
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navigateTopLevel(dest.route) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = dest.label
-                                        )
-                                    },
-                                    label = { Text(text = dest.label, maxLines = 1, softWrap = false) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = VexoraCyan,
-                                        selectedTextColor = VexoraCyan,
-                                        indicatorColor = VexoraCyanContainer,
-                                        unselectedIconColor = TextMuted,
-                                        unselectedTextColor = TextMuted
-                                    ),
-                                    modifier = Modifier.testTag(dest.testTag)
-                                )
-                            }
+                            VexoraCinematicSideMenu(
+                                destinations = sideMenuDestinations,
+                                isSelected = checkSideSelected,
+                                onSelectRoute = { route ->
+                                    uiScope.launch { drawerState.close() }
+                                    navigateTopLevel(route)
+                                },
+                                tagPrefix = "drawer_",
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
                 }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
             ) {
-                if (showChrome && useRail) {
-                    VexoraCinematicSideMenu(
-                        destinations = sideMenuDestinations,
-                        isSelected = { route ->
-                            when (route) {
-                                is HomeRoute -> currentDestination?.hasRoute<HomeRoute>() == true
-                                is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
-                                is MoviesRoute -> currentDestination?.hasRoute<MoviesRoute>() == true
-                                is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
-                                is SportsRoute -> currentDestination?.hasRoute<SportsRoute>() == true
-                                is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
-                                is ProfileRoute -> currentDestination?.hasRoute<ProfileRoute>() == true
-                                is SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
-                                is AdminRoute -> currentDestination?.hasRoute<AdminRoute>() == true
-                                else -> false
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = ObsidianBg,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                    bottomBar = {
+                        if (showChrome && !useRail) {
+                            Column {
+                                if (christmasModeEnabled) {
+                                    ChristmasHairlineDivider()
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(1.5.dp)
+                                            .background(
+                                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                    listOf(
+                                                        VexoraCyan.copy(alpha = 0.7f),
+                                                        com.example.ui.theme.VexoraViolet.copy(alpha = 0.7f),
+                                                        com.example.ui.theme.VexoraAmber.copy(alpha = 0.65f),
+                                                        VexoraCyan.copy(alpha = 0.7f)
+                                                    )
+                                                )
+                                            )
+                                    )
+                                }
+                                NavigationBar(
+                                    containerColor = ObsidianSurface,
+                                    contentColor = TextPrimary
+                                ) {
+                                    destinations.forEach { dest ->
+                                        val selected = when (dest.route) {
+                                            is HomeRoute -> currentDestination?.hasRoute<HomeRoute>() == true
+                                            is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
+                                            is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
+                                            is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
+                                            is SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
+                                            else -> false
+                                        }
+                                        NavigationBarItem(
+                                            selected = selected,
+                                            onClick = { navigateTopLevel(dest.route) },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                    contentDescription = dest.label
+                                                )
+                                            },
+                                            label = { Text(text = dest.label, maxLines = 1, softWrap = false) },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = VexoraCyan,
+                                                selectedTextColor = VexoraCyan,
+                                                indicatorColor = VexoraCyanContainer,
+                                                unselectedIconColor = TextMuted,
+                                                unselectedTextColor = TextMuted
+                                            ),
+                                            modifier = Modifier.testTag(dest.testTag)
+                                        )
+                                    }
+                                }
                             }
-                        },
-                        onSelectRoute = { route -> navigateTopLevel(route) }
-                    )
-                }
+                        }
+                    }
+                ) { innerPadding ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        if (showChrome && useRail) {
+                            VexoraCinematicSideMenu(
+                                destinations = sideMenuDestinations,
+                                isSelected = checkSideSelected,
+                                onSelectRoute = { route -> navigateTopLevel(route) },
+                                tagPrefix = "",
+                                sidebarWidth = sidebarWidth
+                            )
+                        }
 
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                     NavHost(
                         navController = navController,
                         startDestination = HomeRoute,
@@ -1257,6 +1311,8 @@ fun VexoraTvApp(
                 }
             }
         }
+            }
+        }
 
         if (christmasModeEnabled && snowfallEnabled && showChrome) {
             ChristmasSnowfallOverlay(modifier = Modifier.fillMaxSize())
@@ -1350,12 +1406,15 @@ fun VexoraTvApp(
 @Composable
 private fun VexoraCinematicSideMenu(
     destinations: List<TopLevelDestination>,
-    isSelected: (Any) -> Boolean,
-    onSelectRoute: (Any) -> Unit
+    isSelected: (TopLevelDestination) -> Boolean,
+    onSelectRoute: (Any) -> Unit,
+    tagPrefix: String = "",
+    sidebarWidth: androidx.compose.ui.unit.Dp = 216.dp,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier
-            .width(216.dp)
+        modifier = modifier
+            .width(sidebarWidth)
             .fillMaxHeight()
             .background(
                 Brush.verticalGradient(
@@ -1364,27 +1423,27 @@ private fun VexoraCinematicSideMenu(
             )
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
         ) {
-            VexoraBrandMark(modifier = Modifier.size(38.dp))
+            VexoraBrandMark(modifier = Modifier.size(34.dp))
             Column {
                 Text(
                     text = "VEXORA TV",
-                    style = MaterialTheme.typography.titleMedium.copy(
+                    style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp
+                        letterSpacing = 0.7.sp
                     ),
                     color = TextPrimary
                 )
                 Text(
                     text = "STREAMING PREMIUM",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
                     color = VexoraCyan
                 )
             }
@@ -1394,12 +1453,12 @@ private fun VexoraCinematicSideMenu(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             destinations.forEach { dest ->
-                val selected = isSelected(dest.route)
+                val selected = isSelected(dest)
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = Color.Transparent,
                     border = if (selected) {
                         BorderStroke(1.dp, Brush.horizontalGradient(listOf(VexoraViolet, VexoraCyan)))
@@ -1408,11 +1467,11 @@ private fun VexoraCinematicSideMenu(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .tvFocusHighlight(shape = RoundedCornerShape(14.dp))
-                        .clip(RoundedCornerShape(14.dp))
+                        .tvFocusHighlight(shape = RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { onSelectRoute(dest.route) }
                         .minimumInteractiveComponentSize()
-                        .testTag(dest.testTag)
+                        .testTag("$tagPrefix${dest.testTag}")
                 ) {
                     Row(
                         modifier = Modifier
@@ -1426,19 +1485,19 @@ private fun VexoraCinematicSideMenu(
                                     Modifier
                                 }
                             )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
                             imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                             contentDescription = dest.label,
                             tint = if (selected) Color.White else TextSecondary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = dest.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = if (selected) Color.White else TextSecondary,
@@ -1451,7 +1510,7 @@ private fun VexoraCinematicSideMenu(
         }
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             color = ObsidianSurfaceElevated,
             border = BorderStroke(
                 1.dp,
@@ -1460,24 +1519,24 @@ private fun VexoraCinematicSideMenu(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.WorkspacePremium,
                     contentDescription = null,
                     tint = VexoraAmber,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = "VEXORA TV",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = TextPrimary
                 )
                 Text(
                     text = "Tu entretenimiento sin límites",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                     color = VexoraCyan,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

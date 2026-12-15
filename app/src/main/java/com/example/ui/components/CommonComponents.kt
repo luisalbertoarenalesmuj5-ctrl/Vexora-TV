@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,12 +39,15 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
@@ -60,10 +64,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -134,6 +145,8 @@ fun Modifier.tvFocusHighlight(
         )
 }
 
+val LocalOpenDrawerAction = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun VexoraTopBar(
     onSearchClick: () -> Unit,
@@ -147,216 +160,292 @@ fun VexoraTopBar(
     modifier: Modifier = Modifier
 ) {
     var showDeviceAnalyzerDialog by remember { mutableStateOf(false) }
+    val openDrawerAction = LocalOpenDrawerAction.current
+    val isChristmas = LocalChristmasMode.current
+    var clockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    Row(
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            clockMillis = System.currentTimeMillis()
+        }
+    }
+
+    val timeLabel = remember(clockMillis) {
+        SimpleDateFormat("hh:mm a", Locale.US).format(Date(clockMillis))
+    }
+    val dateLabel = remember(clockMillis) {
+        SimpleDateFormat("EEE, dd MMM", Locale.forLanguageTag("es-ES")).format(Date(clockMillis))
+            .replaceFirstChar { it.uppercase() }
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        val isChristmas = LocalChristmasMode.current
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            VexoraBrandMark(modifier = Modifier.size(36.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "VEXORA TV",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp
-                    ),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
+        val isWideHeader = maxWidth >= 420.dp
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isWideHeader) 6.dp else 8.dp)
+            ) {
+                if (openDrawerAction != null) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = VexoraCyan.copy(alpha = 0.16f),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            brush = Brush.horizontalGradient(listOf(VexoraCyan, VexoraViolet, VexoraAmber))
-                        )
+                        shape = CircleShape,
+                        color = Color(0xFF100E24).copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.65f)),
+                        modifier = Modifier.tvFocusHighlight(shape = CircleShape)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        IconButton(
+                            onClick = openDrawerAction,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("top_menu_drawer_button")
                         ) {
-                            if (isChristmas) {
-                                Icon(
-                                    imageVector = Icons.Filled.AcUnit,
-                                    contentDescription = null,
-                                    tint = VexoraCyan,
-                                    modifier = Modifier.size(10.dp)
-                                )
-                            }
-                            Text(
-                                text = if (isChristmas) "NAVIDAD PRO" else "ULTRA PRO",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 9.5.sp,
-                                    letterSpacing = 0.6.sp
-                                ),
-                                color = VexoraCyan,
-                                maxLines = 1,
-                                softWrap = false
+                            Icon(
+                                imageVector = Icons.Filled.Menu,
+                                contentDescription = "Abrir menú lateral",
+                                tint = TextPrimary
                             )
                         }
                     }
+                } else if (!isWideHeader) {
+                    VexoraBrandMark(modifier = Modifier.size(34.dp))
+                }
+
+                // Glowing Search Pill (matching Vexora TV dashboard reference)
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF0E0C22).copy(alpha = 0.92f),
+                    border = BorderStroke(
+                        1.15.dp,
+                        Brush.horizontalGradient(
+                            if (isChristmas) {
+                                listOf(VexoraLiveRed, VexoraAmber, VexoraCyan)
+                            } else {
+                                listOf(VexoraViolet, VexoraCyan)
+                            }
+                        )
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .tvFocusHighlight(shape = CircleShape)
+                        .clip(CircleShape)
+                        .clickable(onClick = onSearchClick)
+                        .testTag("top_search_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "Buscar canales y series",
+                            tint = VexoraCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (isWideHeader) {
+                                "Buscar películas, series, canales..."
+                            } else {
+                                "Buscar películas, series..."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                if (isWideHeader) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            text = timeLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = dateLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+
                     DeviceFormFactorBadgePill(
                         report = deviceReport,
                         onClick = { showDeviceAnalyzerDialog = true }
                     )
-                    Text(
-                        text = if (selectedCountry == CountryRegion.ALL) {
-                            if (isChristmas) "Señal Continua" else "4K"
+                }
+
+                if (onCountryClick != null) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (selectedCountry == CountryRegion.ALL) {
+                            Color(0xFF100E24).copy(alpha = 0.92f)
                         } else {
-                            selectedCountry.badge
+                            VexoraCyan.copy(alpha = 0.18f)
                         },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selectedCountry == CountryRegion.ALL) TextSecondary else VexoraCyan,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                        border = BorderStroke(
+                            1.dp,
+                            if (selectedCountry == CountryRegion.ALL) VexoraViolet.copy(alpha = 0.45f) else VexoraCyan
+                        ),
+                        modifier = Modifier
+                            .tvFocusHighlight(shape = RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onCountryClick)
+                            .minimumInteractiveComponentSize()
+                            .testTag("top_country_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Public,
+                                contentDescription = "Cambiar país",
+                                tint = VexoraCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = selectedCountry.badge,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary
+                            )
+                        }
+                    }
+                }
+
+                if (onSettingsClick != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF100E24).copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.45f)),
+                        modifier = Modifier.tvFocusHighlight(shape = CircleShape)
+                    ) {
+                        IconButton(
+                            onClick = onSettingsClick,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("top_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = "Configuración",
+                                tint = VexoraCyan
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF100E24).copy(alpha = 0.95f),
+                    border = BorderStroke(1.2.dp, VexoraCyan.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .tvFocusHighlight(shape = CircleShape)
+                        .clip(CircleShape)
+                        .clickable(onClick = onAccountClick)
+                        .testTag("top_account_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (!userPhotoUrl.isNullOrBlank()) {
+                            val context = LocalContext.current
+                            val avatarRequest = remember(userPhotoUrl, context) {
+                                ImageRequest.Builder(context)
+                                    .data(userPhotoUrl)
+                                    .size(128, 128)
+                                    .precision(Precision.INEXACT)
+                                    .bitmapConfig(Bitmap.Config.RGB_565)
+                                    .build()
+                            }
+                            AsyncImage(
+                                model = avatarRequest,
+                                contentDescription = "Cuenta de usuario",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (!userEmail.isNullOrBlank()) {
+                            Text(
+                                text = userEmail.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = VexoraCyan
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Person,
+                                contentDescription = "Cuenta de usuario",
+                                tint = VexoraCyan
+                            )
+                        }
+                    }
                 }
             }
-        }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (onCountryClick != null) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (selectedCountry == CountryRegion.ALL) {
-                        ObsidianSurfaceElevated.copy(alpha = 0.9f)
-                    } else {
-                        VexoraCyan.copy(alpha = 0.18f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (selectedCountry == CountryRegion.ALL) DividerSubtle else VexoraCyan
-                    ),
-                    modifier = Modifier
-                        .tvFocusHighlight(shape = RoundedCornerShape(20.dp))
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(onClick = onCountryClick)
-                        .minimumInteractiveComponentSize()
-                        .testTag("top_country_button")
+            if (!isWideHeader) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Public,
-                            contentDescription = "Cambiar país",
-                            tint = VexoraCyan,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        VexoraBrandMark(modifier = Modifier.size(20.dp))
                         Text(
-                            text = selectedCountry.badge,
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "VEXORA TV",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.7.sp
+                            ),
                             color = TextPrimary
                         )
-                    }
-                }
-            }
-
-            Surface(
-                shape = CircleShape,
-                color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
-                border = BorderStroke(1.dp, DividerSubtle),
-                modifier = Modifier.tvFocusHighlight(shape = CircleShape)
-            ) {
-                IconButton(
-                    onClick = onSearchClick,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("top_search_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = "Buscar canales y series",
-                        tint = TextPrimary
-                    )
-                }
-            }
-
-            if (onSettingsClick != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, DividerSubtle),
-                    modifier = Modifier.tvFocusHighlight(shape = CircleShape)
-                ) {
-                    IconButton(
-                        onClick = onSettingsClick,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("top_settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = "Configuración",
-                            tint = VexoraCyan
-                        )
-                    }
-                }
-            }
-
-            Surface(
-                shape = CircleShape,
-                color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .size(48.dp)
-                    .tvFocusHighlight(shape = CircleShape)
-                    .clip(CircleShape)
-                    .clickable(onClick = onAccountClick)
-                    .testTag("top_account_button")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (!userPhotoUrl.isNullOrBlank()) {
-                        val context = LocalContext.current
-                        val avatarRequest = remember(userPhotoUrl, context) {
-                            ImageRequest.Builder(context)
-                                .data(userPhotoUrl)
-                                .size(128, 128)
-                                .precision(Precision.INEXACT)
-                                .bitmapConfig(Bitmap.Config.RGB_565)
-                                .build()
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = VexoraViolet.copy(alpha = 0.24f),
+                            border = BorderStroke(
+                                1.dp,
+                                Brush.horizontalGradient(listOf(VexoraViolet, VexoraCyan))
+                            )
+                        ) {
+                            Text(
+                                text = if (isChristmas) "NAVIDAD PRO" else "STREAMING",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 9.sp
+                                ),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
                         }
-                        AsyncImage(
-                            model = avatarRequest,
-                            contentDescription = "Cuenta de usuario",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (!userEmail.isNullOrBlank()) {
-                        Text(
-                            text = userEmail.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = VexoraCyan
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.Person,
-                            contentDescription = "Cuenta de usuario",
-                            tint = VexoraCyan
+                        DeviceFormFactorBadgePill(
+                            report = deviceReport,
+                            onClick = { showDeviceAnalyzerDialog = true }
                         )
                     }
+                    Text(
+                        text = "$timeLabel • $dateLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -1223,12 +1312,12 @@ fun SeriesPosterCard(
         shape = RoundedCornerShape(18.dp),
         color = ObsidianSurface,
         border = BorderStroke(
-            width = 1.15.dp,
+            width = 1.25.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    VexoraCyan.copy(alpha = 0.34f),
-                    DividerSubtle,
-                    VexoraAmber.copy(alpha = 0.28f)
+                    VexoraCyan.copy(alpha = 0.62f),
+                    VexoraViolet.copy(alpha = 0.45f),
+                    VexoraAmber.copy(alpha = 0.25f)
                 )
             )
         )

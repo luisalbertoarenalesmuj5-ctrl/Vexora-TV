@@ -149,16 +149,24 @@ fun VexoraStartupScreen(
     )
     val heroBreathScale = 1.0f + (energyPulse * 0.018f)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(DeepStageBlue)
             .testTag("startup_loading_screen")
     ) {
-        // 1. 3D VEXORA TV Hero Stage Background (cropped & blended cleanly so no static % exists)
-        val heroRequest = remember(context) {
+        val isLandscape = maxWidth > maxHeight
+        val isCompactHeight = maxHeight < 500.dp
+        val heroDrawableId = if (isLandscape) {
+            R.drawable.img_vexora_startup_landscape
+        } else {
+            R.drawable.bg_vexora_startup_hero
+        }
+
+        // 1. 3D VEXORA TV Hero Stage Background (full-bleed horizontal 16:9 in landscape, 9:16 in portrait)
+        val heroRequest = remember(context, heroDrawableId) {
             ImageRequest.Builder(context)
-                .data(R.drawable.bg_vexora_startup_hero)
+                .data(heroDrawableId)
                 .precision(Precision.INEXACT)
                 .bitmapConfig(Bitmap.Config.RGB_565)
                 .build()
@@ -178,7 +186,7 @@ fun VexoraStartupScreen(
 
         // Fallback synchronous painter beneath AsyncImage for instant Frame-0 render
         Image(
-            painter = painterResource(id = R.drawable.bg_vexora_startup_hero),
+            painter = painterResource(id = heroDrawableId),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter,
@@ -195,10 +203,19 @@ fun VexoraStartupScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            val landscapeCanvas = w > h
 
             // Logo central 'O' play button & crown electric-blue pulse
-            val logoCenter = Offset(w * 0.56f, h * 0.145f)
-            val logoGlowRadius = w * (0.28f + energyPulse * 0.08f)
+            val logoCenter = if (landscapeCanvas) {
+                Offset(w * 0.50f, h * 0.19f)
+            } else {
+                Offset(w * 0.56f, h * 0.145f)
+            }
+            val logoGlowRadius = if (landscapeCanvas) {
+                h * (0.28f + energyPulse * 0.08f)
+            } else {
+                w * (0.28f + energyPulse * 0.08f)
+            }
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -214,8 +231,21 @@ fun VexoraStartupScreen(
             )
 
             // Sweeping blue electric-arc bands around the VEXORA TV emblem
-            val logoArcRectTopLeft = Offset(w * 0.12f, h * 0.055f)
-            val logoArcSize = Size(w * 0.76f, h * 0.20f)
+            val logoArcRectTopLeft = if (landscapeCanvas) {
+                Offset(w * 0.30f, h * 0.045f)
+            } else {
+                Offset(w * 0.12f, h * 0.055f)
+            }
+            val logoArcSize = if (landscapeCanvas) {
+                Size(w * 0.40f, h * 0.28f)
+            } else {
+                Size(w * 0.76f, h * 0.20f)
+            }
+            val arcCenter = if (landscapeCanvas) {
+                Offset(w * 0.50f, h * 0.185f)
+            } else {
+                Offset(w * 0.50f, h * 0.155f)
+            }
             drawArc(
                 brush = Brush.sweepGradient(
                     colors = listOf(
@@ -224,7 +254,7 @@ fun VexoraStartupScreen(
                         ElectricAquaGlow.copy(alpha = 0.85f),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.50f, h * 0.155f)
+                    center = arcCenter
                 ),
                 startAngle = energyOrbit,
                 sweepAngle = 82f,
@@ -241,7 +271,7 @@ fun VexoraStartupScreen(
                         ElectricBlueCore.copy(alpha = 0.75f),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.50f, h * 0.155f)
+                    center = arcCenter
                 ),
                 startAngle = energyOrbit + 180f,
                 sweepAngle = 72f,
@@ -252,8 +282,12 @@ fun VexoraStartupScreen(
             )
 
             // Central TV glowing blue core & ripple wave
-            val tvCenter = Offset(w * 0.50f, h * 0.525f)
-            val tvGlowR = w * (0.34f + energyPulse * 0.07f)
+            val tvCenter = if (landscapeCanvas) {
+                Offset(w * 0.50f, h * 0.54f)
+            } else {
+                Offset(w * 0.50f, h * 0.525f)
+            }
+            val tvGlowR = minOf(w, h) * (0.34f + energyPulse * 0.07f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -269,7 +303,7 @@ fun VexoraStartupScreen(
             )
 
             // Rotating holographic ring around center TV screen
-            val ringRadius = w * 0.25f
+            val ringRadius = minOf(w, h) * (if (landscapeCanvas) 0.28f else 0.25f)
             drawCircle(
                 color = ElectricBlueCore.copy(alpha = 0.16f + energyPulse * 0.14f),
                 radius = ringRadius * (0.94f + energyPulse * 0.06f),
@@ -286,14 +320,14 @@ fun VexoraStartupScreen(
                 style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // Floating rising electric-blue sparks
+            // Floating rising electric-blue sparks across full widescreen canvas
             val orbitRad = (energyOrbit / 360f) * (2f * PI.toFloat())
-            for (i in 0 until 16) {
-                val seed = i / 16f
+            for (i in 0 until 18) {
+                val seed = i / 18f
                 val progressY = ((seed + (energyOrbit / 360f)) % 1f)
                 val y = h * (0.86f - progressY * 0.78f)
-                val baseX = w * (0.08f + ((i * 37) % 84) / 100f)
-                val x = baseX + sin(orbitRad + i * 1.1f) * w * 0.025f
+                val baseX = w * (0.05f + ((i * 37) % 90) / 100f)
+                val x = baseX + sin(orbitRad + i * 1.1f) * w * 0.022f
                 val fade = (1f - kotlin.math.abs(progressY - 0.5f) * 2f).coerceIn(0.15f, 1f)
                 val radius = (1.6f + (i % 3) * 1.1f).dp.toPx()
                 drawCircle(
@@ -308,14 +342,14 @@ fun VexoraStartupScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.32f)
+                .fillMaxHeight(if (isCompactHeight) 0.34f else 0.28f)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.28f to DeepStageBlue.copy(alpha = 0.78f),
-                            0.62f to DeepStageBlue.copy(alpha = 0.96f),
+                            0.32f to DeepStageBlue.copy(alpha = 0.72f),
+                            0.70f to DeepStageBlue.copy(alpha = 0.94f),
                             1.0f to DeepStageBlue
                         )
                     )
@@ -367,7 +401,10 @@ fun VexoraStartupScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 20.dp),
+                .padding(
+                    horizontal = if (isLandscape) 40.dp else 22.dp,
+                    vertical = if (isCompactHeight) 10.dp else 18.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
             AnimatedContent(
@@ -393,17 +430,18 @@ fun VexoraStartupScreen(
                 } else {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 7.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 540.dp)
+                            .widthIn(max = if (isLandscape) 680.dp else 540.dp)
                     ) {
+                        val pctSize = if (isCompactHeight) 28.sp else 40.sp
                         // Bold Italic 3D-style Real Percentage matching reference image
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = "$displayedPercent%",
                                 style = MaterialTheme.typography.displayMedium.copy(
-                                    fontSize = 42.sp,
+                                    fontSize = pctSize,
                                     fontWeight = FontWeight.Black,
                                     fontStyle = FontStyle.Italic,
                                     letterSpacing = 1.sp
@@ -419,7 +457,7 @@ fun VexoraStartupScreen(
                             Text(
                                 text = "$displayedPercent%",
                                 style = MaterialTheme.typography.displayMedium.copy(
-                                    fontSize = 42.sp,
+                                    fontSize = pctSize,
                                     fontWeight = FontWeight.Black,
                                     fontStyle = FontStyle.Italic,
                                     letterSpacing = 1.sp
@@ -436,11 +474,9 @@ fun VexoraStartupScreen(
                             pulse = energyPulse,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(26.dp)
+                                .height(if (isCompactHeight) 20.dp else 24.dp)
                                 .testTag("startup_progress_bar")
                         )
-
-                        Spacer(modifier = Modifier.height(2.dp))
 
                         // Dynamic Real Loading Phase Message
                         Text(

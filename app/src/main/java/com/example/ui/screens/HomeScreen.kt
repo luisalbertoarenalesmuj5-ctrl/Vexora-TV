@@ -6,10 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Whatshot
@@ -69,14 +72,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import android.graphics.Bitmap
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
+import com.example.R
 import com.example.data.remote.AppUpdateCheckResult
 import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdateUiState
@@ -87,6 +96,7 @@ import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.example.ui.VexoraUiState
+import com.example.ui.components.ChannelLogoBadge
 import com.example.ui.components.ChristmasHolidayShowcaseCard
 import com.example.ui.components.CompactLiveChannelTile
 import com.example.ui.components.LivePulseBadge
@@ -282,200 +292,33 @@ fun HomeScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
             .testTag("home_screen")
     ) {
+        val isCompactLandscape = maxHeight < 480.dp
+        val heroHeight = when {
+            maxHeight < 460.dp -> 192.dp
+            maxHeight < 650.dp -> 212.dp
+            else -> 256.dp
+        }
+
         VexoraAmbientGlowBackdrop(
             primaryGlow = VexoraCyan,
             secondaryGlow = VexoraViolet
         )
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("home_feed_list"),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactLandscape) 12.dp else 16.dp)
         ) {
-            // Featured Hero Carousel + Overlay TopBar
+            // Top Search & Telemetry Bar cleanly positioned above the Hero Banner
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(468.dp)
-                ) {
-                    if (highlights.isNotEmpty()) {
-                        HorizontalPager(
-                            state = pagerState,
-                            key = { idx -> highlights.getOrNull(idx)?.id ?: "hero_$idx" },
-                            modifier = Modifier.fillMaxSize()
-                        ) { page ->
-                            val featured = highlights.getOrNull(page) ?: highlights.firstOrNull() ?: return@HorizontalPager
-                            val isFeaturedFav = uiState.favoriteIds.contains(featured.id)
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clickable { onOpenSeries(featured) }
-                            ) {
-                                val context = LocalContext.current
-                                Image(
-                                    painter = painterResource(id = featured.bannerResId),
-                                    contentDescription = featured.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                if (!featured.bannerUrl.isNullOrBlank()) {
-                                    val bannerRequest = remember(featured.bannerUrl, context) {
-                                        ImageRequest.Builder(context)
-                                            .data(featured.bannerUrl)
-                                            .size(720, 420)
-                                            .precision(Precision.INEXACT)
-                                            .bitmapConfig(Bitmap.Config.RGB_565)
-                                            .build()
-                                    }
-                                    AsyncImage(
-                                        model = bannerRequest,
-                                        contentDescription = featured.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    ObsidianBg.copy(alpha = 0.62f),
-                                                    Color.Transparent
-                                                )
-                                            )
-                                        )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colorStops = arrayOf(
-                                                    0.0f to ObsidianBg.copy(alpha = 0.90f),
-                                                    0.26f to ObsidianBg.copy(alpha = 0.16f),
-                                                    0.54f to ObsidianBg.copy(alpha = 0.44f),
-                                                    0.82f to ObsidianBg.copy(alpha = 0.92f),
-                                                    1.0f to ObsidianBg
-                                                )
-                                            )
-                                        )
-                                )
-
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, bottom = 36.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = ObsidianBg.copy(alpha = 0.72f),
-                                        border = BorderStroke(
-                                            width = 1.1.dp,
-                                            brush = Brush.horizontalGradient(listOf(VexoraCyan, VexoraViolet, VexoraAmber))
-                                        )
-                                    ) {
-                                        Text(
-                                            text = if (LocalChristmasMode.current) {
-                                                "ESPECIAL NAVIDAD • ULTRA PRO"
-                                            } else {
-                                                "ULTRA PRO • 4K STREAM"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = if (LocalChristmasMode.current) Color(0xFFFFE6EC) else Color(0xFFE6F9FF),
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = "${featured.genre.labelEs} • ${featured.year}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = VexoraAmber
-                                    )
-                                }
-
-                                Text(
-                                    text = featured.title,
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = TextPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-
-                                Text(
-                                    text = featured.synopsis,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Button(
-                                        onClick = { onPlayFeaturedFirstEpisode(featured) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("hero_play_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.PlayArrow,
-                                            contentDescription = null,
-                                            tint = ObsidianBg
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Ver Ep. 1 Gratis",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = ObsidianBg
-                                        )
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = { onToggleFeaturedFavorite(featured) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isFeaturedFav) VexoraCyan else DividerSubtle
-                                        ),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("hero_favorite_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isFeaturedFav) Icons.Filled.Check else Icons.Filled.Add,
-                                            contentDescription = null,
-                                            tint = if (isFeaturedFav) VexoraCyan else TextPrimary
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isFeaturedFav) "En Favoritos" else "Favoritos",
-                                            color = if (isFeaturedFav) VexoraCyan else TextPrimary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
                 VexoraTopBar(
                     onSearchClick = onSearchClick,
                     onAccountClick = onAccountClick,
@@ -483,40 +326,345 @@ fun HomeScreen(
                     userPhotoUrl = userPhotoUrl,
                     selectedCountry = uiState.selectedCountry,
                     onCountryClick = onCountryClick,
-                    onSettingsClick = onSettingsClick,
-                    modifier = Modifier.align(Alignment.TopCenter)
+                    onSettingsClick = onSettingsClick
                 )
+            }
 
-                // Carousel Page Dots Capsule
+            // Rounded Cinematic Hero Banner ("VEXORA TV — Tu Plataforma de Streaming Premium")
+            item {
                 Surface(
-                    shape = CircleShape,
-                    color = ObsidianBg.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, DividerSubtle),
+                    shape = RoundedCornerShape(20.dp),
+                    color = ObsidianSurface,
+                    border = BorderStroke(
+                        width = 1.35.dp,
+                        brush = Brush.horizontalGradient(
+                            if (isChristmas) {
+                                listOf(VexoraLiveRed, VexoraAmber, VexoraCyan)
+                            } else {
+                                listOf(VexoraCyan, VexoraViolet, VexoraCyan)
+                            }
+                        )
+                    ),
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .height(heroHeight)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(highlights.size) { index ->
-                            val active = pagerState.currentPage == index
-                            Box(
-                                modifier = Modifier
-                                    .height(6.dp)
-                                    .width(if (active) 22.dp else 6.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (active) VexoraCyan else TextSecondary.copy(alpha = 0.45f)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (highlights.isNotEmpty()) {
+                            HorizontalPager(
+                                state = pagerState,
+                                key = { idx -> highlights.getOrNull(idx)?.id ?: "hero_$idx" },
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                val featured = highlights.getOrNull(page) ?: highlights.firstOrNull() ?: return@HorizontalPager
+                                val isFeaturedFav = uiState.favoriteIds.contains(featured.id)
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clickable { onOpenSeries(featured) }
+                                ) {
+                                    val context = LocalContext.current
+                                    Image(
+                                        painter = painterResource(
+                                            id = if (page == 0) R.drawable.bg_vexora_startup_hero else featured.bannerResId
+                                        ),
+                                        contentDescription = featured.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
                                     )
-                            )
+                                    if (page > 0 && !featured.bannerUrl.isNullOrBlank()) {
+                                        val bannerRequest = remember(featured.bannerUrl, context) {
+                                            ImageRequest.Builder(context)
+                                                .data(featured.bannerUrl)
+                                                .size(720, 420)
+                                                .precision(Precision.INEXACT)
+                                                .bitmapConfig(Bitmap.Config.RGB_565)
+                                                .build()
+                                        }
+                                        AsyncImage(
+                                            model = bannerRequest,
+                                            contentDescription = featured.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.radialGradient(
+                                                    colors = listOf(
+                                                        VexoraViolet.copy(alpha = 0.34f),
+                                                        ObsidianBg.copy(alpha = 0.72f),
+                                                        ObsidianBg.copy(alpha = 0.92f)
+                                                    )
+                                                )
+                                            )
+                                    )
+
+                                    if (page == 0) {
+                                        Column(
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .fillMaxWidth()
+                                                .padding(
+                                                    start = 18.dp,
+                                                    end = 18.dp,
+                                                    top = if (isCompactLandscape) 6.dp else 14.dp,
+                                                    bottom = if (isCompactLandscape) 24.dp else 22.dp
+                                                ),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(if (isCompactLandscape) 4.dp else 7.dp)
+                                        ) {
+                                            if (!isCompactLandscape) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = ObsidianBg.copy(alpha = 0.72f),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        Brush.horizontalGradient(listOf(VexoraCyan, VexoraViolet))
+                                                    )
+                                                ) {
+                                                    Text(
+                                                        text = if (isChristmas) {
+                                                            "ESPECIAL NAVIDAD • ${featured.title}"
+                                                        } else {
+                                                            "ESTRENO DESTACADO • ${featured.title}"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = VexoraCyan,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            Text(
+                                                text = buildAnnotatedString {
+                                                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Black)) {
+                                                        append("VEXORA ")
+                                                    }
+                                                    withStyle(SpanStyle(color = VexoraViolet, fontWeight = FontWeight.Black)) {
+                                                        append("TV")
+                                                    }
+                                                },
+                                                fontSize = if (isCompactLandscape) 26.sp else 34.sp,
+                                                letterSpacing = 1.4.sp,
+                                                textAlign = TextAlign.Center
+                                            )
+
+                                            Text(
+                                                text = "TU PLATAFORMA DE STREAMING PREMIUM",
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    letterSpacing = 0.6.sp
+                                                ),
+                                                color = Color.White,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+
+                                            Text(
+                                                text = "Películas • Series • Deportes • TV en Vivo y Mucho Más...",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TextSecondary,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(top = 2.dp)
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = Color.Transparent,
+                                                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.7f)),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(
+                                                            Brush.horizontalGradient(listOf(VexoraViolet, Color(0xFF4F46E5)))
+                                                        )
+                                                        .clickable { onPlayFeaturedFirstEpisode(featured) }
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("hero_play_button")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.PlayArrow,
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                        Text(
+                                                            text = "Ver Ahora",
+                                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                            color = Color.White
+                                                        )
+                                                    }
+                                                }
+
+                                                OutlinedButton(
+                                                    onClick = { onToggleFeaturedFavorite(featured) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    border = BorderStroke(1.dp, if (isFeaturedFav) VexoraCyan else DividerSubtle),
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("hero_favorite_button")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isFeaturedFav) Icons.Filled.Check else Icons.Filled.Add,
+                                                        contentDescription = null,
+                                                        tint = if (isFeaturedFav) VexoraCyan else TextPrimary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = if (isFeaturedFav) "En Lista" else "Favoritos",
+                                                        color = if (isFeaturedFav) VexoraCyan else TextPrimary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Column(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .fillMaxWidth()
+                                                .padding(
+                                                    start = 16.dp,
+                                                    end = 16.dp,
+                                                    bottom = if (isCompactLandscape) 26.dp else 34.dp
+                                                ),
+                                            verticalArrangement = Arrangement.spacedBy(if (isCompactLandscape) 4.dp else 8.dp)
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = ObsidianBg.copy(alpha = 0.78f),
+                                                    border = BorderStroke(
+                                                        1.1.dp,
+                                                        Brush.horizontalGradient(listOf(VexoraCyan, VexoraViolet, VexoraAmber))
+                                                    )
+                                                ) {
+                                                    Text(
+                                                        text = "ULTRA PRO • 4K STREAM",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                        color = Color(0xFFE6F9FF),
+                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "${featured.genre.labelEs} • ${featured.year}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = VexoraAmber
+                                                )
+                                            }
+
+                                            Text(
+                                                text = featured.title,
+                                                style = (if (isCompactLandscape) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
+                                                    .copy(fontWeight = FontWeight.ExtraBold),
+                                                color = TextPrimary,
+                                                maxLines = if (isCompactLandscape) 1 else 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+
+                                            Text(
+                                                text = featured.synopsis,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TextSecondary,
+                                                maxLines = if (isCompactLandscape) 1 else 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Button(
+                                                    onClick = { onPlayFeaturedFirstEpisode(featured) },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = VexoraViolet),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("hero_play_button")
+                                                ) {
+                                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White)
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Ver Ahora", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                                                }
+
+                                                OutlinedButton(
+                                                    onClick = { onToggleFeaturedFavorite(featured) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    border = BorderStroke(1.dp, if (isFeaturedFav) VexoraCyan else DividerSubtle),
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("hero_favorite_button")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isFeaturedFav) Icons.Filled.Check else Icons.Filled.Add,
+                                                        contentDescription = null,
+                                                        tint = if (isFeaturedFav) VexoraCyan else TextPrimary
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = if (isFeaturedFav) "En Favoritos" else "Favoritos",
+                                                        color = if (isFeaturedFav) VexoraCyan else TextPrimary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Carousel Page Dots Capsule
+                        Surface(
+                            shape = CircleShape,
+                            color = ObsidianBg.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, DividerSubtle),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                repeat(highlights.size) { index ->
+                                    val active = pagerState.currentPage == index
+                                    Box(
+                                        modifier = Modifier
+                                            .height(6.dp)
+                                            .width(if (active) 22.dp else 6.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (active) VexoraViolet else TextSecondary.copy(alpha = 0.45f)
+                                            )
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
 
         // Update Available Alert Banner ("¡Actualización ya!")
         val updateState = uiState.appUpdateState
@@ -530,6 +678,50 @@ fun HomeScreen(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
+        }
+
+        // 1. Películas Recomendadas (just like reference dashboard)
+        if (uiState.moviesCatalog.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Películas Recomendadas",
+                    actionLabel = "Ver Todas",
+                    onActionClick = onOpenMoviesHub,
+                    seriesList = uiState.moviesCatalog,
+                    keyPrefix = "mrec",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_recommended_movies_button"
+                )
+            }
+        }
+
+        // 2. Series Populares
+        if (uiState.seriesOnlyCatalog.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Series Populares",
+                    actionLabel = "Ver Todas",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                    seriesList = uiState.seriesOnlyCatalog,
+                    keyPrefix = "spop",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_popular_series_button"
+                )
+            }
+        }
+
+        // 3. Signature 3-Card Bento Showcase: Deportes Destacados | TV en Vivo (EN VIVO) | Últimos Estrenos
+        item {
+            VexoraBottomBentoShowcase(
+                channels = activeChannels,
+                recentReleases = uiState.recentCatalog,
+                onOpenSportsHub = onOpenSportsHub,
+                onOpenFootballLeague = onOpenFootballLeague,
+                onOpenLiveTv = onSeeAllChannels,
+                onPlayChannel = onPlayChannel,
+                onOpenMoviesHub = onOpenMoviesHub,
+                onOpenSeries = onOpenSeries
+            )
         }
 
         // Pinned Announcement / News Strip (Admin & System)
@@ -759,36 +951,6 @@ fun HomeScreen(
                         actionTestTag = "see_favorites_rail_button"
                     )
                 }
-            }
-        }
-
-        // Películas Recomendadas
-        if (uiState.moviesCatalog.isNotEmpty()) {
-            item {
-                SeriesRailSection(
-                    title = "Películas Recomendadas",
-                    actionLabel = "Ver Todas",
-                    onActionClick = onOpenMoviesHub,
-                    seriesList = uiState.moviesCatalog,
-                    keyPrefix = "mrec",
-                    onOpenSeries = onOpenSeries,
-                    actionTestTag = "see_recommended_movies_button"
-                )
-            }
-        }
-
-        // Series Populares
-        if (uiState.seriesOnlyCatalog.isNotEmpty()) {
-            item {
-                SeriesRailSection(
-                    title = "Series Populares",
-                    actionLabel = "Ver Todas",
-                    onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
-                    seriesList = uiState.seriesOnlyCatalog,
-                    keyPrefix = "spop",
-                    onOpenSeries = onOpenSeries,
-                    actionTestTag = "see_popular_series_button"
-                )
             }
         }
 
@@ -1974,35 +2136,348 @@ private fun SectionHeader(
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
         if (actionLabel != null) {
-            TextButton(
-                onClick = onActionClick,
-                modifier = if (actionTestTag != null) {
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag(actionTestTag)
-                } else {
-                    Modifier.minimumInteractiveComponentSize()
-                }
+            Surface(
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(listOf(VexoraViolet, Color(0xFF4F46E5)))
+                    )
+                    .clickable(onClick = onActionClick)
+                    .minimumInteractiveComponentSize()
+                    .let { if (actionTestTag != null) it.testTag(actionTestTag) else it }
             ) {
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = VexoraCyan
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VexoraBottomBentoShowcase(
+    channels: List<TvChannel>,
+    recentReleases: List<TvSeries>,
+    onOpenSportsHub: () -> Unit,
+    onOpenFootballLeague: (FootballLeagueFilter) -> Unit,
+    onOpenLiveTv: () -> Unit,
+    onPlayChannel: (TvChannel) -> Unit,
+    onOpenMoviesHub: () -> Unit,
+    onOpenSeries: (TvSeries) -> Unit
+) {
+    val livePreviewChannels = remember(channels) {
+        val sportsFirst = channels.filter {
+            it.category == ChannelCategory.SPORTS ||
+                it.category == ChannelCategory.ESPN_PRO ||
+                it.category == ChannelCategory.SPANISH_LEAGUE ||
+                it.category == ChannelCategory.CHAMPIONS_LEAGUE
+        }
+        (sportsFirst + channels).distinctBy { it.id }.take(4)
+    }
+    val latestFour = remember(recentReleases) { recentReleases.distinctBy { it.id }.take(4) }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("home_bento_showcase")
+    ) {
+        val wideBento = maxWidth >= 440.dp
+
+        val sportsCard: @Composable (Modifier) -> Unit = { mod ->
+            BentoContainerCard(
+                title = "Deportes Destacados",
+                icon = Icons.Filled.SportsSoccer,
+                iconTint = VexoraCyan,
+                accentBorder = VexoraViolet,
+                onHeaderClick = onOpenSportsHub,
+                modifier = mod
+            ) {
+                val leagues = listOf(
+                    FootballLeagueFilter.LALIGA to "LaLiga",
+                    FootballLeagueFilter.CHAMPIONS to "UCL",
+                    FootballLeagueFilter.PREMIER to "Premier",
+                    FootballLeagueFilter.BUNDESLIGA to "Bundesliga",
+                    FootballLeagueFilter.SERIE_A to "Serie A",
+                    FootballLeagueFilter.LIGA_GT to "Liga GT"
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        leagues.take(3).forEach { (league, short) ->
+                            BentoLeaguePill(
+                                label = short,
+                                onClick = { onOpenFootballLeague(league) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        leagues.drop(3).forEach { (league, short) ->
+                            BentoLeaguePill(
+                                label = short,
+                                onClick = { onOpenFootballLeague(league) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val liveTvCard: @Composable (Modifier) -> Unit = { mod ->
+            BentoContainerCard(
+                title = "TV en Vivo",
+                icon = Icons.Filled.LiveTv,
+                iconTint = VexoraCyan,
+                accentBorder = VexoraCyan,
+                liveTag = "EN VIVO",
+                onHeaderClick = onOpenLiveTv,
+                modifier = mod
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    livePreviewChannels.forEach { ch ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ObsidianBg,
+                            border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onPlayChannel(ch) }
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                ChannelLogoBadge(
+                                    channel = ch,
+                                    modifier = Modifier.size(28.dp),
+                                    cornerRadius = 8.dp
+                                )
+                                Text(
+                                    text = ch.name,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val latestCard: @Composable (Modifier) -> Unit = { mod ->
+            BentoContainerCard(
+                title = "Últimos Estrenos",
+                icon = Icons.Filled.Star,
+                iconTint = VexoraAmber,
+                accentBorder = VexoraViolet,
+                onHeaderClick = onOpenMoviesHub,
+                modifier = mod
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    latestFour.forEach { item ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ObsidianBg,
+                            border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onOpenSeries(item) }
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Image(
+                                    painter = painterResource(id = item.posterResId),
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.85f))
+                                            )
+                                        )
+                                )
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(horizontal = 3.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (wideBento) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                sportsCard(Modifier.weight(1.1f))
+                liveTvCard(Modifier.weight(1f))
+                latestCard(Modifier.weight(1f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                sportsCard(Modifier.fillMaxWidth())
+                liveTvCard(Modifier.fillMaxWidth())
+                latestCard(Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoContainerCard(
+    title: String,
+    icon: ImageVector,
+    iconTint: Color,
+    accentBorder: Color,
+    onHeaderClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    liveTag: String? = null,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF0A081A),
+        border = BorderStroke(
+            1.15.dp,
+            Brush.horizontalGradient(listOf(accentBorder.copy(alpha = 0.8f), VexoraCyan.copy(alpha = 0.55f)))
+        ),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onHeaderClick)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (liveTag != null) {
+                        Surface(
+                            shape = RoundedCornerShape(5.dp),
+                            color = VexoraLiveRed
+                        ) {
+                            Text(
+                                text = liveTag,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
+                    contentDescription = title,
                     tint = VexoraCyan,
                     modifier = Modifier.size(18.dp)
                 )
             }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun BentoLeaguePill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.45f)),
+        modifier = modifier
+            .height(26.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 9.5.sp),
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

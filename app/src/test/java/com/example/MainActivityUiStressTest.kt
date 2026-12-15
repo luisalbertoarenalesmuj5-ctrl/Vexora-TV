@@ -182,7 +182,7 @@ class MainActivityUiStressTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resIds = (CatalogDataSource.curatedSeries.flatMap {
             listOf(it.posterResId, it.bannerResId)
-        } + R.drawable.vexora_ultra_pro_icon + R.drawable.app_icon_vexora + R.drawable.bg_vexora_startup_hero).distinct()
+        } + R.drawable.vexora_ultra_pro_icon + R.drawable.app_icon_vexora + R.drawable.bg_vexora_startup_hero + R.drawable.img_vexora_startup_landscape).distinct()
 
         resIds.forEach { resId ->
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }

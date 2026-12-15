@@ -1,0 +1,89 @@
+package com.example
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import com.example.ui.startup.StartupBatchOutcome
+import com.example.ui.startup.StartupCatalogBackend
+import com.example.ui.startup.StartupLocalSnapshot
+import com.example.ui.startup.StartupMediaOutcome
+import com.example.ui.startup.VexoraStartupCoordinator
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w854dp-h480dp-land")
+class VexoraHorizontalLayoutTest {
+
+    private val composeRule = createAndroidComposeRule<MainActivity>()
+
+    private val startupOverrideRule = object : TestWatcher() {
+        override fun starting(description: Description) {
+            VexoraStartupCoordinator.backendOverride = object : StartupCatalogBackend {
+                override fun hasInternetConnection(context: Context): Boolean = true
+                override suspend fun initializeLocalEngine(context: Context) = StartupLocalSnapshot(60, 40)
+                override suspend fun checkServerConnectivity(context: Context) = true
+                override suspend fun loadChannelBatch(context: Context, batchIndex: Int, totalBatches: Int) =
+                    StartupBatchOutcome(true, 100 + batchIndex * 25)
+                override suspend fun loadMediaGenreStep(context: Context, stepIndex: Int, totalSteps: Int) =
+                    StartupMediaOutcome(true, 45 + stepIndex * 5)
+                override suspend fun prepareCategoriesAndContent(context: Context) = 24
+            }
+        }
+
+        override fun finished(description: Description) {
+            VexoraStartupCoordinator.backendOverride = null
+        }
+    }
+
+    @get:Rule
+    val ruleChain: RuleChain = RuleChain.outerRule(startupOverrideRule).around(composeRule)
+
+    @Test
+    fun landscapeDashboard_rendersDockedSideMenuTopSearchHeroAndBento() {
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("guest_mode_button").assertIsDisplayed().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodes(hasTestTag("startup_loading_screen")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("startup_loading_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("startup_progress_bar").assertIsDisplayed()
+
+        composeRule.waitUntil(timeoutMillis = 6_000L) {
+            composeRule.onAllNodes(hasTestTag("home_screen")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_home").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_channels").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_movies").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_sports").assertIsDisplayed()
+        composeRule.onNodeWithTag("top_search_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("hero_play_button").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("home_feed_list")
+            .performScrollToNode(hasTestTag("home_bento_showcase"))
+        composeRule.onNodeWithTag("home_bento_showcase").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_movies").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("movies_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_sports").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sports_screen").assertIsDisplayed()
+    }
+}

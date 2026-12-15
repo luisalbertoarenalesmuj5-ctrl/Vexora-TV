@@ -80,12 +80,14 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    Box(
+    androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
             .testTag("auth_screen")
     ) {
+        val isLandscapeWide = maxWidth >= 580.dp
+
         Image(
             painter = painterResource(id = R.drawable.img_hero_cosmos),
             contentDescription = null,
@@ -106,6 +108,248 @@ fun AuthScreen(
                 )
         )
 
+        if (isLandscapeWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 28.dp, vertical = 16.dp)
+                    .widthIn(max = 980.dp)
+                    .align(Alignment.Center),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        VexoraBrandMark(modifier = Modifier.size(54.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "VEXORA TV",
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = TextPrimary
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = VexoraCyan.copy(alpha = 0.14f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    Brush.horizontalGradient(
+                                        listOf(VexoraCyan.copy(alpha = 0.7f), VexoraViolet.copy(alpha = 0.55f))
+                                    )
+                                )
+                            ) {
+                                Text(
+                                    text = "VEXORA TV PRO ULTRA • 100% GRATIS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = VexoraCyan,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = ObsidianSurfaceElevated.copy(alpha = 0.94f),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    VexoraCyan.copy(alpha = 0.45f),
+                                    DividerSubtle,
+                                    VexoraViolet.copy(alpha = 0.35f)
+                                )
+                            )
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Crea tu cuenta con tu correo Google",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TextPrimary
+                            )
+                            AuthFeatureRow(
+                                icon = Icons.Filled.LiveTv,
+                                tint = VexoraCyan,
+                                text = "Canales en vivo HD gratis y deportes sin cortes"
+                            )
+                            AuthFeatureRow(
+                                icon = Icons.Filled.Movie,
+                                tint = VexoraViolet,
+                                text = "Miles de series, terror y cine por país"
+                            )
+                            AuthFeatureRow(
+                                icon = Icons.Filled.CloudDone,
+                                tint = VexoraCyan,
+                                text = "Sincronización opcional en la nube con Google"
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.45f)),
+                    modifier = Modifier.weight(0.95f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Accede a VEXORA TV",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TextPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Inicia sesión para sincronizar favoritos e historial en todos tus dispositivos, o entra directo en modo local.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+
+                        if (errorMessage != null) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = VexoraLiveRed.copy(alpha = 0.15f),
+                                border = BorderStroke(1.dp, VexoraLiveRed.copy(alpha = 0.5f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = errorMessage ?: "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFFFA5B4),
+                                        textAlign = TextAlign.Center
+                                    )
+                                    TextButton(
+                                        onClick = onContinueWithoutAccount,
+                                        modifier = Modifier.testTag("error_continue_guest_button")
+                                    ) {
+                                        Text(
+                                            text = "Entrar ahora sin cuenta →",
+                                            color = VexoraCyan,
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                errorMessage = null
+                                isLoading = true
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = {
+                                        isLoading = false
+                                    }
+                                )
+                            },
+                            enabled = !isLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VexoraCyan,
+                                contentColor = ObsidianBg
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("google_sign_in_button")
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = ObsidianBg,
+                                    strokeWidth = 2.5.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Conectando cuenta…", style = MaterialTheme.typography.titleSmall)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Email,
+                                    contentDescription = null,
+                                    tint = ObsidianBg
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Continuar con Google (Correo)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = ObsidianBg
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onContinueWithoutAccount,
+                            enabled = !isLoading,
+                            border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.65f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("guest_mode_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = VexoraCyan
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Entrar gratis sin cuenta (Modo local)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = VexoraCyan
+                            )
+                        }
+
+                        Text(
+                            text = "Acceso gratuito sin tarjetas ni suscripciones.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -322,6 +566,7 @@ fun AuthScreen(
                     textAlign = TextAlign.Center
                 )
             }
+        }
         }
     }
 }
