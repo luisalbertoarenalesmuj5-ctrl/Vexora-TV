@@ -9,22 +9,23 @@ object VexoraThemeState {
     var christmasMode by mutableStateOf(false)
 }
 
-val DefaultObsidianBg = Color(0xFF05070E)
-val DefaultObsidianSurface = Color(0xFF0B101D)
-val DefaultObsidianSurfaceElevated = Color(0xFF131B2E)
-val DefaultObsidianSurfaceBright = Color(0xFF1C2742)
+val DefaultObsidianBg = Color(0xFF04050B)
+val DefaultObsidianSurface = Color(0xFF090C18)
+val DefaultObsidianSurfaceElevated = Color(0xFF101528)
+val DefaultObsidianSurfaceBright = Color(0xFF18203B)
 
 val DefaultVexoraCyan = Color(0xFF00E5FF)
-val DefaultVexoraCyanContainer = Color(0xFF063747)
-val DefaultVexoraViolet = Color(0xFF5B6BFF)
-val DefaultVexoraVioletContainer = Color(0xFF1D2459)
+val DefaultVexoraCyanContainer = Color(0xFF07314A)
+val DefaultVexoraViolet = Color(0xFF7C3AED)
+val DefaultVexoraVioletContainer = Color(0xFF281657)
+val DefaultVexoraElectricBlue = Color(0xFF2563EB)
 val DefaultVexoraAmber = Color(0xFFFFCA45)
 val DefaultVexoraLiveRed = Color(0xFFFF3B5C)
 
-val DefaultTextPrimary = Color(0xFFF5F8FF)
-val DefaultTextSecondary = Color(0xFFA2B0D1)
-val DefaultTextMuted = Color(0xFF6B7899)
-val DefaultDividerSubtle = Color(0xFF232E4A)
+val DefaultTextPrimary = Color(0xFFF6F8FF)
+val DefaultTextSecondary = Color(0xFFA7B3D6)
+val DefaultTextMuted = Color(0xFF6E7BA0)
+val DefaultDividerSubtle = Color(0xFF232C4D)
 
 // Modo Navideño PRO ULTRA — Deep Midnight Pine, Champagne Gold & Cranberry Velvet
 val ChristmasNightBg = Color(0xFF050D0A)
@@ -70,6 +71,9 @@ val VexoraViolet: Color
 
 val VexoraVioletContainer: Color
     get() = if (VexoraThemeState.christmasMode) ChristmasBerryContainer else DefaultVexoraVioletContainer
+
+val VexoraElectricBlue: Color
+    get() = if (VexoraThemeState.christmasMode) ChristmasPine else DefaultVexoraElectricBlue
 
 val VexoraAmber: Color
     get() = if (VexoraThemeState.christmasMode) ChristmasPine else DefaultVexoraAmber

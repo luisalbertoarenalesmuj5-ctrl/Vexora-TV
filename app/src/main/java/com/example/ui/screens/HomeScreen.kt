@@ -27,14 +27,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -139,6 +143,11 @@ fun HomeScreen(
     onSettingsClick: () -> Unit = {},
     onOpenUpdates: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
+    onOpenMoviesHub: () -> Unit = {},
+    onOpenSportsHub: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    onOpenAdminPanel: () -> Unit = {},
+    onOpenFavorites: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isChristmas = LocalChristmasMode.current
@@ -523,7 +532,62 @@ fun HomeScreen(
             }
         }
 
-        // 4-Tile Quick Access Hub: Películas, Terror, Series, TV en Vivo
+        // Pinned Announcement / News Strip (Admin & System)
+        val pinnedAnnouncement = uiState.announcements.firstOrNull { it.pinned } ?: uiState.announcements.firstOrNull()
+        if (pinnedAnnouncement != null) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("home_announcement_banner"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = ObsidianSurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(listOf(VexoraViolet.copy(alpha = 0.65f), VexoraCyan.copy(alpha = 0.55f)))
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(VexoraViolet.copy(alpha = 0.16f), ObsidianSurfaceElevated)
+                                )
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Campaign,
+                            contentDescription = null,
+                            tint = VexoraAmber,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${pinnedAnnouncement.category} • ${pinnedAnnouncement.title}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = pinnedAnnouncement.body,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4-Tile Quick Access Hub: Películas, Series, Deportes, TV en Vivo
         item {
             Row(
                 modifier = Modifier
@@ -533,33 +597,33 @@ fun HomeScreen(
             ) {
                 QuickHubTile(
                     label = "Películas",
-                    sublabel = "Cine gratis",
+                    sublabel = "${uiState.moviesCatalog.size} HD",
                     icon = Icons.Filled.Movie,
                     accent = VexoraCyan,
-                    onClick = { onSeeAllSeries(SeriesGenre.MOVIES) },
+                    onClick = onOpenMoviesHub,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("home_hub_movies")
                 )
                 QuickHubTile(
-                    label = "Terror",
-                    sublabel = "+10,000",
-                    icon = Icons.Filled.Whatshot,
-                    accent = VexoraLiveRed,
-                    onClick = { onSeeAllSeries(SeriesGenre.HORROR) },
+                    label = "Series",
+                    sublabel = "${uiState.seriesOnlyCatalog.size} títulos",
+                    icon = Icons.Filled.Tv,
+                    accent = VexoraViolet,
+                    onClick = { onSeeAllSeries(SeriesGenre.ALL) },
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("home_hub_horror")
+                        .testTag("home_hub_series")
                 )
                 QuickHubTile(
-                    label = "Acción",
-                    sublabel = "+13,000",
-                    icon = Icons.Filled.Bolt,
-                    accent = VexoraViolet,
-                    onClick = { onSeeAllSeries(SeriesGenre.ACTION) },
+                    label = "Deportes",
+                    sublabel = "${uiState.sportsEvents.size} eventos",
+                    icon = Icons.Filled.SportsSoccer,
+                    accent = VexoraLiveRed,
+                    onClick = onOpenSportsHub,
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("home_hub_action")
+                        .testTag("home_hub_sports")
                 )
                 QuickHubTile(
                     label = "TV Vivo",
@@ -574,13 +638,55 @@ fun HomeScreen(
             }
         }
 
-        // Quick Genre Pills
+        // Quick Genre & Platform Shortcuts Pills
         item {
             val quickGenres = remember { SeriesGenre.entries.filter { it != SeriesGenre.ALL } }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenProfile,
+                        leadingIcon = {
+                            Icon(Icons.Filled.Person, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text("Mi Perfil") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = VexoraCyan.copy(alpha = 0.55f)
+                        ),
+                        modifier = Modifier.testTag("home_quick_profile_chip")
+                    )
+                }
+                if (uiState.isAdmin) {
+                    item {
+                        FilterChip(
+                            selected = false,
+                            onClick = onOpenAdminPanel,
+                            leadingIcon = {
+                                Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = VexoraAmber, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text("Panel Admin") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = VexoraViolet.copy(alpha = 0.25f),
+                                labelColor = TextPrimary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = false,
+                                borderColor = VexoraAmber.copy(alpha = 0.7f)
+                            ),
+                            modifier = Modifier.testTag("home_quick_admin_chip")
+                        )
+                    }
+                }
                 items(quickGenres, key = { it.name }) { genre ->
                     FilterChip(
                         selected = false,
@@ -630,6 +736,141 @@ fun HomeScreen(
                                 progress = item,
                                 onClick = { onContinueWatchingClick(item) }
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Favorites Quick Rail
+        if (uiState.favorites.isNotEmpty()) {
+            val favSeriesAndChannels = uiState.favorites.mapNotNull { fav ->
+                activeSeries.find { it.id == fav.itemId }
+            }.distinctBy { it.id }.take(10)
+            if (favSeriesAndChannels.isNotEmpty()) {
+                item {
+                    SeriesRailSection(
+                        title = "Tus Favoritos (${uiState.favorites.size})",
+                        actionLabel = "Ver lista",
+                        onActionClick = onOpenFavorites,
+                        seriesList = favSeriesAndChannels,
+                        keyPrefix = "fav",
+                        onOpenSeries = onOpenSeries,
+                        actionTestTag = "see_favorites_rail_button"
+                    )
+                }
+            }
+        }
+
+        // Películas Recomendadas
+        if (uiState.moviesCatalog.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Películas Recomendadas",
+                    actionLabel = "Ver Todas",
+                    onActionClick = onOpenMoviesHub,
+                    seriesList = uiState.moviesCatalog,
+                    keyPrefix = "mrec",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_recommended_movies_button"
+                )
+            }
+        }
+
+        // Series Populares
+        if (uiState.seriesOnlyCatalog.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Series Populares",
+                    actionLabel = "Ver Todas",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                    seriesList = uiState.seriesOnlyCatalog,
+                    keyPrefix = "spop",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_popular_series_button"
+                )
+            }
+        }
+
+        // Últimos Estrenos / Contenido Recientemente Agregado
+        if (uiState.recentCatalog.isNotEmpty()) {
+            item {
+                SeriesRailSection(
+                    title = "Últimos Estrenos y Recientes",
+                    actionLabel = "Explorar",
+                    onActionClick = { onSeeAllSeries(SeriesGenre.ALL) },
+                    seriesList = uiState.recentCatalog,
+                    keyPrefix = "rec",
+                    onOpenSeries = onOpenSeries,
+                    actionTestTag = "see_recent_releases_button"
+                )
+            }
+        }
+
+        // Deportes Destacados (Calendario & Hub)
+        if (uiState.sportsEvents.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "Deportes Destacados • Calendario",
+                        actionLabel = "Hub Deportes",
+                        onActionClick = onOpenSportsHub,
+                        actionTestTag = "see_sports_hub_button"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(uiState.sportsEvents.take(6), key = { "hsport_${it.id}" }) { ev ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = ObsidianSurfaceElevated,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (ev.isLiveNow) VexoraLiveRed.copy(alpha = 0.65f) else VexoraViolet.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier
+                                    .width(236.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onOpenSportsHub() }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = ev.competition,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = VexoraCyan,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (ev.isLiveNow) {
+                                            LivePulseBadge(label = "VIVO")
+                                        }
+                                    }
+                                    Text(
+                                        text = "${ev.homeTeam} vs ${ev.awayTeam}",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${ev.scheduleDateLabel} • ${ev.timeLabel}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = VexoraAmber,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -9,13 +9,25 @@ data object HomeRoute
 data object LiveTvRoute
 
 @Serializable
+data object MoviesRoute
+
+@Serializable
 data object SeriesRoute
+
+@Serializable
+data object SportsRoute
 
 @Serializable
 data object MyListRoute
 
 @Serializable
 data object SettingsRoute
+
+@Serializable
+data object ProfileRoute
+
+@Serializable
+data object AdminRoute
 
 @Serializable
 data object SearchRoute

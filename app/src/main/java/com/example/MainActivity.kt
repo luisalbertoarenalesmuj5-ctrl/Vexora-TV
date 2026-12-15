@@ -16,40 +16,60 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.LocalMovies
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.LocalMovies
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,13 +80,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -106,34 +133,49 @@ import com.example.ui.components.ChristmasHairlineDivider
 import com.example.ui.components.ChristmasSnowfallOverlay
 import com.example.ui.components.CountryPickerSheet
 import com.example.ui.components.SettingsSheet
+import com.example.ui.components.VexoraBrandMark
 import com.example.ui.components.VoiceLanguageSheet
+import com.example.ui.components.tvFocusHighlight
+import com.example.ui.navigation.AdminRoute
 import com.example.ui.navigation.HomeRoute
 import com.example.util.DeviceFormFactor
 import com.example.util.rememberDeviceAnalysisReport
 import com.example.ui.navigation.LiveTvRoute
+import com.example.ui.navigation.MoviesRoute
 import com.example.ui.navigation.MyListRoute
 import com.example.ui.navigation.PlayerRoute
+import com.example.ui.navigation.ProfileRoute
 import com.example.ui.navigation.SearchRoute
 import com.example.ui.navigation.SeriesDetailRoute
 import com.example.ui.navigation.SeriesRoute
 import com.example.ui.navigation.SettingsRoute
+import com.example.ui.navigation.SportsRoute
+import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LiveTvScreen
+import com.example.ui.screens.MoviesScreen
 import com.example.ui.screens.MyListScreen
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SeriesDetailScreen
 import com.example.ui.screens.SeriesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SportsScreen
 import com.example.ui.screens.VexoraStartupScreen
 import com.example.ui.screens.VideoPlayerScreen
+import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
 import com.example.ui.theme.VexoraCyanContainer
 import com.example.ui.theme.VexoraThemeState
 import com.example.ui.theme.VexoraTvTheme
+import com.example.ui.theme.VexoraViolet
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -343,7 +385,8 @@ fun VexoraTvApp(
                     cloudSync = syncRepo,
                     currentUserId = currentUser?.uid
                 )
-                VexoraViewModel(repo, currentUser)
+                val vmPrefs = app.getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE)
+                VexoraViewModel(repo, currentUser, vmPrefs)
             }
         }
     )
@@ -548,11 +591,30 @@ fun VexoraTvApp(
         )
     }
 
+    val sideMenuDestinations = remember(uiState.isAdmin) {
+        buildList {
+            add(TopLevelDestination("Inicio", Icons.Filled.Home, Icons.Outlined.Home, HomeRoute, "nav_home"))
+            add(TopLevelDestination("TV en Vivo", Icons.Filled.LiveTv, Icons.Outlined.LiveTv, LiveTvRoute, "nav_channels"))
+            add(TopLevelDestination("Películas", Icons.Filled.LocalMovies, Icons.Outlined.LocalMovies, MoviesRoute, "nav_movies"))
+            add(TopLevelDestination("Series", Icons.Filled.Movie, Icons.Outlined.Movie, SeriesRoute, "nav_series"))
+            add(TopLevelDestination("Deportes", Icons.Filled.SportsSoccer, Icons.Outlined.SportsSoccer, SportsRoute, "nav_sports"))
+            add(TopLevelDestination("Favoritos", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, MyListRoute, "nav_mylist"))
+            add(TopLevelDestination("Perfil", Icons.Filled.Person, Icons.Outlined.Person, ProfileRoute, "nav_profile"))
+            add(TopLevelDestination("Ajustes", Icons.Filled.Settings, Icons.Outlined.Settings, SettingsRoute, "nav_settings"))
+            if (uiState.isAdmin) {
+                add(TopLevelDestination("Panel Admin", Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, AdminRoute, "nav_admin"))
+            }
+        }
+    }
+
     val showChrome = currentDestination?.let { dest ->
         dest.hasRoute<HomeRoute>() ||
             dest.hasRoute<LiveTvRoute>() ||
+            dest.hasRoute<MoviesRoute>() ||
             dest.hasRoute<SeriesRoute>() ||
+            dest.hasRoute<SportsRoute>() ||
             dest.hasRoute<MyListRoute>() ||
+            dest.hasRoute<ProfileRoute>() ||
             dest.hasRoute<SettingsRoute>()
     } ?: true
 
@@ -695,46 +757,34 @@ fun VexoraTvApp(
                     .padding(innerPadding)
             ) {
                 if (showChrome && useRail) {
-                    NavigationRail(
-                        containerColor = ObsidianSurface,
-                        modifier = Modifier.fillMaxHeight()
-                    ) {
-                        destinations.forEach { dest ->
-                            val selected = when (dest.route) {
+                    VexoraCinematicSideMenu(
+                        destinations = sideMenuDestinations,
+                        isSelected = { route ->
+                            when (route) {
                                 is HomeRoute -> currentDestination?.hasRoute<HomeRoute>() == true
                                 is LiveTvRoute -> currentDestination?.hasRoute<LiveTvRoute>() == true
+                                is MoviesRoute -> currentDestination?.hasRoute<MoviesRoute>() == true
                                 is SeriesRoute -> currentDestination?.hasRoute<SeriesRoute>() == true
+                                is SportsRoute -> currentDestination?.hasRoute<SportsRoute>() == true
                                 is MyListRoute -> currentDestination?.hasRoute<MyListRoute>() == true
+                                is ProfileRoute -> currentDestination?.hasRoute<ProfileRoute>() == true
                                 is SettingsRoute -> currentDestination?.hasRoute<SettingsRoute>() == true
+                                is AdminRoute -> currentDestination?.hasRoute<AdminRoute>() == true
                                 else -> false
                             }
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(dest.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = { Text(dest.label) },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = VexoraCyan,
-                                    selectedTextColor = VexoraCyan,
-                                    indicatorColor = VexoraCyanContainer,
-                                    unselectedIconColor = TextMuted,
-                                    unselectedTextColor = TextMuted
-                                ),
-                                modifier = Modifier.testTag(dest.testTag)
-                            )
-                        }
-                    }
+                        },
+                        onSelectRoute = { route -> navigateTopLevel(route) }
+                    )
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                     NavHost(
                         navController = navController,
-                        startDestination = HomeRoute
+                        startDestination = HomeRoute,
+                        enterTransition = { fadeIn(tween(180)) },
+                        exitTransition = { fadeOut(tween(150)) },
+                        popEnterTransition = { fadeIn(tween(180)) },
+                        popExitTransition = { fadeOut(tween(150)) }
                     ) {
                         composable<HomeRoute> {
                             HomeScreen(
@@ -804,7 +854,12 @@ fun VexoraTvApp(
                                 onDownloadUpdate = {
                                     requestNotificationPermissionIfNeeded(forceAsk = true)
                                     viewModel.downloadAvailableUpdate(context)
-                                }
+                                },
+                                onOpenMoviesHub = { navigateTopLevel(MoviesRoute) },
+                                onOpenSportsHub = { navigateTopLevel(SportsRoute) },
+                                onOpenProfile = { navigateTopLevel(ProfileRoute) },
+                                onOpenAdminPanel = { navController.navigate(AdminRoute) },
+                                onOpenFavorites = { navigateTopLevel(MyListRoute) }
                             )
                         }
 
@@ -924,6 +979,121 @@ fun VexoraTvApp(
                                 onSyncCatalog = { viewModel.syncCatalogFromSettings() },
                                 onSelectCountry = viewModel::selectCountry,
                                 onOpenVoiceChanger = { showGlobalVoiceSheet = true }
+                            )
+                        }
+
+                        composable<MoviesRoute> {
+                            MoviesScreen(
+                                uiState = uiState,
+                                userEmail = userEmail,
+                                userPhotoUrl = userPhotoUrl,
+                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onAccountClick = { showAccountDialog = true },
+                                onOpenMovie = { movie ->
+                                    navController.navigate(SeriesDetailRoute(seriesId = movie.id))
+                                },
+                                onPlayMovieFirst = { movie ->
+                                    val firstEp = movie.episodes.firstOrNull()
+                                    if (firstEp != null) {
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "EPISODE",
+                                                itemId = firstEp.id,
+                                                seriesId = movie.id
+                                            )
+                                        )
+                                    } else {
+                                        navController.navigate(SeriesDetailRoute(seriesId = movie.id))
+                                    }
+                                },
+                                onLoadMoreMovies = { viewModel.loadMoreArchiveSeries(com.example.model.SeriesGenre.MOVIES) },
+                                onOpenFavoritesTab = { navigateTopLevel(MyListRoute) },
+                                onCountryClick = { showCountrySheet = true },
+                                onSettingsClick = { showSettingsSheet = true }
+                            )
+                        }
+
+                        composable<SportsRoute> {
+                            SportsScreen(
+                                uiState = uiState,
+                                userEmail = userEmail,
+                                userPhotoUrl = userPhotoUrl,
+                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onAccountClick = { showAccountDialog = true },
+                                onPlayChannel = { channel ->
+                                    viewModel.saveChannelWatch(channel)
+                                    navController.navigate(
+                                        PlayerRoute(itemType = "CHANNEL", itemId = channel.id)
+                                    )
+                                },
+                                onOpenChannelCategory = { category ->
+                                    viewModel.selectChannelCategory(category)
+                                    navigateTopLevel(LiveTvRoute)
+                                },
+                                onSyncSportsIptv = viewModel::loadLaLigaAndChampionsIptv,
+                                onCountryClick = { showCountrySheet = true },
+                                onSettingsClick = { showSettingsSheet = true }
+                            )
+                        }
+
+                        composable<ProfileRoute> {
+                            ProfileScreen(
+                                uiState = uiState,
+                                userEmail = userEmail,
+                                userDisplayName = userDisplayName,
+                                userPhotoUrl = userPhotoUrl,
+                                isGuestMode = currentUser == null,
+                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onAccountClick = { showAccountDialog = true },
+                                onSelectAvatarPreset = viewModel::updateAvatarPreset,
+                                onUpdateCustomAvatarUri = viewModel::updateCustomAvatarUri,
+                                onUpdateLanguage = viewModel::updatePreferredLanguage,
+                                onUpdateNotifications = viewModel::updateNotificationPreferences,
+                                onSetParentalControl = viewModel::setParentalControl,
+                                onUnlockParentalSession = viewModel::unlockParentalSession,
+                                onLockParentalSession = viewModel::lockParentalSession,
+                                onOpenFavorites = { navigateTopLevel(MyListRoute) },
+                                onOpenSettings = { navigateTopLevel(SettingsRoute) },
+                                onOpenAdminPanel = { navController.navigate(AdminRoute) },
+                                onConnectGoogle = onConnectGoogle,
+                                onSignOut = onSignOut,
+                                onCountryClick = { showCountrySheet = true },
+                                onSettingsTopClick = { showSettingsSheet = true }
+                            )
+                        }
+
+                        composable<AdminRoute> {
+                            AdminPanelScreen(
+                                uiState = uiState,
+                                userEmail = userEmail,
+                                isGuestMode = currentUser == null,
+                                onBackClick = { navController.popBackStack() },
+                                onConnectGoogle = onConnectGoogle,
+                                onSaveCatalogItem = { id, type, title, subtitle, cat, url, img, s, e, pId, comp, sched ->
+                                    viewModel.saveAdminCatalogItem(
+                                        itemId = id,
+                                        itemType = type,
+                                        title = title,
+                                        subtitle = subtitle,
+                                        categoryOrGenre = cat,
+                                        streamUrl = url,
+                                        imageUrl = img,
+                                        seasonNumber = s,
+                                        episodeNumber = e,
+                                        parentSeriesId = pId,
+                                        competitionOrCountry = comp,
+                                        scheduleLabel = sched
+                                    )
+                                },
+                                onDeleteCatalogItem = viewModel::deleteAdminCatalogItem,
+                                onSaveBanner = { id, title, sub, badge, cta, target, img ->
+                                    viewModel.saveAdminBanner(id, title, sub, badge, cta, target, imageUrl = img)
+                                },
+                                onDeleteBanner = viewModel::deleteAdminBanner,
+                                onSaveAnnouncement = viewModel::saveAdminAnnouncement,
+                                onDeleteAnnouncement = viewModel::deleteAdminAnnouncement,
+                                onSaveUserRole = viewModel::saveUserPermission,
+                                onDeleteUserRole = viewModel::deleteUserPermission
                             )
                         }
 
@@ -1176,3 +1346,144 @@ fun VexoraTvApp(
         )
     }
 }
+
+@Composable
+private fun VexoraCinematicSideMenu(
+    destinations: List<TopLevelDestination>,
+    isSelected: (Any) -> Boolean,
+    onSelectRoute: (Any) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(216.dp)
+            .fillMaxHeight()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF0A071A), ObsidianSurface, Color(0xFF070814))
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+        ) {
+            VexoraBrandMark(modifier = Modifier.size(38.dp))
+            Column {
+                Text(
+                    text = "VEXORA TV",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    ),
+                    color = TextPrimary
+                )
+                Text(
+                    text = "STREAMING PREMIUM",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = VexoraCyan
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            destinations.forEach { dest ->
+                val selected = isSelected(dest.route)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Transparent,
+                    border = if (selected) {
+                        BorderStroke(1.dp, Brush.horizontalGradient(listOf(VexoraViolet, VexoraCyan)))
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tvFocusHighlight(shape = RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelectRoute(dest.route) }
+                        .minimumInteractiveComponentSize()
+                        .testTag(dest.testTag)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (selected) {
+                                    Modifier.background(
+                                        Brush.horizontalGradient(listOf(VexoraViolet, VexoraCyan.copy(alpha = 0.85f)))
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                            contentDescription = dest.label,
+                            tint = if (selected) Color.White else TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = dest.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) Color.White else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = ObsidianSurfaceElevated,
+            border = BorderStroke(
+                1.dp,
+                Brush.horizontalGradient(listOf(VexoraViolet.copy(alpha = 0.7f), VexoraCyan.copy(alpha = 0.7f)))
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.WorkspacePremium,
+                    contentDescription = null,
+                    tint = VexoraAmber,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = "VEXORA TV",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = TextPrimary
+                )
+                Text(
+                    text = "Tu entretenimiento sin límites",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VexoraCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+

@@ -181,3 +181,201 @@ test("Owner can manage favorites, watch history, and M3U playlists; extra id fie
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("history").get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("playlists").get());
 });
+
+test("User preferences subcollection allows owner CRUD and blocks cross-user access and invalid PIN lengths", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 4000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("profile_prefs").set({
+      userId: ALICE_UID,
+      avatarPresetId: "crown",
+      preferredLanguageCode: "es",
+      notificationsUpdates: true,
+      notificationsNewReleases: true,
+      notificationsSports: true,
+      parentalControlEnabled: true,
+      parentalPinHash: "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("profile_prefs").update({
+      avatarPresetId: "bolt",
+      parentalControlEnabled: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("preferences").doc("profile_prefs").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("preferences").doc("profile_prefs").set({
+      userId: BOB_UID,
+      avatarPresetId: "crown",
+      preferredLanguageCode: "es",
+      notificationsUpdates: true,
+      notificationsNewReleases: true,
+      notificationsSports: true,
+      parentalControlEnabled: false,
+      parentalPinHash: "",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+
+test("Admin RBAC prevents self-escalation and unverified email spoofing while allowing verified primary admin", async () => {
+  const ADMIN_UID = "admin_luis_071";
+  const SPOOF_UID = "spoof_999";
+  const ts = new Date(Date.now() - 5000);
+
+  const regularDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+
+  const unverifiedSpoofDb = testEnv.authenticatedContext(SPOOF_UID, {
+    email: "arenalesmujluisalberto071@gmail.com",
+    email_verified: false,
+  }).firestore();
+
+  const verifiedAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: "arenalesmujluisalberto071@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // Regular user cannot self-escalate to /admins or write admin collections
+  await assertFails(
+    regularDb.collection("admins").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      role: "ADMIN",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    unverifiedSpoofDb.collection("admins").doc(SPOOF_UID).set({
+      userId: SPOOF_UID,
+      email: "arenalesmujluisalberto071@gmail.com",
+      role: "ADMIN",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    regularDb.collection("admin_catalog").doc("ch_fake").set({
+      createdBy: ALICE_UID,
+      itemType: "CHANNEL",
+      title: "Fake Channel",
+      subtitle: "Fake",
+      categoryOrGenre: "SPORTS",
+      streamUrl: "https://example.com/live.m3u8",
+      active: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    unverifiedSpoofDb.collection("admin_banners").doc("b_spoof").set({
+      createdBy: SPOOF_UID,
+      title: "Spoof",
+      subtitle: "Spoof",
+      badgeText: "VIP",
+      ctaLabel: "Ver",
+      targetType: "MOVIES",
+      priority: 1,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Verified bootstrap admin can create admin record, catalog item, banner, announcement, and user_roles
+  await assertSucceeds(
+    verifiedAdminDb.collection("admins").doc(ADMIN_UID).set({
+      userId: ADMIN_UID,
+      email: "arenalesmujluisalberto071@gmail.com",
+      role: "ADMIN",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    verifiedAdminDb.collection("admin_catalog").doc("ch_vexora_sports").set({
+      createdBy: ADMIN_UID,
+      itemType: "CHANNEL",
+      title: "Vexora Sports 4K",
+      subtitle: "Señal oficial HD",
+      categoryOrGenre: "SPORTS",
+      streamUrl: "https://example.com/vexora.m3u8",
+      imageUrl: "",
+      year: 2026,
+      ratingLabel: "4K",
+      seasonNumber: 1,
+      episodeNumber: 1,
+      parentSeriesId: "",
+      competitionOrCountry: "Internacional",
+      scheduleLabel: "24/7",
+      active: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    verifiedAdminDb.collection("admin_banners").doc("banner_main").set({
+      createdBy: ADMIN_UID,
+      title: "Estreno Estelar",
+      subtitle: "Disfruta cine 4K",
+      badgeText: "ESTRENO",
+      ctaLabel: "Ver Ahora",
+      targetType: "MOVIES",
+      targetId: "mov_1",
+      imageUrl: "",
+      priority: 10,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    verifiedAdminDb.collection("admin_announcements").doc("ann_1").set({
+      createdBy: ADMIN_UID,
+      title: "Novedad Vexora",
+      body: "Nuevo calendario deportivo activo.",
+      category: "NOVEDAD",
+      pinned: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    verifiedAdminDb.collection("user_roles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      displayName: "Alice",
+      role: "MODERATOR",
+      canManageCatalog: true,
+      canManageSports: true,
+      suspended: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Regular signed-in user can read admin catalog/banners/announcements and own user_roles doc, but NOT list user_roles or unauth read
+  await assertSucceeds(regularDb.collection("admin_catalog").get());
+  await assertSucceeds(regularDb.collection("admin_banners").get());
+  await assertSucceeds(regularDb.collection("admin_announcements").get());
+  await assertSucceeds(regularDb.collection("user_roles").doc(ALICE_UID).get());
+  await assertFails(regularDb.collection("user_roles").get());
+  await assertFails(testEnv.unauthenticatedContext().firestore().collection("admin_catalog").get());
+});
+

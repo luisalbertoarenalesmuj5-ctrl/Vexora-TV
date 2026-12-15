@@ -1,7 +1,14 @@
 package com.example.data.remote
 
+import com.example.data.AdminBootstrapConfig
+import com.example.model.CloudAdminCatalogItem
+import com.example.model.CloudAdminRole
+import com.example.model.CloudAnnouncement
+import com.example.model.CloudBannerPromo
 import com.example.model.CloudFavorite
 import com.example.model.CloudPlaylist
+import com.example.model.CloudUserPermission
+import com.example.model.CloudUserPreferences
 import com.example.model.CloudUserProfile
 import com.example.model.CloudWatchHistory
 import com.google.firebase.Firebase
@@ -349,6 +356,527 @@ class FirebaseSyncRepository(
             db.collection("users").document(uid)
                 .collection("playlists").document(docId)
                 .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveUserPreferences(
+        userId: String,
+        avatarPresetId: String,
+        customAvatarUri: String?,
+        preferredLanguageCode: String,
+        notificationsUpdates: Boolean,
+        notificationsNewReleases: Boolean,
+        notificationsSports: Boolean,
+        parentalControlEnabled: Boolean,
+        parentalPinHash: String
+    ): Result<Unit> {
+        val docPath = "users/$userId/preferences/profile_prefs"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "El usuario autenticado cambió." }
+            val docRef = db.collection("users").document(uid)
+                .collection("preferences").document("profile_prefs")
+            val safePreset = avatarPresetId.trim().take(40).ifBlank { "crown" }
+            val safeCustomUri = customAvatarUri?.trim()?.take(500)?.ifBlank { null }
+            val safeLang = preferredLanguageCode.trim().take(12).ifBlank { "es" }
+            val safePin = parentalPinHash.trim().take(128)
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                val updates = mutableMapOf<String, Any?>(
+                    "avatarPresetId" to safePreset,
+                    "preferredLanguageCode" to safeLang,
+                    "notificationsUpdates" to notificationsUpdates,
+                    "notificationsNewReleases" to notificationsNewReleases,
+                    "notificationsSports" to notificationsSports,
+                    "parentalControlEnabled" to parentalControlEnabled,
+                    "parentalPinHash" to safePin,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (safeCustomUri != null) {
+                    updates["customAvatarUri"] = safeCustomUri
+                }
+                docRef.update(updates.filterValues { it != null } as Map<String, Any>).await()
+            } else {
+                val payload = mutableMapOf<String, Any?>(
+                    "userId" to uid,
+                    "avatarPresetId" to safePreset,
+                    "customAvatarUri" to safeCustomUri,
+                    "preferredLanguageCode" to safeLang,
+                    "notificationsUpdates" to notificationsUpdates,
+                    "notificationsNewReleases" to notificationsNewReleases,
+                    "notificationsSports" to notificationsSports,
+                    "parentalControlEnabled" to parentalControlEnabled,
+                    "parentalPinHash" to safePin,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null } as Map<String, Any>
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeUserPreferences(userId: String): Flow<CloudUserPreferences?> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "El usuario autenticado cambió." }
+        val path = "users/$uid/preferences/profile_prefs"
+        emitAll(
+            db.collection("users").document(uid)
+                .collection("preferences").document("profile_prefs")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObject(
+                        CloudUserPreferences::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.GET, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    fun isBootstrapAdminEmail(user: FirebaseUser?): Boolean {
+        if (user == null) return false
+        return user.isEmailVerified &&
+            user.email.equals(AdminBootstrapConfig.PRIMARY_ADMIN_EMAIL, ignoreCase = true)
+    }
+
+    fun observeIsAdmin(userId: String, currentUser: FirebaseUser?): Flow<Boolean> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "El usuario autenticado cambió." }
+        val bootstrapAdmin = isBootstrapAdminEmail(currentUser)
+        val path = "admins/$uid"
+        emitAll(
+            db.collection("admins").document(uid)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.exists() || bootstrapAdmin
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.GET, path, uid)
+                    emit(bootstrapAdmin)
+                }
+        )
+    }
+
+    suspend fun ensureBootstrapAdminRecord(user: FirebaseUser): Result<Unit> {
+        if (!isBootstrapAdminEmail(user)) return Result.success(Unit)
+        val docPath = "admins/${user.uid}"
+        return try {
+            val uid = requireUserId()
+            check(uid == user.uid)
+            val docRef = db.collection("admins").document(uid)
+            if (!docRef.get().await().exists()) {
+                docRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "email" to (user.email ?: AdminBootstrapConfig.PRIMARY_ADMIN_EMAIL),
+                        "role" to "ADMIN",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeAdminCatalog(): Flow<List<CloudAdminCatalogItem>> = flow {
+        val uid = requireUserId()
+        val path = "admin_catalog"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudAdminCatalogItem::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    fun observeAdminBanners(): Flow<List<CloudBannerPromo>> = flow {
+        val uid = requireUserId()
+        val path = "admin_banners"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudBannerPromo::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    fun observeAdminAnnouncements(): Flow<List<CloudAnnouncement>> = flow {
+        val uid = requireUserId()
+        val path = "admin_announcements"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudAnnouncement::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    fun observeUserPermissions(): Flow<List<CloudUserPermission>> = flow {
+        val uid = requireUserId()
+        val path = "user_roles"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudUserPermission::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertAdminCatalogItem(
+        itemId: String,
+        itemType: String,
+        title: String,
+        subtitle: String,
+        categoryOrGenre: String,
+        streamUrl: String,
+        imageUrl: String = "",
+        year: Long = 2026L,
+        ratingLabel: String = "HD",
+        seasonNumber: Long = 1L,
+        episodeNumber: Long = 1L,
+        parentSeriesId: String = "",
+        competitionOrCountry: String = "Internacional",
+        scheduleLabel: String = "",
+        active: Boolean = true
+    ): Result<Unit> {
+        val docId = sanitizeDocId(itemId)
+        val docPath = "admin_catalog/$docId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("admin_catalog").document(docId)
+            val safeType = itemType.uppercase().takeIf {
+                it in setOf("CHANNEL", "MOVIE", "SERIES", "EPISODE", "CATEGORY", "SPORT")
+            } ?: "CHANNEL"
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                val updates = mutableMapOf<String, Any?>(
+                    "title" to title.trim().take(160).ifBlank { "Elemento Vexora" },
+                    "subtitle" to subtitle.trim().take(500),
+                    "categoryOrGenre" to categoryOrGenre.trim().take(80).ifBlank { "GENERAL" },
+                    "streamUrl" to streamUrl.trim().take(1000),
+                    "imageUrl" to imageUrl.trim().take(1000),
+                    "year" to year.coerceIn(1900L, 2100L),
+                    "ratingLabel" to ratingLabel.trim().take(40).ifBlank { "HD" },
+                    "seasonNumber" to seasonNumber.coerceIn(1L, 99L),
+                    "episodeNumber" to episodeNumber.coerceIn(1L, 999L),
+                    "parentSeriesId" to parentSeriesId.trim().take(128),
+                    "competitionOrCountry" to competitionOrCountry.trim().take(120).ifBlank { "Internacional" },
+                    "scheduleLabel" to scheduleLabel.trim().take(160),
+                    "active" to active,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null } as Map<String, Any>
+                docRef.update(updates).await()
+            } else {
+                val payload = mapOf(
+                    "createdBy" to uid,
+                    "itemType" to safeType,
+                    "title" to title.trim().take(160).ifBlank { "Elemento Vexora" },
+                    "subtitle" to subtitle.trim().take(500),
+                    "categoryOrGenre" to categoryOrGenre.trim().take(80).ifBlank { "GENERAL" },
+                    "streamUrl" to streamUrl.trim().take(1000),
+                    "imageUrl" to imageUrl.trim().take(1000),
+                    "year" to year.coerceIn(1900L, 2100L),
+                    "ratingLabel" to ratingLabel.trim().take(40).ifBlank { "HD" },
+                    "seasonNumber" to seasonNumber.coerceIn(1L, 99L),
+                    "episodeNumber" to episodeNumber.coerceIn(1L, 999L),
+                    "parentSeriesId" to parentSeriesId.trim().take(128),
+                    "competitionOrCountry" to competitionOrCountry.trim().take(120).ifBlank { "Internacional" },
+                    "scheduleLabel" to scheduleLabel.trim().take(160),
+                    "active" to active,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAdminCatalogItem(itemId: String): Result<Unit> {
+        val docId = sanitizeDocId(itemId)
+        val docPath = "admin_catalog/$docId"
+        return try {
+            requireUserId()
+            db.collection("admin_catalog").document(docId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertAdminBanner(
+        bannerId: String,
+        title: String,
+        subtitle: String,
+        badgeText: String,
+        ctaLabel: String,
+        targetType: String,
+        targetId: String = "",
+        imageUrl: String = "",
+        priority: Long = 1L
+    ): Result<Unit> {
+        val docId = sanitizeDocId(bannerId)
+        val docPath = "admin_banners/$docId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("admin_banners").document(docId)
+            val safeTargetType = targetType.uppercase().takeIf {
+                it in setOf("SERIES", "CHANNEL", "SPORTS", "MOVIES")
+            } ?: "SERIES"
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "title" to title.trim().take(160).ifBlank { "Vexora TV" },
+                        "subtitle" to subtitle.trim().take(300),
+                        "badgeText" to badgeText.trim().take(50).ifBlank { "VIP" },
+                        "ctaLabel" to ctaLabel.trim().take(40).ifBlank { "Ver Ahora" },
+                        "targetType" to safeTargetType,
+                        "targetId" to targetId.trim().take(128),
+                        "imageUrl" to imageUrl.trim().take(1000),
+                        "priority" to priority.coerceIn(0L, 1000L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "createdBy" to uid,
+                        "title" to title.trim().take(160).ifBlank { "Vexora TV" },
+                        "subtitle" to subtitle.trim().take(300),
+                        "badgeText" to badgeText.trim().take(50).ifBlank { "VIP" },
+                        "ctaLabel" to ctaLabel.trim().take(40).ifBlank { "Ver Ahora" },
+                        "targetType" to safeTargetType,
+                        "targetId" to targetId.trim().take(128),
+                        "imageUrl" to imageUrl.trim().take(1000),
+                        "priority" to priority.coerceIn(0L, 1000L),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAdminBanner(bannerId: String): Result<Unit> {
+        val docId = sanitizeDocId(bannerId)
+        val docPath = "admin_banners/$docId"
+        return try {
+            requireUserId()
+            db.collection("admin_banners").document(docId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertAdminAnnouncement(
+        announcementId: String,
+        title: String,
+        body: String,
+        category: String,
+        pinned: Boolean
+    ): Result<Unit> {
+        val docId = sanitizeDocId(announcementId)
+        val docPath = "admin_announcements/$docId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("admin_announcements").document(docId)
+            val safeCategory = category.uppercase().takeIf {
+                it in setOf("NOVEDAD", "DEPORTES", "SISTEMA")
+            } ?: "NOVEDAD"
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "title" to title.trim().take(160).ifBlank { "Aviso Vexora TV" },
+                        "body" to body.trim().take(600).ifBlank { "Actualización disponible." },
+                        "category" to safeCategory,
+                        "pinned" to pinned,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "createdBy" to uid,
+                        "title" to title.trim().take(160).ifBlank { "Aviso Vexora TV" },
+                        "body" to body.trim().take(600).ifBlank { "Actualización disponible." },
+                        "category" to safeCategory,
+                        "pinned" to pinned,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAdminAnnouncement(announcementId: String): Result<Unit> {
+        val docId = sanitizeDocId(announcementId)
+        val docPath = "admin_announcements/$docId"
+        return try {
+            requireUserId()
+            db.collection("admin_announcements").document(docId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertUserPermission(
+        targetUserId: String,
+        email: String,
+        displayName: String,
+        role: String,
+        canManageCatalog: Boolean,
+        canManageSports: Boolean,
+        suspended: Boolean
+    ): Result<Unit> {
+        val docId = sanitizeDocId(targetUserId)
+        val docPath = "user_roles/$docId"
+        return try {
+            requireUserId()
+            val docRef = db.collection("user_roles").document(docId)
+            val safeRole = role.uppercase().takeIf { it in setOf("USER", "MODERATOR", "ADMIN") } ?: "USER"
+            val safeEmail = email.trim().take(200).ifBlank { "usuario@vexora.tv" }
+            val safeName = displayName.trim().take(100).ifBlank { safeEmail.substringBefore('@') }
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "email" to safeEmail,
+                        "displayName" to safeName,
+                        "role" to safeRole,
+                        "canManageCatalog" to canManageCatalog,
+                        "canManageSports" to canManageSports,
+                        "suspended" to suspended,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "userId" to docId,
+                        "email" to safeEmail,
+                        "displayName" to safeName,
+                        "role" to safeRole,
+                        "canManageCatalog" to canManageCatalog,
+                        "canManageSports" to canManageSports,
+                        "suspended" to suspended,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            if (safeRole == "ADMIN") {
+                val adminRef = db.collection("admins").document(docId)
+                if (!adminRef.get().await().exists()) {
+                    adminRef.set(
+                        mapOf(
+                            "userId" to docId,
+                            "email" to safeEmail,
+                            "role" to "ADMIN",
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteUserPermission(targetUserId: String): Result<Unit> {
+        val docId = sanitizeDocId(targetUserId)
+        val docPath = "user_roles/$docId"
+        return try {
+            requireUserId()
+            db.collection("user_roles").document(docId).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

@@ -34,38 +34,47 @@
       },
       "required": ["userId", "email", "displayName", "createdAt", "updatedAt"]
     },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Personalization, avatar preset, language, notification, and parental control settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "avatarPresetId": { "type": "string" },
+        "customAvatarUri": { "type": "string" },
+        "preferredLanguageCode": { "type": "string" },
+        "notificationsUpdates": { "type": "boolean" },
+        "notificationsNewReleases": { "type": "boolean" },
+        "notificationsSports": { "type": "boolean" },
+        "parentalControlEnabled": { "type": "boolean" },
+        "parentalPinHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "avatarPresetId",
+        "preferredLanguageCode",
+        "notificationsUpdates",
+        "notificationsNewReleases",
+        "notificationsSports",
+        "parentalControlEnabled",
+        "parentalPinHash",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "Favorite": {
       "title": "Favorite",
       "description": "A favorite live TV channel or series saved by the user.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Owner UID."
-        },
-        "itemType": {
-          "type": "string",
-          "enum": ["CHANNEL", "SERIES"],
-          "description": "Media type."
-        },
-        "title": {
-          "type": "string",
-          "description": "Channel or series title."
-        },
-        "subtitle": {
-          "type": "string",
-          "description": "Genre, country, or episode summary."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp()."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp()."
-        }
+        "userId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["CHANNEL", "SERIES"] },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "itemType", "title", "subtitle", "createdAt", "updatedAt"]
     },
@@ -74,49 +83,16 @@
       "description": "Synced playback progress for channels and series episodes.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Owner UID."
-        },
-        "itemType": {
-          "type": "string",
-          "enum": ["CHANNEL", "EPISODE"],
-          "description": "Playback item type."
-        },
-        "seriesId": {
-          "type": "string",
-          "description": "Optional series ID for episodes."
-        },
-        "title": {
-          "type": "string",
-          "description": "Display title."
-        },
-        "subtitle": {
-          "type": "string",
-          "description": "Subtitle or episode label."
-        },
-        "streamUrl": {
-          "type": "string",
-          "description": "Stream URL."
-        },
-        "positionMs": {
-          "type": "integer",
-          "description": "Playback position in milliseconds."
-        },
-        "durationMs": {
-          "type": "integer",
-          "description": "Total duration in milliseconds."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp()."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp()."
-        }
+        "userId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["CHANNEL", "EPISODE"] },
+        "seriesId": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "positionMs": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "itemType", "title", "subtitle", "streamUrl", "positionMs", "durationMs", "createdAt", "updatedAt"]
     },
@@ -125,40 +101,113 @@
       "description": "User-imported M3U playlist metadata.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Owner UID."
-        },
-        "name": {
-          "type": "string",
-          "description": "Playlist name."
-        },
-        "sourceUrl": {
-          "type": "string",
-          "description": "M3U or M3U8 URL."
-        },
-        "channelCount": {
-          "type": "integer",
-          "description": "Number of parsed channels."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp()."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp()."
-        }
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "channelCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "name", "sourceUrl", "channelCount", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authorized Vexora TV administrator registry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "role", "createdAt", "updatedAt"]
+    },
+    "UserPermission": {
+      "title": "UserPermission",
+      "description": "Admin-managed user roles and feature permissions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "MODERATOR", "ADMIN"] },
+        "canManageCatalog": { "type": "boolean" },
+        "canManageSports": { "type": "boolean" },
+        "suspended": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "role", "canManageCatalog", "canManageSports", "suspended", "createdAt", "updatedAt"]
+    },
+    "AdminCatalogItem": {
+      "title": "AdminCatalogItem",
+      "description": "Admin-published channel, category, movie, series, episode, or sports entry.",
+      "type": "object",
+      "properties": {
+        "createdBy": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["CHANNEL", "MOVIE", "SERIES", "EPISODE", "CATEGORY", "SPORT"] },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "categoryOrGenre": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "year": { "type": "integer" },
+        "ratingLabel": { "type": "string" },
+        "seasonNumber": { "type": "integer" },
+        "episodeNumber": { "type": "integer" },
+        "parentSeriesId": { "type": "string" },
+        "competitionOrCountry": { "type": "string" },
+        "scheduleLabel": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdBy", "itemType", "title", "subtitle", "categoryOrGenre", "streamUrl", "active", "createdAt", "updatedAt"]
+    },
+    "BannerPromo": {
+      "title": "BannerPromo",
+      "description": "Admin-managed Home hero promotional banners.",
+      "type": "object",
+      "properties": {
+        "createdBy": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "badgeText": { "type": "string" },
+        "ctaLabel": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["SERIES", "CHANNEL", "SPORTS", "MOVIES"] },
+        "targetId": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "priority": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdBy", "title", "subtitle", "badgeText", "ctaLabel", "targetType", "priority", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Admin-published Vexora TV platform news and announcements.",
+      "type": "object",
+      "properties": {
+        "createdBy": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["NOVEDAD", "DEPORTES", "SISTEMA"] },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdBy", "title", "body", "category", "pinned", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "User profile document owned by userId."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User personalization, notification, and parental preferences."
     },
     "/users/{userId}/favorites/{favoriteId}": {
       "schema": { "$ref": "#/entities/Favorite" },
@@ -171,6 +220,26 @@
     "/users/{userId}/playlists/{playlistId}": {
       "schema": { "$ref": "#/entities/CustomPlaylist" },
       "description": "User's imported M3U playlist metadata."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Authorized admin role registry managed solely by admins."
+    },
+    "/user_roles/{userId}": {
+      "schema": { "$ref": "#/entities/UserPermission" },
+      "description": "User permission assignments readable by owner or admin, writable by admin only."
+    },
+    "/admin_catalog/{itemId}": {
+      "schema": { "$ref": "#/entities/AdminCatalogItem" },
+      "description": "Admin-managed channels, categories, movies, series, episodes, and sports events."
+    },
+    "/admin_banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/BannerPromo" },
+      "description": "Admin-managed featured banners."
+    },
+    "/admin_announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Admin-managed news and announcements."
     }
   }
 }

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,7 +45,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +68,7 @@ import com.example.model.Episode
 import com.example.model.SeriesGenre
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
+import com.example.model.seasonNumbers
 import com.example.ui.components.SeriesPosterCard
 import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.theme.DividerSubtle
@@ -100,6 +106,13 @@ fun SeriesDetailScreen(
         .firstOrNull { it.seriesId == series.id }
         ?.let { progress -> series.episodes.find { it.id == progress.itemId } }
     val primaryEpisode = lastWatchedEpisode ?: series.episodes.firstOrNull()
+    val availableSeasons = remember(series.episodes) { series.seasonNumbers }
+    var selectedSeason by remember(series.id) { mutableStateOf<Int?>(null) }
+    val visibleEpisodes = remember(series.episodes, selectedSeason) {
+        val unique = series.episodes.distinctBy { it.id }
+        val season = selectedSeason
+        if (season == null) unique else unique.filter { it.season.coerceAtLeast(1) == season }
+    }
 
     Box(
         modifier = modifier
@@ -336,39 +349,92 @@ fun SeriesDetailScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Episodios (${series.episodes.size})",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = TextPrimary
-                )
-                if (isLoadingEpisodes) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Episodios (${visibleEpisodes.size})",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = TextPrimary
+                    )
+                    if (isLoadingEpisodes) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = VexoraCyan
+                            )
+                            Text(
+                                text = "Cargando Archive.org…",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = VexoraCyan
+                            )
+                        }
+                    }
+                }
+
+                if (availableSeasons.size > 1 || series.episodes.size > 1) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("series_season_tabs")
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = VexoraCyan
-                        )
-                        Text(
-                            text = "Cargando Archive.org…",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = VexoraCyan
-                        )
+                        item {
+                            val allSelected = selectedSeason == null
+                            FilterChip(
+                                selected = allSelected,
+                                onClick = { selectedSeason = null },
+                                label = { Text("Todas (${series.episodes.size})") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = VexoraCyan,
+                                    selectedLabelColor = ObsidianBg,
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextSecondary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = allSelected,
+                                    borderColor = DividerSubtle,
+                                    selectedBorderColor = VexoraCyan
+                                ),
+                                modifier = Modifier.testTag("season_chip_all")
+                            )
+                        }
+                        items(availableSeasons, key = { "season_$it" }) { seasonNum ->
+                            val isSelected = selectedSeason == seasonNum
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedSeason = seasonNum },
+                                label = { Text("Temporada $seasonNum") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = VexoraViolet,
+                                    selectedLabelColor = TextPrimary,
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextSecondary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = DividerSubtle,
+                                    selectedBorderColor = VexoraViolet
+                                ),
+                                modifier = Modifier.testTag("season_chip_$seasonNum")
+                            )
+                        }
                     }
                 }
             }
         }
 
-        items(series.episodes.distinctBy { it.id }, key = { it.id }) { episode ->
+        items(visibleEpisodes, key = { it.id }) { episode ->
             val progress = historyByEpisode[episode.id]
             EpisodeRowCard(
                 episode = episode,

@@ -22,10 +22,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
@@ -46,17 +50,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.EpgAndSportsCatalog
 import com.example.model.ChannelCategory
 import com.example.model.FootballLeagueFilter
 import com.example.model.TvChannel
 import com.example.ui.ImportPlaylistUiState
 import com.example.ui.VexoraUiState
 import com.example.ui.components.ChannelCard
+import com.example.ui.components.LivePulseBadge
 import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.components.VexoraTopBar
 import com.example.ui.theme.DividerSubtle
@@ -134,6 +141,7 @@ fun LiveTvScreen(
     var seriesSubFilter by remember { mutableStateOf(SeriesSubFilter.ALL) }
     var usaSubFilter by remember { mutableStateOf(UsaSubFilter.ALL) }
     var espnSubFilter by remember { mutableStateOf(EspnSubFilter.ALL) }
+    var showEpgGuide by remember { mutableStateOf(false) }
     val isSyncing = uiState.importState is ImportPlaylistUiState.Loading
 
     Box(
@@ -1267,12 +1275,183 @@ fun LiveTvScreen(
             ChannelCategory.CHAMPIONS_LEAGUE -> "Champions y Europa"
             else -> uiState.selectedCountry.labelEs
         }
-        Text(
-            text = "${channels.size} canales en vivo gratis • $activeRegionText",
-            style = MaterialTheme.typography.labelMedium,
-            color = TextSecondary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${channels.size} canales en vivo gratis • $activeRegionText",
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            FilterChip(
+                selected = showEpgGuide,
+                onClick = { showEpgGuide = !showEpgGuide },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Schedule,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                },
+                label = { Text(if (showEpgGuide) "Ocultar EPG" else "Guía EPG") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = VexoraViolet,
+                    selectedLabelColor = TextPrimary,
+                    selectedLeadingIconColor = TextPrimary,
+                    containerColor = ObsidianSurfaceElevated,
+                    labelColor = VexoraCyan,
+                    iconColor = VexoraCyan
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = showEpgGuide,
+                    borderColor = VexoraCyan.copy(alpha = 0.45f),
+                    selectedBorderColor = VexoraViolet
+                ),
+                modifier = Modifier.testTag("epg_toggle_button")
+            )
+        }
+
+        if (uiState.channelWatchHistory.isNotEmpty()) {
+            val recentWatched = remember(uiState.channelWatchHistory) {
+                uiState.channelWatchHistory.take(8)
+            }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("channel_history_row")
+            ) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(top = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.History,
+                            contentDescription = null,
+                            tint = VexoraAmber,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Recientes:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VexoraAmber
+                        )
+                    }
+                }
+                items(recentWatched, key = { "hist_ch_${it.itemId}" }) { progress ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ObsidianSurfaceElevated,
+                        border = BorderStroke(1.dp, DividerSubtle),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                val resolved = uiState.channels.find { it.id == progress.itemId }
+                                    ?: TvChannel(
+                                        id = progress.itemId,
+                                        number = "HIST",
+                                        name = progress.title,
+                                        category = ChannelCategory.ENTERTAINMENT,
+                                        country = "Historial",
+                                        language = "ES",
+                                        streamUrl = progress.streamUrl,
+                                        currentProgram = progress.subtitle
+                                    )
+                                onPlayChannel(resolved)
+                            }
+                            .testTag("history_channel_chip_${progress.itemId}")
+                    ) {
+                        Text(
+                            text = progress.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showEpgGuide && channels.isNotEmpty()) {
+            val epgSampleChannels = remember(channels) { channels.take(5) }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.testTag("epg_panel")
+            ) {
+                items(epgSampleChannels, key = { "epg_${it.id}" }) { ch ->
+                    val slots = remember(ch.id, ch.currentProgram) {
+                        EpgAndSportsCatalog.buildEpgForChannel(ch)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = ObsidianSurfaceElevated,
+                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .width(268.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onPlayChannel(ch) }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${ch.number} • ${ch.name}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = VexoraCyan,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                LivePulseBadge(label = "EPG")
+                            }
+                            slots.take(3).forEach { slot ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "${slot.timeRangeLabel} • ${slot.title}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (slot.isLiveNow) FontWeight.Bold else FontWeight.Normal
+                                        ),
+                                        color = if (slot.isLiveNow) TextPrimary else TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (slot.isLiveNow) {
+                                        LinearProgressIndicator(
+                                            progress = { slot.progressFraction },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(3.dp)
+                                                .clip(RoundedCornerShape(2.dp)),
+                                            color = VexoraCyan,
+                                            trackColor = ObsidianBg
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (channels.isEmpty()) {
             Surface(
                 modifier = Modifier

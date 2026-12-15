@@ -120,6 +120,105 @@ data class WatchProgress(
     val lastWatchedAt: Long
 )
 
+data class EpgProgramSlot(
+    val id: String,
+    val channelId: String,
+    val timeRangeLabel: String,
+    val title: String,
+    val categoryLabel: String,
+    val description: String,
+    val isLiveNow: Boolean = false,
+    val progressFraction: Float = 0f
+)
+
+data class SubtitleTrackOption(
+    val groupIndex: Int,
+    val trackIndex: Int,
+    val label: String,
+    val languageCode: String?,
+    val isSelected: Boolean
+)
+
+data class SportsEventItem(
+    val id: String,
+    val title: String,
+    val competition: String,
+    val leagueFilter: FootballLeagueFilter,
+    val homeTeam: String,
+    val awayTeam: String,
+    val scheduleDateLabel: String,
+    val timeLabel: String,
+    val venue: String,
+    val broadcasterLabel: String,
+    val statusLabel: String,
+    val scoreOrNote: String,
+    val channelCategoryHint: ChannelCategory = ChannelCategory.SPORTS,
+    val directStreamUrl: String? = null,
+    val isLiveNow: Boolean = false,
+    val isAdminPublished: Boolean = false
+)
+
+data class BannerPromoItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val badgeText: String,
+    val ctaLabel: String,
+    val targetType: String = "SERIES", // "SERIES" | "CHANNEL" | "SPORTS" | "MOVIES"
+    val targetId: String = "",
+    val imageUrl: String? = null
+)
+
+data class AnnouncementItem(
+    val id: String,
+    val title: String,
+    val body: String,
+    val category: String = "NOVEDAD", // "NOVEDAD" | "DEPORTES" | "SISTEMA"
+    val dateLabel: String = "Hoy",
+    val pinned: Boolean = false
+)
+
+enum class AvatarPreset(val id: String, val labelEs: String) {
+    VEXORA_CROWN("crown", "Corona VIP"),
+    CYBER_BOLT("bolt", "Rayo Azul"),
+    CINEMA_DIRECTOR("cinema", "Cine 4K"),
+    SPORTS_STAR("sports", "Campeón"),
+    GALAXY_NEBULA("nebula", "Galaxia")
+}
+
+data class UserPersonalizationSettings(
+    val avatarPresetId: String = AvatarPreset.VEXORA_CROWN.id,
+    val customAvatarUri: String? = null,
+    val preferredLanguageCode: String = "es",
+    val notificationsUpdates: Boolean = true,
+    val notificationsNewReleases: Boolean = true,
+    val notificationsSports: Boolean = true,
+    val parentalControlEnabled: Boolean = false,
+    val parentalPinHash: String = "",
+    val parentalSessionUnlocked: Boolean = false
+)
+
+data class AdminManagedRole(
+    val userId: String,
+    val email: String,
+    val displayName: String,
+    val role: String = "USER", // "USER" | "MODERATOR" | "ADMIN"
+    val canManageCatalog: Boolean = false,
+    val canManageSports: Boolean = false,
+    val suspended: Boolean = false
+)
+
+val TvSeries.isMovieCatalogItem: Boolean
+    get() = id.startsWith("mov_") ||
+        genre == SeriesGenre.MOVIES ||
+        (episodes.size <= 1 && !id.startsWith("ser_") && !id.startsWith("ia_ser_"))
+
+val TvSeries.isSeriesCatalogItem: Boolean
+    get() = !isMovieCatalogItem || id.startsWith("ser_") || episodes.size > 1
+
+val TvSeries.seasonNumbers: List<Int>
+    get() = episodes.map { it.season.coerceAtLeast(1) }.distinct().sorted().ifEmpty { listOf(1) }
+
 @Keep
 @IgnoreExtraProperties
 data class CloudUserProfile(
@@ -168,6 +267,102 @@ data class CloudPlaylist(
     val name: String = "",
     val sourceUrl: String = "",
     val channelCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudUserPreferences(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val avatarPresetId: String = "crown",
+    val customAvatarUri: String? = null,
+    val preferredLanguageCode: String = "es",
+    val notificationsUpdates: Boolean = true,
+    val notificationsNewReleases: Boolean = true,
+    val notificationsSports: Boolean = true,
+    val parentalControlEnabled: Boolean = false,
+    val parentalPinHash: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudAdminRole(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val email: String = "",
+    val role: String = "ADMIN",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudUserPermission(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val role: String = "USER",
+    val canManageCatalog: Boolean = false,
+    val canManageSports: Boolean = false,
+    val suspended: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudAdminCatalogItem(
+    @DocumentId val id: String = "",
+    val createdBy: String = "",
+    val itemType: String = "CHANNEL", // "CHANNEL" | "MOVIE" | "SERIES" | "EPISODE" | "CATEGORY" | "SPORT"
+    val title: String = "",
+    val subtitle: String = "",
+    val categoryOrGenre: String = "",
+    val streamUrl: String = "",
+    val imageUrl: String = "",
+    val year: Long = 2026L,
+    val ratingLabel: String = "HD",
+    val seasonNumber: Long = 1L,
+    val episodeNumber: Long = 1L,
+    val parentSeriesId: String = "",
+    val competitionOrCountry: String = "Internacional",
+    val scheduleLabel: String = "",
+    val active: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudBannerPromo(
+    @DocumentId val id: String = "",
+    val createdBy: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val badgeText: String = "ESTRENO VIP",
+    val ctaLabel: String = "Ver Ahora",
+    val targetType: String = "SERIES",
+    val targetId: String = "",
+    val imageUrl: String = "",
+    val priority: Long = 1L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudAnnouncement(
+    @DocumentId val id: String = "",
+    val createdBy: String = "",
+    val title: String = "",
+    val body: String = "",
+    val category: String = "NOVEDAD",
+    val pinned: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

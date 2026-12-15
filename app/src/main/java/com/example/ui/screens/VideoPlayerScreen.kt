@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -18,7 +19,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +45,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forward10
@@ -94,6 +101,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -125,6 +134,7 @@ import com.example.data.StreamResilienceEngine
 import com.example.model.AudioLanguageOption
 import com.example.model.AudioTrackOption
 import com.example.model.Episode
+import com.example.model.SubtitleTrackOption
 import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.VoiceLanguageSettings
@@ -242,9 +252,60 @@ fun VideoPlayerScreen(
     var showSignalProSheet by remember { mutableStateOf(false) }
     var selectedQuality by remember { mutableStateOf(StreamQualityPreset.AUTO_PRO) }
     var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
+    var subtitleTracks by remember { mutableStateOf<List<SubtitleTrackOption>>(emptyList()) }
+    var subtitlesEnabled by remember { mutableStateOf(true) }
     var autoPlayNext by remember { mutableStateOf(true) }
     val speedOptions = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    val maxVolume = remember(audioManager) {
+        audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
+    }
+    var volumeFraction by remember {
+        val currentVol = runCatching {
+            audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 8
+        }.getOrDefault(8)
+        mutableFloatStateOf((currentVol.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f))
+    }
+    var brightnessFraction by remember {
+        val initialWinBright = activity?.window?.attributes?.screenBrightness ?: -1f
+        mutableFloatStateOf(if (initialWinBright > 0f) initialWinBright.coerceIn(0.05f, 1f) else 0.72f)
+    }
+    var gestureHudMode by remember { mutableStateOf<String?>(null) }
+    var gestureHudTick by remember { mutableIntStateOf(0) }
+    var playerContainerWidthPx by remember { mutableIntStateOf(0) }
+
+    fun applyBrightness(target: Float) {
+        val clamped = target.coerceIn(0.05f, 1f)
+        brightnessFraction = clamped
+        val win = activity?.window
+        if (win != null) {
+            runCatching {
+                val attrs = win.attributes
+                attrs.screenBrightness = clamped
+                win.attributes = attrs
+            }
+        }
+    }
+
+    fun applyVolume(target: Float) {
+        val clamped = target.coerceIn(0f, 1f)
+        volumeFraction = clamped
+        val streamVol = (clamped * maxVolume).toInt().coerceIn(0, maxVolume)
+        runCatching {
+            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, streamVol, 0)
+        }
+    }
+
+    LaunchedEffect(gestureHudTick) {
+        if (gestureHudTick > 0) {
+            delay(1_400L)
+            gestureHudMode = null
+        }
+    }
 
     val nextEpisode = remember(seriesForEpisodes, currentItemId, isChannel) {
         if (!isChannel && seriesForEpisodes != null) {
@@ -379,7 +440,7 @@ fun VideoPlayerScreen(
     }
 
     // Apply preferred audio & subtitle language across multi-audio / captioned streams
-    LaunchedEffect(voiceSettings.selectedLanguage, activeUrl) {
+    LaunchedEffect(voiceSettings.selectedLanguage, activeUrl, subtitlesEnabled) {
         if (playerReleased) return@LaunchedEffect
         runCatching {
             exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
@@ -388,7 +449,7 @@ fun VideoPlayerScreen(
                 .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                 .setPreferredAudioLanguage(voiceSettings.selectedLanguage.code)
                 .setPreferredTextLanguage(voiceSettings.selectedLanguage.code)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesEnabled)
                 .build()
         }
     }
@@ -424,6 +485,7 @@ fun VideoPlayerScreen(
             override fun onTracksChanged(tracks: Tracks) {
                 val parsed = extractAudioTracks(tracks)
                 audioTracks = parsed
+                subtitleTracks = extractSubtitleTracks(tracks)
                 val desiredTrack = parsed.firstOrNull {
                     it.languageCode?.lowercase()?.startsWith(currentTargetLanguage) == true
                 }
@@ -801,6 +863,28 @@ fun VideoPlayerScreen(
                     }
                 )
                 .background(Color.Black)
+                .onSizeChanged { playerContainerWidthPx = it.width }
+                .pointerInput(currentItemId) {
+                    var activeSideIsLeft = true
+                    detectVerticalDragGestures(
+                        onDragStart = { offset ->
+                            val midX = if (playerContainerWidthPx > 0) playerContainerWidthPx / 2f else size.width / 2f
+                            activeSideIsLeft = offset.x < midX
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            val delta = -dragAmount / 420f
+                            if (activeSideIsLeft) {
+                                applyBrightness(brightnessFraction + delta)
+                                gestureHudMode = "BRIGHTNESS"
+                            } else {
+                                applyVolume(volumeFraction + delta)
+                                gestureHudMode = "VOLUME"
+                            }
+                            gestureHudTick += 1
+                        }
+                    )
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -872,6 +956,40 @@ fun VideoPlayerScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // Brightness / Volume Swipe HUD Pill
+            val activeGestureHud = gestureHudMode
+            if (activeGestureHud != null) {
+                val isBright = activeGestureHud == "BRIGHTNESS"
+                val pct = ((if (isBright) brightnessFraction else volumeFraction) * 100).toInt().coerceIn(0, 100)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .align(if (isBright) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(horizontal = 20.dp)
+                        .testTag("player_gesture_hud")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isBright) Icons.Filled.Brightness6 else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            tint = VexoraCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "${if (isBright) "Brillo" else "Volumen"} $pct%",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
                     }
                 }
             }
@@ -969,7 +1087,7 @@ fun VideoPlayerScreen(
                             .fillMaxWidth()
                             .align(Alignment.TopCenter),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1006,7 +1124,13 @@ fun VideoPlayerScreen(
                             }
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.End,
+                            modifier = Modifier
+                                .weight(1.15f)
+                                .horizontalScroll(rememberScrollState())
+                        ) {
                             IconButton(
                                 onClick = { showSignalProSheet = true },
                                 modifier = Modifier
@@ -1038,6 +1162,19 @@ fun VideoPlayerScreen(
                                         tint = if (usingFallback) VexoraAmber else VexoraCyan
                                     )
                                 }
+                            }
+                            IconButton(
+                                onClick = { subtitlesEnabled = !subtitlesEnabled },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
+                                    .testTag("player_subtitles_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ClosedCaption,
+                                    contentDescription = if (subtitlesEnabled) "Desactivar subtítulos" else "Activar subtítulos",
+                                    tint = if (subtitlesEnabled) VexoraCyan else Color.White.copy(alpha = 0.55f)
+                                )
                             }
                             IconButton(
                                 onClick = { showVoiceSheet = true },
@@ -1866,6 +2003,113 @@ fun VideoPlayerScreen(
                         }
                     }
 
+                    item(key = "brightness_volume_controls") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ObsidianSurface,
+                            border = BorderStroke(1.dp, DividerSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Filled.Brightness6, contentDescription = null, tint = VexoraAmber, modifier = Modifier.size(18.dp))
+                                    Text("Brillo (${(brightnessFraction * 100).toInt()}%)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                }
+                                Slider(
+                                    value = brightnessFraction,
+                                    onValueChange = { applyBrightness(it) },
+                                    valueRange = 0.05f..1f,
+                                    colors = SliderDefaults.colors(thumbColor = VexoraAmber, activeTrackColor = VexoraAmber),
+                                    modifier = Modifier.testTag("player_brightness_slider")
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(18.dp))
+                                    Text("Volumen (${(volumeFraction * 100).toInt()}%)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                }
+                                Slider(
+                                    value = volumeFraction,
+                                    onValueChange = { applyVolume(it) },
+                                    valueRange = 0f..1f,
+                                    colors = SliderDefaults.colors(thumbColor = VexoraCyan, activeTrackColor = VexoraCyan),
+                                    modifier = Modifier.testTag("player_volume_slider")
+                                )
+                            }
+                        }
+                    }
+
+                    item(key = "subtitles_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Subtítulos (${if (subtitlesEnabled) "Activos" else "Desactivados"})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = VexoraViolet
+                            )
+                            TextButton(
+                                onClick = { subtitlesEnabled = !subtitlesEnabled },
+                                modifier = Modifier.testTag("sheet_subtitles_toggle")
+                            ) {
+                                Text(if (subtitlesEnabled) "Desactivar" else "Activar", color = VexoraCyan)
+                            }
+                        }
+                    }
+
+                    if (subtitleTracks.isEmpty()) {
+                        item(key = "subtitles_empty") {
+                            Text(
+                                text = "Este stream usa subtítulos automáticos cuando están incrustados en la señal.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    } else {
+                        items(subtitleTracks, key = { "sub_${it.groupIndex}_${it.trackIndex}" }) { sub ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (sub.isSelected && subtitlesEnabled) VexoraViolet.copy(alpha = 0.22f) else ObsidianSurface,
+                                border = BorderStroke(1.dp, if (sub.isSelected && subtitlesEnabled) VexoraViolet else DividerSubtle),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        subtitlesEnabled = true
+                                        val textGroup = exoPlayer.currentTracks.groups
+                                            .filter { it.type == C.TRACK_TYPE_TEXT }
+                                            .getOrNull(sub.groupIndex)
+                                        if (textGroup != null) {
+                                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                                .buildUpon()
+                                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                                .setOverrideForType(
+                                                    TrackSelectionOverride(textGroup.mediaTrackGroup, sub.trackIndex)
+                                                )
+                                                .build()
+                                        }
+                                        showSignalProSheet = false
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(sub.label, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                    if (sub.isSelected && subtitlesEnabled) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = VexoraCyan)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (isChannel && signalCandidates.isNotEmpty()) {
                         item(key = "mirrors_header") {
                             Text(
@@ -1971,6 +2215,36 @@ private fun extractAudioTracks(tracks: Tracks): List<AudioTrackOption> {
                     groupIndex = groupIdx,
                     trackIndex = trackIdx,
                     label = "$langLabel$customLabel$channelsInfo",
+                    languageCode = langCode,
+                    isSelected = group.isTrackSelected(trackIdx)
+                )
+            )
+        }
+    }
+    return options
+}
+
+private fun extractSubtitleTracks(tracks: Tracks): List<SubtitleTrackOption> {
+    val textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+    val options = mutableListOf<SubtitleTrackOption>()
+    textGroups.forEachIndexed { groupIdx, group ->
+        for (trackIdx in 0 until group.length) {
+            val format = group.getTrackFormat(trackIdx)
+            val langCode = format.language?.takeIf { it.isNotBlank() && it != "und" }
+            val langLabel = when (langCode?.lowercase()?.take(2)) {
+                "es" -> "Español"
+                "en" -> "Inglés"
+                "pt" -> "Portugués"
+                "fr" -> "Francés"
+                null -> "Subtítulo"
+                else -> langCode.uppercase()
+            }
+            val customLabel = format.label?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            options.add(
+                SubtitleTrackOption(
+                    groupIndex = groupIdx,
+                    trackIndex = trackIdx,
+                    label = "$langLabel$customLabel",
                     languageCode = langCode,
                     isSelected = group.isTrackSelected(trackIdx)
                 )

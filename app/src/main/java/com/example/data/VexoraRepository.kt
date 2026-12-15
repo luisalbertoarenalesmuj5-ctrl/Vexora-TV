@@ -8,24 +8,34 @@ import com.example.data.local.FavoriteEntity
 import com.example.data.local.VexoraDao
 import com.example.data.local.WatchHistoryEntity
 import com.example.data.remote.FirebaseSyncRepository
+import com.example.model.AdminManagedRole
+import com.example.model.AnnouncementItem
+import com.example.model.BannerPromoItem
 import com.example.model.ChannelCategory
+import com.example.model.CloudAdminCatalogItem
+import com.example.model.CloudUserPreferences
 import com.example.model.CloudUserProfile
 import com.example.model.CountryRegion
 import com.example.model.CustomPlaylist
 import com.example.model.Episode
+import com.example.model.FootballLeagueFilter
 import com.example.model.SeriesGenre
+import com.example.model.SportsEventItem
 import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.WatchProgress
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -59,25 +69,221 @@ class VexoraRepository(
         list.map { it.toDomainSeries() }
     }
 
+    val adminCatalogItems: Flow<List<CloudAdminCatalogItem>> =
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.observeAdminCatalog()
+                .catch { emit(emptyList()) }
+        } else {
+            flowOf(emptyList())
+        }
+
+    private val adminChannelsFlow: Flow<List<TvChannel>> = adminCatalogItems.map { items ->
+        items.filter { it.active && it.itemType == "CHANNEL" && it.streamUrl.isNotBlank() }
+            .mapIndexed { idx, item ->
+                val cat = runCatching { ChannelCategory.valueOf(item.categoryOrGenre) }
+                    .getOrDefault(ChannelCategory.ENTERTAINMENT)
+                ChannelLogoResolver.enrichChannel(
+                    TvChannel(
+                        id = "adm_ch_${item.id}",
+                        number = (900 + idx + 1).toString(),
+                        name = item.title,
+                        category = cat,
+                        country = item.competitionOrCountry.ifBlank { "Internacional" },
+                        language = "Admin • Vexora",
+                        streamUrl = item.streamUrl,
+                        logoUrl = item.imageUrl.takeIf { it.isNotBlank() },
+                        currentProgram = item.subtitle.ifBlank { "Señal administrada • ${cat.labelEs}" },
+                        isLive = true,
+                        isCustom = true,
+                        countryCode = "all"
+                    )
+                )
+            }
+    }
+
+    private val adminSeriesFlow: Flow<List<TvSeries>> = adminCatalogItems.map { items ->
+        val activeItems = items.filter { it.active }
+        val episodeByParent = activeItems
+            .filter { it.itemType == "EPISODE" && it.parentSeriesId.isNotBlank() && it.streamUrl.isNotBlank() }
+            .groupBy { it.parentSeriesId }
+
+        activeItems.filter { it.itemType == "MOVIE" || it.itemType == "SERIES" }
+            .map { item ->
+                val rawId = if (item.itemType == "MOVIE") {
+                    if (item.id.startsWith("mov_")) item.id else "mov_adm_${item.id}"
+                } else {
+                    if (item.id.startsWith("ser_")) item.id else "ser_adm_${item.id}"
+                }
+                val parsedGenre = runCatching { SeriesGenre.valueOf(item.categoryOrGenre) }
+                    .getOrDefault(if (item.itemType == "MOVIE") SeriesGenre.MOVIES else SeriesGenre.ACTION)
+                val extraEps = (episodeByParent[item.id].orEmpty() + episodeByParent[rawId].orEmpty())
+                    .distinctBy { it.id }
+                    .sortedWith(compareBy<CloudAdminCatalogItem> { it.seasonNumber }.thenBy { it.episodeNumber })
+                    .map { ep ->
+                        Episode(
+                            id = "ep_adm_${ep.id}",
+                            seriesId = rawId,
+                            season = ep.seasonNumber.toInt().coerceAtLeast(1),
+                            episodeNumber = ep.episodeNumber.toInt().coerceAtLeast(1),
+                            title = ep.title,
+                            description = ep.subtitle.ifBlank { item.subtitle },
+                            durationLabel = ep.scheduleLabel.ifBlank { "HD" },
+                            durationSeconds = 2700L,
+                            streamUrl = ep.streamUrl
+                        )
+                    }
+                val finalEpisodes = if (extraEps.isNotEmpty()) {
+                    extraEps
+                } else if (item.streamUrl.isNotBlank()) {
+                    listOf(
+                        Episode(
+                            id = "ep_adm_${item.id}_1",
+                            seriesId = rawId,
+                            season = item.seasonNumber.toInt().coerceAtLeast(1),
+                            episodeNumber = item.episodeNumber.toInt().coerceAtLeast(1),
+                            title = item.title,
+                            description = item.subtitle.ifBlank { "Estreno Vexora TV" },
+                            durationLabel = item.scheduleLabel.ifBlank { "Full HD" },
+                            durationSeconds = 5400L,
+                            streamUrl = item.streamUrl
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
+                TvSeries(
+                    id = rawId,
+                    title = item.title,
+                    genre = parsedGenre,
+                    year = item.year.toInt().coerceIn(1900, 2100),
+                    ratingLabel = item.ratingLabel.ifBlank { "Admin • HD" },
+                    creator = "Vexora Admin • ${item.competitionOrCountry}",
+                    synopsis = item.subtitle.ifBlank { "Publicado desde el panel de administración de Vexora TV." },
+                    posterResId = R.drawable.img_hero_cosmos,
+                    bannerResId = R.drawable.img_hero_cosmos,
+                    posterUrl = item.imageUrl.takeIf { it.isNotBlank() },
+                    bannerUrl = item.imageUrl.takeIf { it.isNotBlank() },
+                    episodes = finalEpisodes,
+                    episodesLoaded = true,
+                    countryCode = "all"
+                )
+            }
+    }
+
     val allSeries: Flow<List<TvSeries>> = combine(
         archiveSeriesFlow,
         resolvedCuratedFlow,
-        customMedia
-    ) { dynamicSeries, resolvedCurated, ownMedia ->
+        customMedia,
+        adminSeriesFlow,
+        adminCatalogItems
+    ) { dynamicSeries, resolvedCurated, ownMedia, adminSeries, rawAdminItems ->
+        val extraEpisodesByParent = rawAdminItems
+            .filter { it.active && it.itemType == "EPISODE" && it.parentSeriesId.isNotBlank() && it.streamUrl.isNotBlank() }
+            .groupBy { it.parentSeriesId }
+
         val updatedCurated = CatalogDataSource.curatedSeries.map { series ->
             val resolved = resolvedCurated[series.id]
-            if (resolved != null) {
+            val adminExtra = extraEpisodesByParent[series.id].orEmpty().map { ep ->
+                Episode(
+                    id = "ep_adm_${ep.id}",
+                    seriesId = series.id,
+                    season = ep.seasonNumber.toInt().coerceAtLeast(1),
+                    episodeNumber = ep.episodeNumber.toInt().coerceAtLeast(1),
+                    title = ep.title,
+                    description = ep.subtitle,
+                    durationLabel = ep.scheduleLabel.ifBlank { "HD" },
+                    durationSeconds = 2700L,
+                    streamUrl = ep.streamUrl
+                )
+            }
+            val baseEpisodes = resolved ?: series.episodes
+            val mergedEpisodes = (baseEpisodes + adminExtra).distinctBy { it.id }
+            if (resolved != null || adminExtra.isNotEmpty()) {
                 series.copy(
-                    episodes = resolved,
+                    episodes = mergedEpisodes,
                     episodesLoaded = true,
-                    creator = "Archive.org • ${resolved.size} ep."
+                    creator = if (resolved != null) "Archive.org • ${mergedEpisodes.size} ep." else series.creator
                 )
             } else {
                 series
             }
         }
-        (ownMedia + updatedCurated + dynamicSeries).distinctBy { it.id }
+        (adminSeries + ownMedia + updatedCurated + dynamicSeries).distinctBy { it.id }
     }.flowOn(Dispatchers.Default)
+
+    val sportsEvents: Flow<List<SportsEventItem>> = adminCatalogItems.map { items ->
+        val adminSports = items.filter { it.active && it.itemType == "SPORT" }.map { item ->
+            val league = FootballLeagueFilter.entries.find {
+                it.name.equals(item.categoryOrGenre, ignoreCase = true)
+            } ?: FootballLeagueFilter.ALL
+            val parts = item.title.split(" vs ", " VS ", " - ").map { it.trim() }
+            val home = parts.getOrNull(0)?.takeIf { it.isNotBlank() } ?: item.title
+            val away = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "Transmisión Oficial"
+            SportsEventItem(
+                id = "adm_sport_${item.id}",
+                title = item.title,
+                competition = item.competitionOrCountry.ifBlank { league.labelEs },
+                leagueFilter = league,
+                homeTeam = home,
+                awayTeam = away,
+                scheduleDateLabel = item.scheduleLabel.ifBlank { "Hoy" },
+                timeLabel = item.ratingLabel.ifBlank { "EN VIVO" },
+                venue = item.competitionOrCountry.ifBlank { "Vexora Sports" },
+                broadcasterLabel = "Señal Publicada • Vexora Admin",
+                statusLabel = if (item.ratingLabel.contains("FINAL", ignoreCase = true)) "RESULTADO" else "ADMIN",
+                scoreOrNote = item.subtitle.ifBlank { "Evento deportivo publicado en el calendario oficial." },
+                channelCategoryHint = ChannelCategory.SPORTS,
+                directStreamUrl = item.streamUrl.takeIf { it.isNotBlank() },
+                isLiveNow = item.ratingLabel.contains("VIVO", ignoreCase = true),
+                isAdminPublished = true
+            )
+        }
+        (adminSports + EpgAndSportsCatalog.curatedSportsEvents).distinctBy { it.id }
+    }
+
+    val banners: Flow<List<BannerPromoItem>> =
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.observeAdminBanners()
+                .map { list ->
+                    val mapped = list.sortedByDescending { it.priority }.map { b ->
+                        BannerPromoItem(
+                            id = b.id,
+                            title = b.title,
+                            subtitle = b.subtitle,
+                            badgeText = b.badgeText,
+                            ctaLabel = b.ctaLabel,
+                            targetType = b.targetType,
+                            targetId = b.targetId,
+                            imageUrl = b.imageUrl.takeIf { it.isNotBlank() }
+                        )
+                    }
+                    if (mapped.isNotEmpty()) mapped else EpgAndSportsCatalog.defaultBanners
+                }
+                .catch { emit(EpgAndSportsCatalog.defaultBanners) }
+        } else {
+            flowOf(EpgAndSportsCatalog.defaultBanners)
+        }
+
+    val announcements: Flow<List<AnnouncementItem>> =
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.observeAdminAnnouncements()
+                .map { list ->
+                    val mapped = list.sortedByDescending { it.pinned }.map { a ->
+                        AnnouncementItem(
+                            id = a.id,
+                            title = a.title,
+                            body = a.body,
+                            category = a.category,
+                            dateLabel = if (a.pinned) "Fijado" else "Nuevo",
+                            pinned = a.pinned
+                        )
+                    }
+                    (mapped + EpgAndSportsCatalog.defaultAnnouncements).distinctBy { it.id }
+                }
+                .catch { emit(EpgAndSportsCatalog.defaultAnnouncements) }
+        } else {
+            flowOf(EpgAndSportsCatalog.defaultAnnouncements)
+        }
 
     val archiveTotalAvailable: Flow<Int> = archiveTotalFlow
 
@@ -99,13 +305,15 @@ class VexoraRepository(
         dao.observeCustomChannels(),
         countryLiveChannelsFlow,
         preloadedPublicChannelsFlow,
-        extraMirrorsByCanonicalNameFlow
-    ) { customEntities, countryMap, publicChannels, mirrorIndex ->
+        extraMirrorsByCanonicalNameFlow,
+        adminChannelsFlow
+    ) { customEntities, countryMap, publicChannels, mirrorIndex, adminChannels ->
         val hasCountry = countryMap.isNotEmpty()
         val hasCustom = customEntities.isNotEmpty()
+        val hasAdmin = adminChannels.isNotEmpty()
         val hasMirrors = mirrorIndex.isNotEmpty()
 
-        val baseList: List<TvChannel> = if (!hasCountry && !hasCustom) {
+        val baseList: List<TvChannel> = if (!hasCountry && !hasCustom && !hasAdmin) {
             ArrayList<TvChannel>(CatalogDataSource.curatedChannels.size + publicChannels.size).apply {
                 addAll(CatalogDataSource.curatedChannels)
                 addAll(publicChannels)
@@ -113,8 +321,9 @@ class VexoraRepository(
         } else {
             val countrySize = if (hasCountry) countryMap.values.sumOf { it.size } else 0
             val merged = ArrayList<TvChannel>(
-                CatalogDataSource.curatedChannels.size + countrySize + publicChannels.size + customEntities.size
+                adminChannels.size + CatalogDataSource.curatedChannels.size + countrySize + publicChannels.size + customEntities.size
             )
+            if (hasAdmin) merged.addAll(adminChannels)
             merged.addAll(CatalogDataSource.curatedChannels)
             if (hasCountry) {
                 for (list in countryMap.values) merged.addAll(list)
@@ -160,6 +369,46 @@ class VexoraRepository(
             cloudSync.observeUserProfile(currentUserId)
         } else {
             flowOf(null)
+        }
+
+    val userPreferences: Flow<CloudUserPreferences?> =
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.observeUserPreferences(currentUserId)
+                .catch { emit(null) }
+        } else {
+            flowOf(null)
+        }
+
+    fun observeIsAdmin(currentUser: FirebaseUser?): Flow<Boolean> =
+        if (cloudSync != null && !currentUserId.isNullOrBlank()) {
+            cloudSync.observeIsAdmin(currentUserId, currentUser)
+                .catch { emit(cloudSync.isBootstrapAdminEmail(currentUser)) }
+        } else {
+            flowOf(false)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeManagedUsers(currentUser: FirebaseUser?): Flow<List<AdminManagedRole>> =
+        observeIsAdmin(currentUser).flatMapLatest { isAdmin ->
+            if (isAdmin && cloudSync != null && !currentUserId.isNullOrBlank()) {
+                cloudSync.observeUserPermissions()
+                    .map { list ->
+                        list.map { p ->
+                            AdminManagedRole(
+                                userId = p.userId.ifBlank { p.id },
+                                email = p.email,
+                                displayName = p.displayName,
+                                role = p.role,
+                                canManageCatalog = p.canManageCatalog,
+                                canManageSports = p.canManageSports,
+                                suspended = p.suspended
+                            )
+                        }
+                    }
+                    .catch { emit(emptyList()) }
+            } else {
+                flowOf(emptyList())
+            }
         }
 
     val favorites: Flow<List<FavoriteEntity>> =
@@ -250,12 +499,162 @@ class VexoraRepository(
             }
         }
 
-    suspend fun syncUserProfile(user: FirebaseUser?): Result<Unit> =
-        if (user != null && cloudSync != null) {
-            cloudSync.ensureUserProfile(user)
+    suspend fun syncUserProfile(user: FirebaseUser?): Result<Unit> {
+        if (user == null || cloudSync == null) return Result.success(Unit)
+        val profileResult = cloudSync.ensureUserProfile(user)
+        if (cloudSync.isBootstrapAdminEmail(user)) {
+            cloudSync.ensureBootstrapAdminRecord(user)
+        }
+        return profileResult
+    }
+
+    suspend fun saveUserPreferences(
+        avatarPresetId: String,
+        customAvatarUri: String?,
+        preferredLanguageCode: String,
+        notificationsUpdates: Boolean,
+        notificationsNewReleases: Boolean,
+        notificationsSports: Boolean,
+        parentalControlEnabled: Boolean,
+        parentalPinHash: String
+    ): Result<Unit> {
+        val uid = currentUserId
+        return if (cloudSync != null && !uid.isNullOrBlank()) {
+            cloudSync.saveUserPreferences(
+                userId = uid,
+                avatarPresetId = avatarPresetId,
+                customAvatarUri = customAvatarUri,
+                preferredLanguageCode = preferredLanguageCode,
+                notificationsUpdates = notificationsUpdates,
+                notificationsNewReleases = notificationsNewReleases,
+                notificationsSports = notificationsSports,
+                parentalControlEnabled = parentalControlEnabled,
+                parentalPinHash = parentalPinHash
+            )
         } else {
             Result.success(Unit)
         }
+    }
+
+    suspend fun saveAdminCatalogItem(
+        itemId: String,
+        itemType: String,
+        title: String,
+        subtitle: String,
+        categoryOrGenre: String,
+        streamUrl: String,
+        imageUrl: String = "",
+        year: Long = 2026L,
+        ratingLabel: String = "HD",
+        seasonNumber: Long = 1L,
+        episodeNumber: Long = 1L,
+        parentSeriesId: String = "",
+        competitionOrCountry: String = "Internacional",
+        scheduleLabel: String = "",
+        active: Boolean = true
+    ): Result<Unit> {
+        val sync = cloudSync ?: return Result.failure(IllegalStateException("Debes iniciar sesión con cuenta de administrador."))
+        return sync.upsertAdminCatalogItem(
+            itemId = itemId,
+            itemType = itemType,
+            title = title,
+            subtitle = subtitle,
+            categoryOrGenre = categoryOrGenre,
+            streamUrl = streamUrl,
+            imageUrl = imageUrl,
+            year = year,
+            ratingLabel = ratingLabel,
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+            parentSeriesId = parentSeriesId,
+            competitionOrCountry = competitionOrCountry,
+            scheduleLabel = scheduleLabel,
+            active = active
+        )
+    }
+
+    suspend fun deleteAdminCatalogItem(itemId: String): Result<Unit> {
+        val sync = cloudSync ?: return Result.failure(IllegalStateException("Sin sesión de administrador."))
+        return sync.deleteAdminCatalogItem(itemId)
+    }
+
+    suspend fun saveAdminBanner(
+        bannerId: String,
+        title: String,
+        subtitle: String,
+        badgeText: String,
+        ctaLabel: String,
+        targetType: String,
+        targetId: String = "",
+        imageUrl: String = "",
+        priority: Long = 1L
+    ): Result<Unit> {
+        val sync = cloudSync ?: return Result.failure(IllegalStateException("Sin sesión de administrador."))
+        return sync.upsertAdminBanner(
+            bannerId = bannerId,
+            title = title,
+            subtitle = subtitle,
+            badgeText = badgeText,
+            ctaLabel = ctaLabel,
+            targetType = targetType,
+            targetId = targetId,
+            imageUrl = imageUrl,
+            priority = priority
+        )
+    }
+
+    suspend fun deleteAdminBanner(bannerId: String): Result<Unit> {
+        val sync = cloudSync ?: return Result.failure(IllegalStateException("Sin sesión de administrador."))
+        return sync.deleteAdminBanner(bannerId)
+    }
+
+    suspend fun saveAdminAnnouncement(
+        announcementId: String,
+        title: String,
+        body: String,
+        category: String,
+        pinned: Boolean
+    ): Result<Unit> {
+        val sync = cloudSync ?: return Result.failure(IllegalStateException("Sin sesión de administrador."))
+        return sync.upsertAdminAnnouncement(
+            announcementId = announcementId,
+            title = title,
+            body = body,
+            category = category,
+            pinned = pinned
+        )
+    }
+
+    suspend fun deleteAdminAnnouncement(announcementId: String): Result<Unit> {
+        val sync = cloudSync ?: return Result.failure(IllegalStateException("Sin sesión de administrador."))
+        return sync.deleteAdminAnnouncement(announcementId)
+    }
+
+    suspend fun saveUserPermission(
+        targetUserId: String,
+        email: String,
+        displayName: String,
+        role: String,
+        canManageCatalog: Boolean,
+        canManageSports: Boolean,
+        suspended: Boolean
+    ): Result<Unit> {
+        val sync = cloudSync ?: return Result.failure(IllegalStateException("Sin sesión de administrador."))
+        return sync.upsertUserPermission(
+            targetUserId = targetUserId,
+            email = email,
+            displayName = displayName,
+            role = role,
+            canManageCatalog = canManageCatalog,
+            canManageSports = canManageSports,
+            suspended = suspended
+        )
+    }
+
+    suspend fun deleteUserPermission(targetUserId: String): Result<Unit> {
+        val sync = cloudSync ?: return Result.failure(IllegalStateException("Sin sesión de administrador."))
+        return sync.deleteUserPermission(targetUserId)
+    }
 
     fun getSeriesById(seriesId: String): TvSeries? {
         val curated = curatedSeries.find { it.id == seriesId }

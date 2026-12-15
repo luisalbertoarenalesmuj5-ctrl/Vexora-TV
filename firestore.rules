@@ -26,12 +26,33 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true &&
+         request.auth.token.email == 'arenalesmujluisalberto071@gmail.com')
+      );
+    }
+
     function isValidUserProfile(data) {
       return data.userId is string &&
              data.userId == request.auth.uid &&
              data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
              (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500));
+    }
+
+    function isValidUserPreferences(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.avatarPresetId is string && data.avatarPresetId.size() >= 1 && data.avatarPresetId.size() <= 40 &&
+             (!('customAvatarUri' in data) || (data.customAvatarUri is string && data.customAvatarUri.size() <= 500)) &&
+             data.preferredLanguageCode is string && data.preferredLanguageCode.size() >= 2 && data.preferredLanguageCode.size() <= 12 &&
+             data.notificationsUpdates is bool &&
+             data.notificationsNewReleases is bool &&
+             data.notificationsSports is bool &&
+             data.parentalControlEnabled is bool &&
+             data.parentalPinHash is string && data.parentalPinHash.size() <= 128;
     }
 
     function isValidFavorite(data) {
@@ -62,9 +83,68 @@ service cloud.firestore {
              data.channelCount is int && data.channelCount >= 0 && data.channelCount <= 5000;
     }
 
+    function isValidAdminRole(data, targetUid) {
+      return data.userId is string &&
+             data.userId == targetUid &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.role == 'ADMIN';
+    }
+
+    function isValidUserPermission(data, targetUid) {
+      return data.userId is string &&
+             data.userId == targetUid &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.role in ['USER', 'MODERATOR', 'ADMIN'] &&
+             data.canManageCatalog is bool &&
+             data.canManageSports is bool &&
+             data.suspended is bool;
+    }
+
+    function isValidAdminCatalogItem(data) {
+      return data.createdBy is string &&
+             data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.itemType in ['CHANNEL', 'MOVIE', 'SERIES', 'EPISODE', 'CATEGORY', 'SPORT'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.subtitle is string && data.subtitle.size() <= 500 &&
+             data.categoryOrGenre is string && data.categoryOrGenre.size() >= 1 && data.categoryOrGenre.size() <= 80 &&
+             data.streamUrl is string && data.streamUrl.size() <= 1000 &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+             (!('year' in data) || (data.year is int && data.year >= 1900 && data.year <= 2100)) &&
+             (!('ratingLabel' in data) || (data.ratingLabel is string && data.ratingLabel.size() <= 40)) &&
+             (!('seasonNumber' in data) || (data.seasonNumber is int && data.seasonNumber >= 1 && data.seasonNumber <= 99)) &&
+             (!('episodeNumber' in data) || (data.episodeNumber is int && data.episodeNumber >= 1 && data.episodeNumber <= 999)) &&
+             (!('parentSeriesId' in data) || (data.parentSeriesId is string && data.parentSeriesId.size() <= 128)) &&
+             (!('competitionOrCountry' in data) || (data.competitionOrCountry is string && data.competitionOrCountry.size() <= 120)) &&
+             (!('scheduleLabel' in data) || (data.scheduleLabel is string && data.scheduleLabel.size() <= 160)) &&
+             data.active is bool;
+    }
+
+    function isValidBannerPromo(data) {
+      return data.createdBy is string &&
+             data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.subtitle is string && data.subtitle.size() <= 300 &&
+             data.badgeText is string && data.badgeText.size() >= 1 && data.badgeText.size() <= 50 &&
+             data.ctaLabel is string && data.ctaLabel.size() >= 1 && data.ctaLabel.size() <= 40 &&
+             data.targetType in ['SERIES', 'CHANNEL', 'SPORTS', 'MOVIES'] &&
+             (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+             data.priority is int && data.priority >= 0 && data.priority <= 1000;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.createdBy is string &&
+             data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 600 &&
+             data.category in ['NOVEDAD', 'DEPORTES', 'SISTEMA'] &&
+             data.pinned is bool;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if false;
+      allow list: if isAdmin();
 
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
@@ -83,6 +163,41 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoUrl', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /preferences/{prefId} {
+        allow get: if isOwner(userId) && isValidId(prefId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(prefId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'avatarPresetId', 'preferredLanguageCode',
+                           'notificationsUpdates', 'notificationsNewReleases', 'notificationsSports',
+                           'parentalControlEnabled', 'parentalPinHash', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'avatarPresetId', 'customAvatarUri', 'preferredLanguageCode',
+                           'notificationsUpdates', 'notificationsNewReleases', 'notificationsSports',
+                           'parentalControlEnabled', 'parentalPinHash', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidUserPreferences(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(prefId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidUserPreferences(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'avatarPresetId', 'customAvatarUri', 'preferredLanguageCode',
+                           'notificationsUpdates', 'notificationsNewReleases', 'notificationsSports',
+                           'parentalControlEnabled', 'parentalPinHash', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(prefId);
+      }
 
       match /favorites/{favoriteId} {
         allow get: if isOwner(userId) && isValidId(favoriteId);
@@ -154,6 +269,141 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId) && isValidId(playlistId);
       }
+    }
+
+    match /admins/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'email', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAdminRole(incoming(), userId);
+
+      allow update: if isAdmin() &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAdminRole(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /user_roles/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'canManageCatalog', 'canManageSports', 'suspended', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'canManageCatalog', 'canManageSports', 'suspended', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserPermission(incoming(), userId);
+
+      allow update: if isAdmin() &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserPermission(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'canManageCatalog', 'canManageSports', 'suspended', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /admin_catalog/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(itemId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['createdBy', 'itemType', 'title', 'subtitle', 'categoryOrGenre', 'streamUrl', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'createdBy', 'itemType', 'title', 'subtitle', 'categoryOrGenre', 'streamUrl',
+                         'imageUrl', 'year', 'ratingLabel', 'seasonNumber', 'episodeNumber', 'parentSeriesId',
+                         'competitionOrCountry', 'scheduleLabel', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAdminCatalogItem(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(itemId) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().itemType == existing().itemType &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAdminCatalogItem(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'subtitle', 'categoryOrGenre', 'streamUrl', 'imageUrl',
+                         'year', 'ratingLabel', 'seasonNumber', 'episodeNumber', 'parentSeriesId',
+                         'competitionOrCountry', 'scheduleLabel', 'active', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    match /admin_banners/{bannerId} {
+      allow get: if isSignedIn() && isValidId(bannerId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(bannerId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['createdBy', 'title', 'subtitle', 'badgeText', 'ctaLabel', 'targetType', 'priority', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'createdBy', 'title', 'subtitle', 'badgeText', 'ctaLabel',
+                         'targetType', 'targetId', 'imageUrl', 'priority', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidBannerPromo(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(bannerId) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidBannerPromo(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'subtitle', 'badgeText', 'ctaLabel',
+                         'targetType', 'targetId', 'imageUrl', 'priority', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
+    match /admin_announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['createdBy', 'title', 'body', 'category', 'pinned', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['createdBy', 'title', 'body', 'category', 'pinned', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAnnouncement(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'body', 'category', 'pinned', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
     }
   }
 }

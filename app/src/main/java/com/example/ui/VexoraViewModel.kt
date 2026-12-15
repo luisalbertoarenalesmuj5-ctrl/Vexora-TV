@@ -1,11 +1,14 @@
 package com.example.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CatalogDataSource
+import com.example.data.EpgAndSportsCatalog
+import com.example.data.ParentalPinHasher
 import com.example.data.VexoraRepository
 import com.example.data.VexoraSessionCatalogStore
 import com.example.data.local.FavoriteEntity
@@ -14,19 +17,29 @@ import com.example.data.remote.AppUpdateDownloadState
 import com.example.data.remote.AppUpdatePreferences
 import com.example.data.remote.AppUpdateUiState
 import com.example.notifications.UpdateNotificationHelper
+import com.example.model.AdminManagedRole
+import com.example.model.AnnouncementItem
 import com.example.model.AudioLanguageOption
+import com.example.model.AvatarPreset
+import com.example.model.BannerPromoItem
 import com.example.model.ChannelCategory
+import com.example.model.CloudAdminCatalogItem
 import com.example.model.CloudUserProfile
 import com.example.model.CountryRegion
 import com.example.model.CustomPlaylist
+import com.example.model.EpgProgramSlot
 import com.example.model.Episode
 import com.example.model.FootballLeagueFilter
 import com.example.model.SeriesGenre
+import com.example.model.SportsEventItem
 import com.example.model.TvChannel
 import com.example.model.TvSeries
+import com.example.model.UserPersonalizationSettings
 import com.example.model.VoiceLanguageSettings
 import com.example.model.VoicePreset
 import com.example.model.WatchProgress
+import com.example.model.isMovieCatalogItem
+import com.example.model.isSeriesCatalogItem
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -83,6 +96,13 @@ data class VexoraUiState(
     val isLoadingCountry: Boolean = false,
     val appUpdateState: AppUpdateUiState = AppUpdateUiState.Idle,
     val appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
+    val sportsEvents: List<SportsEventItem> = EpgAndSportsCatalog.curatedSportsEvents,
+    val banners: List<BannerPromoItem> = EpgAndSportsCatalog.defaultBanners,
+    val announcements: List<AnnouncementItem> = EpgAndSportsCatalog.defaultAnnouncements,
+    val personalization: UserPersonalizationSettings = UserPersonalizationSettings(),
+    val isAdmin: Boolean = false,
+    val adminCatalogItems: List<CloudAdminCatalogItem> = emptyList(),
+    val managedUsers: List<AdminManagedRole> = emptyList(),
     internal val precomputedRails: PrecomputedChannelRails? = null
 ) {
     private val effectiveRails: PrecomputedChannelRails by lazy(LazyThreadSafetyMode.NONE) {
@@ -94,20 +114,47 @@ data class VexoraUiState(
         }
     }
 
+    private val isParentalLocked: Boolean
+        get() = personalization.parentalControlEnabled && !personalization.parentalSessionUnlocked
+
     val countryChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
-        if (selectedCountry == CountryRegion.ALL) {
+        val byCountry = if (selectedCountry == CountryRegion.ALL) {
             channels
         } else {
             channels.filter { it.countryCode == selectedCountry.code }
         }
+        if (isParentalLocked) byCountry.filter { it.category != ChannelCategory.HORROR } else byCountry
     }
 
     val countrySeries: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
-        if (selectedCountry == CountryRegion.ALL) {
+        val byCountry = if (selectedCountry == CountryRegion.ALL) {
             series
         } else {
             series.filter { it.countryCode == selectedCountry.code }
         }
+        if (isParentalLocked) {
+            byCountry.filter {
+                it.genre != SeriesGenre.HORROR && !it.ratingLabel.contains("18+", ignoreCase = true)
+            }
+        } else {
+            byCountry
+        }
+    }
+
+    val moviesCatalog: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
+        countrySeries.filter { it.isMovieCatalogItem }
+    }
+
+    val seriesOnlyCatalog: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
+        countrySeries.filter { it.isSeriesCatalogItem }
+    }
+
+    val recentCatalog: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
+        countrySeries.sortedByDescending { it.year }.take(18)
+    }
+
+    val channelWatchHistory: List<WatchProgress> by lazy(LazyThreadSafetyMode.NONE) {
+        watchHistory.filter { it.itemType == "CHANNEL" }.distinctBy { it.itemId }
     }
 
     val featuredHighlights: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
@@ -223,7 +270,8 @@ data class VexoraUiState(
 
 class VexoraViewModel(
     private val repository: VexoraRepository,
-    currentUser: FirebaseUser?
+    private val currentUser: FirebaseUser?,
+    private val appPrefs: SharedPreferences? = null
 ) : ViewModel() {
 
     private val selectedCategory = MutableStateFlow(ChannelCategory.ALL)
@@ -238,6 +286,7 @@ class VexoraViewModel(
     private val isLoadingCountryFlow = MutableStateFlow(false)
     private val appUpdateStateFlow = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
     private val appUpdateDownloadStateFlow = MutableStateFlow<AppUpdateDownloadState>(AppUpdateDownloadState.Idle)
+    private val localPersonalizationFlow = MutableStateFlow(loadInitialPersonalization(appPrefs))
     private val autoInstallRequestFlow = MutableStateFlow<AutoInstallRequest?>(null)
     val autoInstallRequest: StateFlow<AutoInstallRequest?> = autoInstallRequestFlow.asStateFlow()
     private val appUpdateChecker = AppUpdateChecker()
@@ -425,6 +474,52 @@ class VexoraViewModel(
     private val initialSeriesSeed = (CatalogDataSource.curatedSeries + VexoraSessionCatalogStore.archiveSeriesFlow.value)
         .distinctBy { it.id }
 
+    private val safeAdminFlow = combine(
+        repository.observeIsAdmin(currentUser),
+        repository.adminCatalogItems,
+        repository.observeManagedUsers(currentUser)
+    ) { isAdmin, catalogItems, managedUsers ->
+        Triple(isAdmin, catalogItems, managedUsers)
+    }
+
+    private val effectivePersonalizationFlow = combine(
+        localPersonalizationFlow,
+        repository.userPreferences
+    ) { local, cloud ->
+        if (cloud == null) {
+            local
+        } else {
+            local.copy(
+                avatarPresetId = cloud.avatarPresetId.ifBlank { local.avatarPresetId },
+                customAvatarUri = cloud.customAvatarUri ?: local.customAvatarUri,
+                preferredLanguageCode = cloud.preferredLanguageCode.ifBlank { local.preferredLanguageCode },
+                notificationsUpdates = cloud.notificationsUpdates,
+                notificationsNewReleases = cloud.notificationsNewReleases,
+                notificationsSports = cloud.notificationsSports,
+                parentalControlEnabled = cloud.parentalControlEnabled,
+                parentalPinHash = cloud.parentalPinHash.ifBlank { local.parentalPinHash }
+            )
+        }
+    }
+
+    private val platformHubFlow = combine(
+        repository.sportsEvents,
+        repository.banners,
+        repository.announcements,
+        effectivePersonalizationFlow,
+        safeAdminFlow
+    ) { sports, banners, announcements, prefsState, adminTriple ->
+        PlatformHubParams(
+            sportsEvents = sports,
+            banners = banners,
+            announcements = announcements,
+            personalization = prefsState,
+            isAdmin = adminTriple.first,
+            adminCatalogItems = adminTriple.second,
+            managedUsers = adminTriple.third
+        )
+    }
+
     val uiState: StateFlow<VexoraUiState> = combine(
         channelsAndRailsFlow,
         repository.allSeries,
@@ -434,7 +529,8 @@ class VexoraViewModel(
         filterStateFlow,
         archiveUiState,
         repository.archiveTotalAvailable,
-        extraStateFlow
+        extraStateFlow,
+        platformHubFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val channelPair = values[0] as Pair<List<TvChannel>, PrecomputedChannelRails>
@@ -451,6 +547,7 @@ class VexoraViewModel(
         val archiveUi = values[6] as ArchiveUiParams
         val totalAvailable = values[7] as Int
         val extra = values[8] as ExtraUiParams
+        val platformHub = values[9] as PlatformHubParams
 
         VexoraUiState(
             channels = channels,
@@ -477,6 +574,13 @@ class VexoraViewModel(
             isLoadingCountry = extra.isLoadingCountry,
             appUpdateState = extra.appUpdateState,
             appUpdateDownloadState = extra.appUpdateDownloadState,
+            sportsEvents = platformHub.sportsEvents,
+            banners = platformHub.banners,
+            announcements = platformHub.announcements,
+            personalization = platformHub.personalization,
+            isAdmin = platformHub.isAdmin,
+            adminCatalogItems = platformHub.adminCatalogItems,
+            managedUsers = platformHub.managedUsers,
             precomputedRails = precomputedRails
         )
     }.stateIn(
@@ -487,6 +591,7 @@ class VexoraViewModel(
             series = initialSeriesSeed,
             archivePageLoaded = if (VexoraSessionCatalogStore.archiveCoreLoaded.value) 4 else 0,
             archiveTotalAvailable = VexoraSessionCatalogStore.archiveTotalFlow.value,
+            personalization = localPersonalizationFlow.value,
             precomputedRails = initialPrecomputedRails
         )
     )
@@ -1096,10 +1201,267 @@ class VexoraViewModel(
         }
     }
 
-    fun getSeries(seriesId: String): TvSeries? = repository.getSeriesById(seriesId)
+    fun getSeries(seriesId: String): TvSeries? =
+        uiState.value.series.find { it.id == seriesId } ?: repository.getSeriesById(seriesId)
+
+    fun getEpgForChannel(channel: TvChannel): List<EpgProgramSlot> =
+        EpgAndSportsCatalog.buildEpgForChannel(channel)
 
     fun getSavedPositionForEpisode(episodeId: String): Long =
         uiState.value.watchHistory.find { it.itemId == episodeId }?.positionMs ?: 0L
+
+    fun updateAvatarPreset(presetId: String) {
+        mutatePersonalization { it.copy(avatarPresetId = presetId) }
+    }
+
+    fun updateCustomAvatarUri(uri: String?) {
+        mutatePersonalization { it.copy(customAvatarUri = uri) }
+    }
+
+    fun updatePreferredLanguage(languageCode: String) {
+        val cleanCode = languageCode.trim().ifBlank { "es" }
+        val audioLang = AudioLanguageOption.entries.find { it.code == cleanCode } ?: AudioLanguageOption.SPANISH
+        voiceSettingsFlow.update { it.copy(selectedLanguage = audioLang) }
+        mutatePersonalization { it.copy(preferredLanguageCode = cleanCode) }
+    }
+
+    fun updateNotificationPreferences(updates: Boolean, newReleases: Boolean, sports: Boolean) {
+        mutatePersonalization {
+            it.copy(
+                notificationsUpdates = updates,
+                notificationsNewReleases = newReleases,
+                notificationsSports = sports
+            )
+        }
+    }
+
+    fun setParentalControl(enabled: Boolean, rawPin: String? = null): Boolean {
+        val current = uiState.value.personalization
+        val pinHash = if (!rawPin.isNullOrBlank()) {
+            if (rawPin.trim().length < 4) return false
+            ParentalPinHasher.sha256(rawPin)
+        } else {
+            current.parentalPinHash
+        }
+        if (enabled && pinHash.isBlank()) return false
+        mutatePersonalization {
+            it.copy(
+                parentalControlEnabled = enabled,
+                parentalPinHash = pinHash,
+                parentalSessionUnlocked = !enabled
+            )
+        }
+        archiveUiState.update {
+            it.copy(
+                statusMessage = if (enabled) {
+                    "Control parental activado con PIN de seguridad"
+                } else {
+                    "Control parental desactivado"
+                }
+            )
+        }
+        return true
+    }
+
+    fun unlockParentalSession(rawPin: String): Boolean {
+        val current = uiState.value.personalization
+        val inputHash = ParentalPinHasher.sha256(rawPin)
+        if (current.parentalPinHash.isBlank() || inputHash == current.parentalPinHash) {
+            localPersonalizationFlow.update { it.copy(parentalSessionUnlocked = true) }
+            archiveUiState.update { it.copy(statusMessage = "Sesión desbloqueada temporalmente") }
+            return true
+        }
+        return false
+    }
+
+    fun lockParentalSession() {
+        localPersonalizationFlow.update { it.copy(parentalSessionUnlocked = false) }
+    }
+
+    private fun mutatePersonalization(transform: (UserPersonalizationSettings) -> UserPersonalizationSettings) {
+        val next = transform(uiState.value.personalization)
+        localPersonalizationFlow.value = next
+        persistLocalPersonalization(appPrefs, next)
+        safeLaunch {
+            repository.saveUserPreferences(
+                avatarPresetId = next.avatarPresetId,
+                customAvatarUri = next.customAvatarUri,
+                preferredLanguageCode = next.preferredLanguageCode,
+                notificationsUpdates = next.notificationsUpdates,
+                notificationsNewReleases = next.notificationsNewReleases,
+                notificationsSports = next.notificationsSports,
+                parentalControlEnabled = next.parentalControlEnabled,
+                parentalPinHash = next.parentalPinHash
+            )
+        }
+    }
+
+    fun saveAdminCatalogItem(
+        itemId: String,
+        itemType: String,
+        title: String,
+        subtitle: String,
+        categoryOrGenre: String,
+        streamUrl: String,
+        imageUrl: String = "",
+        year: Long = 2026L,
+        ratingLabel: String = "HD",
+        seasonNumber: Long = 1L,
+        episodeNumber: Long = 1L,
+        parentSeriesId: String = "",
+        competitionOrCountry: String = "Internacional",
+        scheduleLabel: String = "",
+        active: Boolean = true
+    ) {
+        if (!uiState.value.isAdmin) {
+            cloudErrorState.value = "Solo los administradores autorizados pueden modificar el catálogo."
+            return
+        }
+        safeLaunch {
+            repository.saveAdminCatalogItem(
+                itemId = itemId,
+                itemType = itemType,
+                title = title,
+                subtitle = subtitle,
+                categoryOrGenre = categoryOrGenre,
+                streamUrl = streamUrl,
+                imageUrl = imageUrl,
+                year = year,
+                ratingLabel = ratingLabel,
+                seasonNumber = seasonNumber,
+                episodeNumber = episodeNumber,
+                parentSeriesId = parentSeriesId,
+                competitionOrCountry = competitionOrCountry,
+                scheduleLabel = scheduleLabel,
+                active = active
+            ).onSuccess {
+                archiveUiState.update { it.copy(statusMessage = "Contenido publicado en Vexora TV") }
+            }.onFailure { err ->
+                cloudErrorState.value = err.localizedMessage ?: "No se pudo publicar en Firestore"
+            }
+        }
+    }
+
+    fun deleteAdminCatalogItem(itemId: String) {
+        if (!uiState.value.isAdmin) {
+            cloudErrorState.value = "Solo administradores autorizados."
+            return
+        }
+        safeLaunch {
+            repository.deleteAdminCatalogItem(itemId)
+                .onSuccess { archiveUiState.update { it.copy(statusMessage = "Elemento eliminado del catálogo") } }
+                .onFailure { err -> cloudErrorState.value = err.localizedMessage ?: "Error al eliminar" }
+        }
+    }
+
+    fun saveAdminBanner(
+        bannerId: String,
+        title: String,
+        subtitle: String,
+        badgeText: String,
+        ctaLabel: String,
+        targetType: String,
+        targetId: String = "",
+        imageUrl: String = "",
+        priority: Long = 1L
+    ) {
+        if (!uiState.value.isAdmin) {
+            cloudErrorState.value = "Solo administradores autorizados."
+            return
+        }
+        safeLaunch {
+            repository.saveAdminBanner(
+                bannerId = bannerId,
+                title = title,
+                subtitle = subtitle,
+                badgeText = badgeText,
+                ctaLabel = ctaLabel,
+                targetType = targetType,
+                targetId = targetId,
+                imageUrl = imageUrl,
+                priority = priority
+            ).onSuccess {
+                archiveUiState.update { it.copy(statusMessage = "Banner destacado guardado") }
+            }.onFailure { err ->
+                cloudErrorState.value = err.localizedMessage ?: "Error al guardar banner"
+            }
+        }
+    }
+
+    fun deleteAdminBanner(bannerId: String) {
+        if (!uiState.value.isAdmin) return
+        safeLaunch {
+            repository.deleteAdminBanner(bannerId)
+                .onSuccess { archiveUiState.update { it.copy(statusMessage = "Banner eliminado") } }
+                .onFailure { err -> cloudErrorState.value = err.localizedMessage ?: "Error al eliminar banner" }
+        }
+    }
+
+    fun saveAdminAnnouncement(
+        announcementId: String,
+        title: String,
+        body: String,
+        category: String,
+        pinned: Boolean
+    ) {
+        if (!uiState.value.isAdmin) {
+            cloudErrorState.value = "Solo administradores autorizados."
+            return
+        }
+        safeLaunch {
+            repository.saveAdminAnnouncement(announcementId, title, body, category, pinned)
+                .onSuccess { archiveUiState.update { it.copy(statusMessage = "Anuncio publicado") } }
+                .onFailure { err -> cloudErrorState.value = err.localizedMessage ?: "Error al publicar anuncio" }
+        }
+    }
+
+    fun deleteAdminAnnouncement(announcementId: String) {
+        if (!uiState.value.isAdmin) return
+        safeLaunch {
+            repository.deleteAdminAnnouncement(announcementId)
+                .onSuccess { archiveUiState.update { it.copy(statusMessage = "Anuncio eliminado") } }
+                .onFailure { err -> cloudErrorState.value = err.localizedMessage ?: "Error al eliminar anuncio" }
+        }
+    }
+
+    fun saveUserPermission(
+        targetUserId: String,
+        email: String,
+        displayName: String,
+        role: String,
+        canManageCatalog: Boolean,
+        canManageSports: Boolean,
+        suspended: Boolean
+    ) {
+        if (!uiState.value.isAdmin) {
+            cloudErrorState.value = "Solo administradores autorizados."
+            return
+        }
+        safeLaunch {
+            repository.saveUserPermission(
+                targetUserId = targetUserId,
+                email = email,
+                displayName = displayName,
+                role = role,
+                canManageCatalog = canManageCatalog,
+                canManageSports = canManageSports,
+                suspended = suspended
+            ).onSuccess {
+                archiveUiState.update { it.copy(statusMessage = "Permisos de usuario actualizados") }
+            }.onFailure { err ->
+                cloudErrorState.value = err.localizedMessage ?: "Error al actualizar permisos"
+            }
+        }
+    }
+
+    fun deleteUserPermission(targetUserId: String) {
+        if (!uiState.value.isAdmin) return
+        safeLaunch {
+            repository.deleteUserPermission(targetUserId)
+                .onSuccess { archiveUiState.update { it.copy(statusMessage = "Registro de permiso eliminado") } }
+                .onFailure { err -> cloudErrorState.value = err.localizedMessage ?: "Error al eliminar permiso" }
+        }
+    }
 
     private data class FilterParams(
         val category: ChannelCategory,
@@ -1126,6 +1488,16 @@ class VexoraViewModel(
         val appUpdateDownloadState: AppUpdateDownloadState
     )
 
+    private data class PlatformHubParams(
+        val sportsEvents: List<SportsEventItem>,
+        val banners: List<BannerPromoItem>,
+        val announcements: List<AnnouncementItem>,
+        val personalization: UserPersonalizationSettings,
+        val isAdmin: Boolean,
+        val adminCatalogItems: List<CloudAdminCatalogItem>,
+        val managedUsers: List<AdminManagedRole>
+    )
+
     private data class PublicFeedSpec(
         val key: String,
         val url: String,
@@ -1143,4 +1515,34 @@ class VexoraViewModel(
         val id: Long = System.nanoTime(),
         val localFilePath: String
     )
+
+    companion object {
+        private fun loadInitialPersonalization(prefs: SharedPreferences?): UserPersonalizationSettings {
+            if (prefs == null) return UserPersonalizationSettings()
+            return UserPersonalizationSettings(
+                avatarPresetId = prefs.getString("pref_avatar_preset", AvatarPreset.VEXORA_CROWN.id)
+                    ?: AvatarPreset.VEXORA_CROWN.id,
+                customAvatarUri = prefs.getString("pref_custom_avatar_uri", null),
+                preferredLanguageCode = prefs.getString("pref_language_code", "es") ?: "es",
+                notificationsUpdates = prefs.getBoolean("pref_notif_updates", true),
+                notificationsNewReleases = prefs.getBoolean("pref_notif_releases", true),
+                notificationsSports = prefs.getBoolean("pref_notif_sports", true),
+                parentalControlEnabled = prefs.getBoolean("pref_parental_enabled", false),
+                parentalPinHash = prefs.getString("pref_parental_pin_hash", "") ?: ""
+            )
+        }
+
+        private fun persistLocalPersonalization(prefs: SharedPreferences?, state: UserPersonalizationSettings) {
+            prefs?.edit()
+                ?.putString("pref_avatar_preset", state.avatarPresetId)
+                ?.putString("pref_custom_avatar_uri", state.customAvatarUri)
+                ?.putString("pref_language_code", state.preferredLanguageCode)
+                ?.putBoolean("pref_notif_updates", state.notificationsUpdates)
+                ?.putBoolean("pref_notif_releases", state.notificationsNewReleases)
+                ?.putBoolean("pref_notif_sports", state.notificationsSports)
+                ?.putBoolean("pref_parental_enabled", state.parentalControlEnabled)
+                ?.putString("pref_parental_pin_hash", state.parentalPinHash)
+                ?.apply()
+        }
+    }
 }
