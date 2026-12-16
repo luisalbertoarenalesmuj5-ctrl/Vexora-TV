@@ -975,7 +975,7 @@ fun ChannelCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = channel.name,
+                        text = ChannelLogoResolver.cleanDisplayName(channel.name),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
                         maxLines = 1,
@@ -1135,7 +1135,7 @@ fun CompactLiveChannelTile(
                     cornerRadius = 11.dp
                 )
                 Text(
-                    text = channel.name,
+                    text = ChannelLogoResolver.cleanDisplayName(channel.name),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = TextPrimary,
                     maxLines = 2,
@@ -1218,10 +1218,13 @@ fun ChannelLogoBadge(
         }
     }
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-    val plateColor = if (spec.lightPlateBackground) {
-        Color(0xFFF3F7FC)
-    } else {
-        Color(spec.primaryColorHex)
+    val useDarkPlate = remember(channel.id, resolvedLogoUrl, spec) {
+        ChannelLogoResolver.shouldUseDarkLogoPlate(channel, resolvedLogoUrl, spec)
+    }
+    val plateColor = when {
+        useDarkPlate -> Color(0xFF0E172A)
+        spec.lightPlateBackground -> Color(0xFFF3F7FC)
+        else -> Color(spec.primaryColorHex)
     }
     val plateBorder = remember(spec.secondaryColorHex) {
         Color(spec.secondaryColorHex).copy(alpha = 0.48f)
@@ -1240,7 +1243,7 @@ fun ChannelLogoBadge(
             if (imageRequest != null) {
                 AsyncImage(
                     model = imageRequest,
-                    contentDescription = channel.name,
+                    contentDescription = ChannelLogoResolver.cleanDisplayName(channel.name),
                     contentScale = ContentScale.Fit,
                     onSuccess = { logoLoaded = true },
                     onError = { logoLoaded = false },

@@ -5,10 +5,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
@@ -19,12 +21,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +54,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
@@ -56,24 +62,32 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Hd
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -113,12 +127,16 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -126,8 +144,10 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.R
 import com.example.VexoraApplication
 import com.example.data.ChannelDeduplicator
+import com.example.data.ChannelLogoResolver
 import com.example.data.SignalCandidate
 import com.example.data.SignalTier
 import com.example.data.StreamResilienceEngine
@@ -139,8 +159,11 @@ import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.model.VoiceLanguageSettings
 import com.example.model.VoicePreset
+import com.example.model.seasonNumbers
 import com.example.ui.components.ChannelLogoBadge
 import com.example.ui.components.LivePulseBadge
+import com.example.ui.components.OnScreenVerticalControlRail
+import com.example.ui.components.VerticalGestureMeterPill
 import com.example.ui.components.VoiceLanguageSheet
 import com.example.ui.components.tvFocusHighlight
 import com.example.ui.theme.DividerSubtle
@@ -153,6 +176,8 @@ import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
 import com.example.ui.theme.VexoraLiveRed
 import com.example.ui.theme.VexoraViolet
+import com.example.util.DeviceFormFactor
+import com.example.util.rememberDeviceAnalysisReport
 import kotlinx.coroutines.delay
 
 private enum class StreamQualityPreset(
@@ -197,7 +222,9 @@ fun VideoPlayerScreen(
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val activity = remember(context) { context.findActivity() }
+    val deviceReport = rememberDeviceAnalysisReport()
 
     LaunchedEffect(Unit) {
         VexoraApplication.trimImageMemoryCache(context)
@@ -238,6 +265,14 @@ fun VideoPlayerScreen(
     var userPaused by remember(streamUrl, currentItemId) { mutableStateOf(false) }
     var isRecoveringSignal by remember(streamUrl, currentItemId) { mutableStateOf(false) }
     var recoveryHint by remember(streamUrl, currentItemId) { mutableStateOf<String?>(null) }
+    var hasRenderedFirstFrame by remember(streamUrl, currentItemId, candidateIndex, reloadNonce) {
+        mutableStateOf(false)
+    }
+    var pendingSeekPositionMs by remember(currentItemId) {
+        mutableLongStateOf(if (!isChannel) initialPositionMs.coerceAtLeast(0L) else 0L)
+    }
+    var isScrubbing by remember(currentItemId) { mutableStateOf(false) }
+    var scrubFraction by remember(currentItemId) { mutableFloatStateOf(0f) }
 
     val activeCandidate = signalCandidates.getOrNull(candidateIndex)
         ?: SignalCandidate(streamUrl, SignalTier.PRIMARY, "Señal principal")
@@ -247,6 +282,10 @@ fun VideoPlayerScreen(
     var isFullscreen by remember { mutableStateOf(false) }
     var zoomToFill by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
+    var controlsLocked by remember { mutableStateOf(false) }
+    var controlsInteractionTick by remember { mutableIntStateOf(0) }
+    var zappingSearchQuery by remember { mutableStateOf("") }
+    var selectedSeasonFilter by remember(seriesForEpisodes?.id) { mutableStateOf<Int?>(null) }
     var showSwitchSheet by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showSignalProSheet by remember { mutableStateOf(false) }
@@ -264,19 +303,17 @@ fun VideoPlayerScreen(
     val maxVolume = remember(audioManager) {
         audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
     }
-    var volumeFraction by remember {
-        val currentVol = runCatching {
-            audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 8
-        }.getOrDefault(8)
-        mutableFloatStateOf((currentVol.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f))
+    val initialWindowBrightness = remember(activity) {
+        activity?.window?.attributes?.screenBrightness ?: -1f
     }
-    var brightnessFraction by remember {
-        val initialWinBright = activity?.window?.attributes?.screenBrightness ?: -1f
-        mutableFloatStateOf(if (initialWinBright > 0f) initialWinBright.coerceIn(0.05f, 1f) else 0.72f)
-    }
+    var volumeLevel by remember { mutableFloatStateOf(2.0f) }
+    var brightnessFraction by remember { mutableFloatStateOf(1.0f) }
+    var audioSessionId by remember { mutableIntStateOf(0) }
+    var loudnessEnhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
     var gestureHudMode by remember { mutableStateOf<String?>(null) }
     var gestureHudTick by remember { mutableIntStateOf(0) }
     var playerContainerWidthPx by remember { mutableIntStateOf(0) }
+    var playerContainerHeightPx by remember { mutableIntStateOf(0) }
 
     fun applyBrightness(target: Float) {
         val clamped = target.coerceIn(0.05f, 1f)
@@ -292,11 +329,58 @@ fun VideoPlayerScreen(
     }
 
     fun applyVolume(target: Float) {
-        val clamped = target.coerceIn(0f, 1f)
-        volumeFraction = clamped
-        val streamVol = (clamped * maxVolume).toInt().coerceIn(0, maxVolume)
+        val clamped = target.coerceIn(0f, 2f)
+        volumeLevel = clamped
+        val systemFraction = clamped.coerceIn(0f, 1f)
+        val streamVol = (systemFraction * maxVolume).toInt().coerceIn(0, maxVolume)
         runCatching {
             audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, streamVol, 0)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        applyBrightness(1.0f)
+        applyVolume(2.0f)
+    }
+
+    DisposableEffect(activity) {
+        onDispose {
+            val win = activity?.window
+            if (win != null) {
+                runCatching {
+                    val attrs = win.attributes
+                    attrs.screenBrightness = initialWindowBrightness
+                    win.attributes = attrs
+                }
+            }
+        }
+    }
+
+    DisposableEffect(audioSessionId) {
+        if (audioSessionId <= 0) {
+            onDispose {}
+        } else {
+            val enhancer = runCatching {
+                LoudnessEnhancer(audioSessionId).apply {
+                    val gainMb = (((volumeLevel - 1f).coerceIn(0f, 1f)) * 1500f).toInt()
+                    setTargetGain(gainMb)
+                    enabled = volumeLevel > 1.01f
+                }
+            }.getOrNull()
+            loudnessEnhancer = enhancer
+            onDispose {
+                loudnessEnhancer = null
+                runCatching { enhancer?.release() }
+            }
+        }
+    }
+
+    LaunchedEffect(loudnessEnhancer, volumeLevel) {
+        val enhancer = loudnessEnhancer ?: return@LaunchedEffect
+        runCatching {
+            val boostRatio = (volumeLevel - 1f).coerceIn(0f, 1f)
+            enhancer.setTargetGain((boostRatio * 1500f).toInt())
+            enhancer.enabled = boostRatio > 0.01f
         }
     }
 
@@ -368,6 +452,10 @@ fun VideoPlayerScreen(
     }
 
     fun switchToNextCandidateOrReload() {
+        if (!isChannel) {
+            val livePos = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+            pendingSeekPositionMs = maxOf(pendingSeekPositionMs, livePos)
+        }
         val list = latestCandidates
         forceHlsMime = false
         userPaused = false
@@ -414,8 +502,9 @@ fun VideoPlayerScreen(
                     forceHlsMime = forceHlsMime
                 )
             )
-            if (!isChannel && initialPositionMs > 3_000L && !usingFallback) {
-                exoPlayer.seekTo(initialPositionMs)
+            val targetResumeMs = maxOf(initialPositionMs, pendingSeekPositionMs)
+            if (!isChannel && targetResumeMs > 3_000L) {
+                exoPlayer.seekTo(targetResumeMs)
             }
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
@@ -479,9 +568,51 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Listen to Player events with multi-tier silent self-healing
+    // Save playback progress and cleanly pause/resume across background lifecycle transitions
+    var resumeAfterLifecyclePause by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner, exoPlayer, currentItemId) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    val pos = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+                    val dur = runCatching { exoPlayer.duration.coerceAtLeast(0L) }.getOrDefault(0L)
+                    if (!isChannel && pos > 0L) {
+                        pendingSeekPositionMs = pos
+                        onSaveProgress(pos, dur)
+                    }
+                    resumeAfterLifecyclePause = !userPaused && (exoPlayer.isPlaying || exoPlayer.playWhenReady)
+                    runCatching { exoPlayer.pause() }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (resumeAfterLifecyclePause && !userPaused && !playerReleased && errorMessage == null) {
+                        runCatching { exoPlayer.play() }
+                    }
+                    resumeAfterLifecyclePause = false
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Listen to Player events with multi-tier silent self-healing & first-frame tracking
     DisposableEffect(exoPlayer, streamUrl, currentItemId) {
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                hasRenderedFirstFrame = true
+                isBuffering = false
+                isRecoveringSignal = false
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    hasRenderedFirstFrame = true
+                }
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 val parsed = extractAudioTracks(tracks)
                 audioTracks = parsed
@@ -504,9 +635,18 @@ fun VideoPlayerScreen(
                 }
             }
 
+            override fun onAudioSessionIdChanged(newAudioSessionId: Int) {
+                if (newAudioSessionId > 0) {
+                    audioSessionId = newAudioSessionId
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
+                    if (exoPlayer.audioSessionId > 0) {
+                        audioSessionId = exoPlayer.audioSessionId
+                    }
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
                     errorMessage = null
                     sameCandidateRetries = 0
@@ -518,6 +658,10 @@ fun VideoPlayerScreen(
                         // Live broadcast unexpectedly signaled ENDED -> smoothly reconnect live edge or next mirror
                         switchToNextCandidateOrReload()
                     } else {
+                        val dur = exoPlayer.duration.coerceAtLeast(durationMs)
+                        if (dur > 0L) {
+                            onSaveProgress(dur, dur)
+                        }
                         val next = currentNextEpisode
                         if (currentAutoPlayNext && next != null) {
                             currentOnSelectEpisode(next)
@@ -528,9 +672,16 @@ fun VideoPlayerScreen(
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                if (playing) {
+                    isRecoveringSignal = false
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (!isChannel) {
+                    val livePos = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+                    pendingSeekPositionMs = maxOf(pendingSeekPositionMs, livePos)
+                }
                 // 1. Live window drift: recover silently at the live edge
                 if (isChannel && StreamResilienceEngine.isBehindLiveWindowError(error)) {
                     isRecoveringSignal = true
@@ -581,6 +732,7 @@ fun VideoPlayerScreen(
                     isRecoveringSignal = false
                     recoveryHint = null
                     isBuffering = false
+                    controlsLocked = false
                     errorMessage = "No se pudo estabilizar la señal en este momento (${error.errorCodeName})."
                 }
             }
@@ -600,7 +752,7 @@ fun VideoPlayerScreen(
         }
     }
 
-    // 4-second Live Frame & Buffering Freeze Watchdog: fast live-edge recovery + mirror failover
+    // Unified Live TV & VOD Frame Freeze / Buffering Watchdog
     LaunchedEffect(activeCandidate, reloadNonce, isChannel, currentItemId) {
         var lastObservedPosMs = -1L
         var stalledSeconds = 0
@@ -608,32 +760,49 @@ fun VideoPlayerScreen(
             delay(1_000L)
             val posMs = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
             val playerPlaying = runCatching { exoPlayer.isPlaying }.getOrDefault(false)
-            if (isChannel && !userPaused && errorMessage == null) {
+            val playbackState = runCatching { exoPlayer.playbackState }.getOrDefault(Player.STATE_IDLE)
+            if (!userPaused && errorMessage == null && !isScrubbing && playbackState != Player.STATE_ENDED) {
                 val frameFrozen = isBuffering || !playerPlaying || (lastObservedPosMs >= 0L && posMs == lastObservedPosMs)
                 if (frameFrozen) {
                     stalledSeconds++
-                    if (stalledSeconds == 2 && StreamResilienceEngine.hasNetworkConnection(context)) {
-                        runCatching {
-                            exoPlayer.seekToDefaultPosition()
+                    val hasNetwork = StreamResilienceEngine.hasNetworkConnection(context)
+                    if (isChannel) {
+                        if (stalledSeconds == 2 && hasNetwork) {
+                            runCatching { exoPlayer.seekToDefaultPosition() }
+                        } else if (stalledSeconds >= 4 && hasNetwork) {
+                            stalledSeconds = 0
+                            val list = latestCandidates
+                            if (candidateIndex + 1 < list.size) {
+                                val nextIndex = candidateIndex + 1
+                                candidateIndex = nextIndex
+                                sameCandidateRetries = 0
+                                forceHlsMime = false
+                                isRecoveringSignal = true
+                                recoveryHint = "Señal lenta • ${list[nextIndex].label}"
+                            } else {
+                                isRecoveringSignal = true
+                                recoveryHint = "Refrescando señal en vivo…"
+                                runCatching {
+                                    exoPlayer.seekToDefaultPosition()
+                                    exoPlayer.prepare()
+                                    exoPlayer.playWhenReady = true
+                                }
+                            }
                         }
-                    } else if (stalledSeconds >= 4 && StreamResilienceEngine.hasNetworkConnection(context)) {
-                        stalledSeconds = 0
-                        val list = latestCandidates
-                        if (candidateIndex + 1 < list.size) {
-                            val nextIndex = candidateIndex + 1
-                            candidateIndex = nextIndex
-                            sameCandidateRetries = 0
-                            forceHlsMime = false
+                    } else {
+                        if (stalledSeconds == 4 && hasNetwork) {
+                            pendingSeekPositionMs = maxOf(pendingSeekPositionMs, posMs)
                             isRecoveringSignal = true
-                            recoveryHint = "Señal lenta • ${list[nextIndex].label}"
-                        } else {
-                            isRecoveringSignal = true
-                            recoveryHint = "Refrescando señal en vivo…"
+                            recoveryHint = "Re-sincronizando reproducción…"
                             runCatching {
-                                exoPlayer.seekToDefaultPosition()
+                                if (posMs > 1_000L) exoPlayer.seekTo(posMs)
                                 exoPlayer.prepare()
                                 exoPlayer.playWhenReady = true
                             }
+                        } else if (stalledSeconds >= 7 && hasNetwork) {
+                            stalledSeconds = 0
+                            pendingSeekPositionMs = maxOf(pendingSeekPositionMs, posMs)
+                            switchToNextCandidateOrReload()
                         }
                     }
                 } else {
@@ -683,7 +852,12 @@ fun VideoPlayerScreen(
     LaunchedEffect(exoPlayer, currentItemId) {
         var tick = 0
         while (true) {
-            currentPositionMs = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(currentPositionMs)
+            if (!isScrubbing) {
+                currentPositionMs = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(currentPositionMs)
+                if (!isChannel && currentPositionMs > 0L) {
+                    pendingSeekPositionMs = maxOf(pendingSeekPositionMs, currentPositionMs)
+                }
+            }
             val dur = runCatching { exoPlayer.duration }.getOrDefault(-1L)
             if (dur > 0L) durationMs = dur
             tick++
@@ -695,27 +869,38 @@ fun VideoPlayerScreen(
     }
 
     // Auto-hide overlay controls
-    LaunchedEffect(controlsVisible, isPlaying, errorMessage) {
-        if (controlsVisible && isPlaying && errorMessage == null) {
+    LaunchedEffect(controlsVisible, isPlaying, errorMessage, controlsInteractionTick, controlsLocked) {
+        if (controlsVisible && (isPlaying || controlsLocked) && errorMessage == null) {
             delay(4000L)
             controlsVisible = false
         }
     }
 
-    // Handle fullscreen orientation & system bars
-    DisposableEffect(isFullscreen) {
+    // Handle fullscreen orientation: phones use vertical with bottom controls when not fullscreen,
+    // and switch to horizontal landscape when activating fullscreen.
+    val isPhoneFormFactor = deviceReport.formFactor == DeviceFormFactor.PHONE && deviceReport.smallestScreenWidthDp < 600
+    DisposableEffect(isFullscreen, isPhoneFormFactor) {
         val window = activity?.window
         if (activity != null && window != null) {
             runCatching {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 if (isFullscreen) {
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     controller.hide(WindowInsetsCompat.Type.systemBars())
                 } else {
+                    activity.requestedOrientation = if (isPhoneFormFactor) {
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    }
                     controller.show(WindowInsetsCompat.Type.navigationBars())
-                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                    if (isPhoneFormFactor) {
+                        controller.show(WindowInsetsCompat.Type.statusBars())
+                    } else {
+                        controller.hide(WindowInsetsCompat.Type.statusBars())
+                    }
                 }
             }
         }
@@ -751,7 +936,7 @@ fun VideoPlayerScreen(
         onSelectChannel(channelsForZapping[nextIdx])
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
@@ -853,53 +1038,28 @@ fun VideoPlayerScreen(
             }
             .testTag("video_player_screen")
     ) {
-        Box(
-            modifier = Modifier
-                .then(
-                    if (isFullscreen) {
-                        Modifier.fillMaxSize()
-                    } else {
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .aspectRatio(16f / 9f)
+        val isLandscapeSplit = maxWidth >= 600.dp && maxWidth > maxHeight
+
+        val renderVideoStage: @Composable (Modifier) -> Unit = { stageModifier ->
+            Box(
+                modifier = stageModifier
+                    .background(Color.Black)
+                    .onSizeChanged {
+                        playerContainerWidthPx = it.width
+                        playerContainerHeightPx = it.height
                     }
-                )
-                .background(Color.Black)
-                .onSizeChanged { playerContainerWidthPx = it.width }
-                .pointerInput(currentItemId) {
-                    var activeSideIsLeft = true
-                    detectVerticalDragGestures(
-                        onDragStart = { offset ->
-                            val midX = if (playerContainerWidthPx > 0) playerContainerWidthPx / 2f else size.width / 2f
-                            activeSideIsLeft = offset.x < midX
-                        },
-                        onVerticalDrag = { change, dragAmount ->
-                            change.consume()
-                            val delta = -dragAmount / 420f
-                            if (activeSideIsLeft) {
-                                applyBrightness(brightnessFraction + delta)
-                                gestureHudMode = "BRIGHTNESS"
-                            } else {
-                                applyVolume(volumeFraction + delta)
-                                gestureHudMode = "VOLUME"
-                            }
-                            gestureHudTick += 1
-                        }
-                    )
-                }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { controlsVisible = !controlsVisible }
-        ) {
+            ) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
+                    val inflated = runCatching {
+                        LayoutInflater.from(ctx).inflate(R.layout.vexora_texture_player_view, null, false) as? PlayerView
+                    }.getOrNull()
+                    (inflated ?: PlayerView(ctx).apply {
                         useController = false
                         keepScreenOn = true
                         subtitleView?.visibility = android.view.View.VISIBLE
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }).apply {
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -919,6 +1079,71 @@ fun VideoPlayerScreen(
                     }
                 },
                 modifier = Modifier.fillMaxSize()
+            )
+
+            // Dark-obsidian backdrop prior to first rendered frame to prevent black-glitch flash on transitions
+            if (!hasRenderedFirstFrame && errorMessage == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                listOf(ObsidianSurfaceElevated.copy(alpha = 0.72f), Color.Black)
+                            )
+                        )
+                )
+            }
+
+            // Gesture & tap backdrop beneath HUD overlays (left = Brightness 5-100%, right = Volume 0-200%, double-tap ±10s VOD)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(currentItemId, controlsLocked) {
+                        var activeSideIsLeft = true
+                        detectVerticalDragGestures(
+                            onDragStart = { offset ->
+                                if (controlsLocked) return@detectVerticalDragGestures
+                                val midX = if (playerContainerWidthPx > 0) playerContainerWidthPx / 2f else size.width / 2f
+                                activeSideIsLeft = offset.x < midX
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                if (controlsLocked) return@detectVerticalDragGestures
+                                change.consume()
+                                val spanPx = (playerContainerHeightPx * 0.65f).coerceAtLeast(240f)
+                                val delta = -dragAmount / spanPx
+                                if (activeSideIsLeft) {
+                                    applyBrightness(brightnessFraction + delta)
+                                    gestureHudMode = "BRIGHTNESS"
+                                } else {
+                                    applyVolume(volumeLevel + (delta * 2f))
+                                    gestureHudMode = "VOLUME"
+                                }
+                                gestureHudTick += 1
+                            }
+                        )
+                    }
+                    .pointerInput(currentItemId, controlsLocked, isChannel, durationMs) {
+                        detectTapGestures(
+                            onTap = {
+                                controlsVisible = !controlsVisible
+                                if (controlsVisible) controlsInteractionTick++
+                            },
+                            onDoubleTap = { offset ->
+                                if (controlsLocked || isChannel) return@detectTapGestures
+                                val midX = if (playerContainerWidthPx > 0) playerContainerWidthPx / 2f else size.width / 2f
+                                val basePos = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(currentPositionMs)
+                                val deltaMs = if (offset.x < midX) -10_000L else 10_000L
+                                val rawTarget = (basePos + deltaMs).coerceAtLeast(0L)
+                                val clamped = if (durationMs > 0L) rawTarget.coerceAtMost(durationMs) else rawTarget
+                                currentPositionMs = clamped
+                                pendingSeekPositionMs = clamped
+                                runCatching { exoPlayer.seekTo(clamped) }
+                                gestureHudMode = if (deltaMs < 0L) "SEEK_BACK" else "SEEK_FWD"
+                                gestureHudTick += 1
+                                controlsInteractionTick++
+                            }
+                        )
+                    }
             )
 
             // Non-intrusive Pro Ultra Signal Stabilization Pill while buffering/recovering
@@ -963,33 +1188,40 @@ fun VideoPlayerScreen(
                 }
             }
 
-            // Brightness / Volume Swipe HUD Pill
+            // Brightness / Volume / Double-tap Seek HUD Pill
             val activeGestureHud = gestureHudMode
-            if (activeGestureHud != null) {
+            if (activeGestureHud == "BRIGHTNESS" || activeGestureHud == "VOLUME") {
                 val isBright = activeGestureHud == "BRIGHTNESS"
-                val pct = ((if (isBright) brightnessFraction else volumeFraction) * 100).toInt().coerceIn(0, 100)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = ObsidianSurfaceElevated.copy(alpha = 0.90f),
-                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.65f)),
+                VerticalGestureMeterPill(
+                    isBrightness = isBright,
+                    value = if (isBright) brightnessFraction else volumeLevel,
                     modifier = Modifier
                         .align(if (isBright) Alignment.CenterStart else Alignment.CenterEnd)
-                        .padding(horizontal = 20.dp)
-                        .testTag("player_gesture_hud")
+                        .padding(horizontal = 22.dp)
+                )
+            } else if (activeGestureHud == "SEEK_BACK" || activeGestureHud == "SEEK_FWD") {
+                val isBack = activeGestureHud == "SEEK_BACK"
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .align(if (isBack) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(horizontal = 28.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = if (isBright) Icons.Filled.Brightness6 else Icons.AutoMirrored.Filled.VolumeUp,
+                            imageVector = if (isBack) Icons.Filled.Replay10 else Icons.Filled.Forward10,
                             contentDescription = null,
                             tint = VexoraCyan,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "${if (isBright) "Brillo" else "Volumen"} $pct%",
+                            text = if (isBack) "−10s" else "+10s",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
@@ -997,75 +1229,9 @@ fun VideoPlayerScreen(
                 }
             }
 
-            // Error Recovery Overlay (only reached if all retry tiers & mirrors fail)
-            if (errorMessage != null) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = ObsidianSurfaceElevated.copy(alpha = 0.95f),
-                    border = BorderStroke(
-                        1.dp,
-                        Brush.horizontalGradient(
-                            listOf(VexoraLiveRed.copy(alpha = 0.7f), VexoraCyan.copy(alpha = 0.5f))
-                        )
-                    ),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(16.dp)
-                        .fillMaxWidth(0.92f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ErrorOutline,
-                            contentDescription = null,
-                            tint = VexoraLiveRed,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Text(
-                            text = errorMessage ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = {
-                                    candidateIndex = 0
-                                    sameCandidateRetries = 0
-                                    forceHlsMime = false
-                                    userPaused = false
-                                    errorMessage = null
-                                    isBuffering = true
-                                    reloadNonce++
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-                                modifier = Modifier.testTag("player_retry_button")
-                            ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = null, tint = ObsidianBg)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Reintentar", color = ObsidianBg)
-                            }
-                            if (signalCandidates.size > 1) {
-                                OutlinedButton(
-                                    onClick = { switchToNextCandidateOrReload() },
-                                    border = BorderStroke(1.dp, VexoraViolet),
-                                    modifier = Modifier.testTag("player_fallback_button")
-                                ) {
-                                    Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = VexoraCyan)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Otra señal", color = TextPrimary)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Custom Vexora TV Pro Ultra Overlay HUD
+            // Custom Vexora TV Pro Ultra Overlay HUD (Top bar remains visible on error so Back/Signal switch stay reachable)
             androidx.compose.animation.AnimatedVisibility(
-                visible = controlsVisible && errorMessage == null,
+                visible = (controlsVisible && !controlsLocked) || errorMessage != null,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.fillMaxSize()
@@ -1252,9 +1418,51 @@ fun VideoPlayerScreen(
                                 )
                             }
                         }
+                        IconButton(
+                            onClick = {
+                                controlsLocked = true
+                                controlsVisible = true
+                                controlsInteractionTick++
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
+                                .testTag("player_lock_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LockOpen,
+                                contentDescription = "Bloquear controles",
+                                tint = Color.White
+                            )
+                        }
                     }
 
-                    // Center Transport Row
+                    // On-screen interactive Brightness (Left) and 0-200% Volume (Right) gesture rails
+                    if (errorMessage == null && gestureHudMode == null && (isFullscreen || isLandscapeSplit)) {
+                        OnScreenVerticalControlRail(
+                            isBrightness = true,
+                            value = brightnessFraction,
+                            onValueChange = { applyBrightness(it) },
+                            onInteraction = { controlsInteractionTick++ },
+                            compactMode = !isFullscreen,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 4.dp)
+                        )
+                        OnScreenVerticalControlRail(
+                            isBrightness = false,
+                            value = volumeLevel,
+                            onValueChange = { applyVolume(it) },
+                            onInteraction = { controlsInteractionTick++ },
+                            compactMode = !isFullscreen,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 4.dp)
+                        )
+                    }
+
+                    // Center Transport Row (Live TV supports Prev/Next channel zapping; VOD supports ±10s seek)
+                    if (errorMessage == null) {
                     Row(
                         modifier = Modifier.align(Alignment.Center),
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -1263,7 +1471,11 @@ fun VideoPlayerScreen(
                         if (!isChannel) {
                             IconButton(
                                 onClick = {
-                                    exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                                    val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                                    currentPositionMs = target
+                                    pendingSeekPositionMs = target
+                                    exoPlayer.seekTo(target)
+                                    controlsInteractionTick++
                                 },
                                 modifier = Modifier
                                     .size(48.dp)
@@ -1275,6 +1487,21 @@ fun VideoPlayerScreen(
                                     contentDescription = "Retroceder 10 segundos",
                                     tint = Color.White,
                                     modifier = Modifier.size(32.dp)
+                                )
+                            }
+                        } else if (channelsForZapping.size > 1) {
+                            IconButton(
+                                onClick = { zapRelativeChannel(-1) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
+                                    .testTag("player_prev_channel_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SkipPrevious,
+                                    contentDescription = "Canal anterior",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp)
                                 )
                             }
                         }
@@ -1296,6 +1523,7 @@ fun VideoPlayerScreen(
                                         userPaused = false
                                         exoPlayer.play()
                                     }
+                                    controlsInteractionTick++
                                 },
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1313,10 +1541,12 @@ fun VideoPlayerScreen(
                         if (!isChannel) {
                             IconButton(
                                 onClick = {
-                                    val target = exoPlayer.currentPosition + 10_000L
-                                    exoPlayer.seekTo(
-                                        if (durationMs > 0L) target.coerceAtMost(durationMs) else target
-                                    )
+                                    val rawTarget = exoPlayer.currentPosition + 10_000L
+                                    val target = if (durationMs > 0L) rawTarget.coerceAtMost(durationMs) else rawTarget
+                                    currentPositionMs = target
+                                    pendingSeekPositionMs = target
+                                    exoPlayer.seekTo(target)
+                                    controlsInteractionTick++
                                 },
                                 modifier = Modifier
                                     .size(48.dp)
@@ -1328,6 +1558,21 @@ fun VideoPlayerScreen(
                                     contentDescription = "Adelantar 10 segundos",
                                     tint = Color.White,
                                     modifier = Modifier.size(32.dp)
+                                )
+                            }
+                        } else if (channelsForZapping.size > 1) {
+                            IconButton(
+                                onClick = { zapRelativeChannel(1) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .tvFocusHighlight(shape = CircleShape, focusedScale = 1.08f)
+                                    .testTag("player_next_channel_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SkipNext,
+                                    contentDescription = "Siguiente canal",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp)
                                 )
                             }
                         }
@@ -1378,23 +1623,41 @@ fun VideoPlayerScreen(
                             }
                             Spacer(modifier = Modifier.weight(1f))
                         } else {
+                            val displayedPosMs = if (isScrubbing && durationMs > 0L) {
+                                (scrubFraction * durationMs).toLong()
+                            } else {
+                                currentPositionMs
+                            }
                             Text(
-                                text = formatDuration(currentPositionMs),
+                                text = formatDuration(displayedPosMs),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White
                             )
                             Slider(
-                                value = if (durationMs > 0L) {
+                                value = if (isScrubbing) {
+                                    scrubFraction.coerceIn(0f, 1f)
+                                } else if (durationMs > 0L) {
                                     (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                                 } else {
                                     0f
                                 },
                                 onValueChange = { fraction ->
                                     if (durationMs > 0L) {
-                                        val newPos = (fraction * durationMs).toLong()
-                                        currentPositionMs = newPos
-                                        exoPlayer.seekTo(newPos)
+                                        isScrubbing = true
+                                        scrubFraction = fraction.coerceIn(0f, 1f)
+                                        controlsInteractionTick++
                                     }
+                                },
+                                onValueChangeFinished = {
+                                    if (isScrubbing && durationMs > 0L) {
+                                        val newPos = (scrubFraction * durationMs).toLong().coerceAtLeast(0L)
+                                        currentPositionMs = newPos
+                                        pendingSeekPositionMs = newPos
+                                        exoPlayer.seekTo(newPos)
+                                        onSaveProgress(newPos, durationMs)
+                                    }
+                                    isScrubbing = false
+                                    controlsInteractionTick++
                                 },
                                 colors = SliderDefaults.colors(
                                     thumbColor = VexoraCyan,
@@ -1444,16 +1707,118 @@ fun VideoPlayerScreen(
                             )
                         }
                     }
+                    }
                 }
+            }
+
+            // Error Recovery Overlay (only reached if all retry tiers & mirrors fail)
+            if (errorMessage != null) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.95f),
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(
+                            listOf(VexoraLiveRed.copy(alpha = 0.7f), VexoraCyan.copy(alpha = 0.5f))
+                        )
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(16.dp)
+                        .fillMaxWidth(0.92f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = VexoraLiveRed,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Text(
+                            text = errorMessage ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = {
+                                    candidateIndex = 0
+                                    sameCandidateRetries = 0
+                                    forceHlsMime = false
+                                    userPaused = false
+                                    errorMessage = null
+                                    isBuffering = true
+                                    reloadNonce++
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                                modifier = Modifier.testTag("player_retry_button")
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, tint = ObsidianBg)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Reintentar", color = ObsidianBg)
+                            }
+                            if (signalCandidates.size > 1) {
+                                OutlinedButton(
+                                    onClick = { switchToNextCandidateOrReload() },
+                                    border = BorderStroke(1.dp, VexoraViolet),
+                                    modifier = Modifier.testTag("player_fallback_button")
+                                ) {
+                                    Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = VexoraCyan)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Otra señal", color = TextPrimary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Lock Overlay Chip placed above HUD in z-order so unlock taps are never shadowed by fade-out
+            androidx.compose.animation.AnimatedVisibility(
+                visible = controlsVisible && controlsLocked && errorMessage == null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp)
+            ) {
+                Surface(
+                    onClick = {
+                        controlsLocked = false
+                        controlsVisible = true
+                        controlsInteractionTick++
+                    },
+                    shape = CircleShape,
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.94f),
+                    border = BorderStroke(1.2.dp, VexoraAmber.copy(alpha = 0.75f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("player_unlock_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.Lock, contentDescription = "Desbloquear", tint = VexoraAmber, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "Pantalla bloqueada • Tocar para desbloquear",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
             }
         }
 
-        // Below-player Companion Zapping / Episode List when in portrait mode
-        if (!isFullscreen) {
+        val renderCompanionPane: @Composable (Modifier) -> Unit = { paneModifier ->
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = paneModifier
                     .background(ObsidianBg)
                     .navigationBarsPadding()
             ) {
@@ -1635,22 +2000,97 @@ fun VideoPlayerScreen(
                     }
                 }
 
+                val uniqueChannelsForZapping = remember(channelsForZapping, zappingSearchQuery) {
+                    val unique = channelsForZapping.distinctBy { it.id }
+                    val q = zappingSearchQuery.trim()
+                    if (q.isEmpty()) unique else unique.filter {
+                        it.name.contains(q, ignoreCase = true) ||
+                            it.number.contains(q, ignoreCase = true) ||
+                            it.category.labelEs.contains(q, ignoreCase = true)
+                    }
+                }
+                val availableSeasons = remember(seriesForEpisodes) {
+                    seriesForEpisodes?.seasonNumbers.orEmpty()
+                }
+                val uniqueEpisodes = remember(seriesForEpisodes, selectedSeasonFilter) {
+                    val eps = seriesForEpisodes?.episodes.orEmpty().distinctBy { it.id }
+                    val season = selectedSeasonFilter
+                    if (season == null) eps else eps.filter { it.season.coerceAtLeast(1) == season }
+                }
+
                 Text(
                     text = if (isChannel) {
-                        "Zapping PRO ULTRA • Canales con señal continua"
+                        "Zapping PRO ULTRA • ${uniqueChannelsForZapping.size} canales"
                     } else {
-                        "Episodios de la serie"
+                        "Episodios de la serie (${uniqueEpisodes.size})"
                     },
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = VexoraCyan,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
 
-                val uniqueChannelsForZapping = remember(channelsForZapping) {
-                    channelsForZapping.distinctBy { it.id }
-                }
-                val uniqueEpisodes = remember(seriesForEpisodes) {
-                    seriesForEpisodes?.episodes.orEmpty().distinctBy { it.id }
+                if (isChannel && channelsForZapping.size > 3) {
+                    OutlinedTextField(
+                        value = zappingSearchQuery,
+                        onValueChange = { zappingSearchQuery = it },
+                        placeholder = { Text("Filtrar canal en zapping…") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Search, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = {
+                            if (zappingSearchQuery.isNotEmpty()) {
+                                IconButton(onClick = { zappingSearchQuery = "" }) {
+                                    Icon(Icons.Filled.Clear, contentDescription = "Limpiar", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = VexoraCyan,
+                            unfocusedBorderColor = DividerSubtle,
+                            focusedContainerColor = ObsidianSurfaceElevated,
+                            unfocusedContainerColor = ObsidianSurfaceElevated,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("player_zapping_search")
+                    )
+                } else if (!isChannel && availableSeasons.size > 1) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = selectedSeasonFilter == null,
+                                onClick = { selectedSeasonFilter = null },
+                                label = { Text("Todas") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = VexoraCyan,
+                                    selectedLabelColor = ObsidianBg,
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextSecondary
+                                )
+                            )
+                        }
+                        items(availableSeasons, key = { "p_season_$it" }) { sNum ->
+                            FilterChip(
+                                selected = selectedSeasonFilter == sNum,
+                                onClick = { selectedSeasonFilter = sNum },
+                                label = { Text("T$sNum") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = VexoraViolet,
+                                    selectedLabelColor = TextPrimary,
+                                    containerColor = ObsidianSurfaceElevated,
+                                    labelColor = TextSecondary
+                                )
+                            )
+                        }
+                    }
                 }
 
                 LazyColumn(
@@ -1701,7 +2141,7 @@ fun VideoPlayerScreen(
                                                 )
                                             }
                                             Text(
-                                                text = channel.name,
+                                                text = ChannelLogoResolver.cleanDisplayName(channel.name),
                                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = TextPrimary,
                                                 maxLines = 1,
@@ -1767,6 +2207,44 @@ fun VideoPlayerScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if (isLandscapeSplit) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                renderVideoStage(
+                    Modifier
+                        .weight(if (isFullscreen) 1f else 0.68f)
+                        .fillMaxHeight()
+                )
+                if (!isFullscreen) {
+                    renderCompanionPane(
+                        Modifier
+                            .weight(0.32f)
+                            .fillMaxHeight()
+                            .statusBarsPadding()
+                    )
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                renderVideoStage(
+                    if (isFullscreen) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .aspectRatio(16f / 9f)
+                    }
+                )
+                if (!isFullscreen) {
+                    renderCompanionPane(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
                 }
             }
         }
@@ -2017,9 +2495,36 @@ fun VideoPlayerScreen(
                                 modifier = Modifier.padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Filled.Brightness6, contentDescription = null, tint = VexoraAmber, modifier = Modifier.size(18.dp))
-                                    Text("Brillo (${(brightnessFraction * 100).toInt()}%)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                val brightPct = (brightnessFraction * 100f).toInt().coerceIn(5, 100)
+                                val volPct = (volumeLevel * 100f).toInt().coerceIn(0, 200)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Brightness6, contentDescription = null, tint = VexoraAmber, modifier = Modifier.size(18.dp))
+                                        Text("Brillo ($brightPct%)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(0.5f to "50%", 1.0f to "100%").forEach { (preset, label) ->
+                                            val active = kotlin.math.abs(brightnessFraction - preset) < 0.04f
+                                            FilterChip(
+                                                selected = active,
+                                                onClick = { applyBrightness(preset) },
+                                                label = { Text(label) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = VexoraAmber,
+                                                    selectedLabelColor = ObsidianBg,
+                                                    containerColor = ObsidianSurfaceElevated,
+                                                    labelColor = TextSecondary
+                                                )
+                                            )
+                                        }
+                                    }
                                 }
                                 Slider(
                                     value = brightnessFraction,
@@ -2028,15 +2533,52 @@ fun VideoPlayerScreen(
                                     colors = SliderDefaults.colors(thumbColor = VexoraAmber, activeTrackColor = VexoraAmber),
                                     modifier = Modifier.testTag("player_brightness_slider")
                                 )
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(18.dp))
-                                    Text("Volumen (${(volumeFraction * 100).toInt()}%)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.VolumeUp,
+                                            contentDescription = null,
+                                            tint = if (volPct > 100) VexoraViolet else VexoraCyan,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = if (volPct > 100) "Volumen ($volPct% BOOST)" else "Volumen ($volPct%)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (volPct > 100) VexoraCyan else TextPrimary
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(1.0f to "100%", 1.5f to "150%", 2.0f to "200%").forEach { (preset, label) ->
+                                            val active = kotlin.math.abs(volumeLevel - preset) < 0.05f
+                                            FilterChip(
+                                                selected = active,
+                                                onClick = { applyVolume(preset) },
+                                                label = { Text(label) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = if (preset > 1f) VexoraViolet else VexoraCyan,
+                                                    selectedLabelColor = Color.White,
+                                                    containerColor = ObsidianSurfaceElevated,
+                                                    labelColor = TextSecondary
+                                                )
+                                            )
+                                        }
+                                    }
                                 }
                                 Slider(
-                                    value = volumeFraction,
+                                    value = volumeLevel,
                                     onValueChange = { applyVolume(it) },
-                                    valueRange = 0f..1f,
-                                    colors = SliderDefaults.colors(thumbColor = VexoraCyan, activeTrackColor = VexoraCyan),
+                                    valueRange = 0f..2f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = if (volPct > 100) VexoraViolet else VexoraCyan,
+                                        activeTrackColor = if (volPct > 100) VexoraViolet else VexoraCyan
+                                    ),
                                     modifier = Modifier.testTag("player_volume_slider")
                                 )
                             }

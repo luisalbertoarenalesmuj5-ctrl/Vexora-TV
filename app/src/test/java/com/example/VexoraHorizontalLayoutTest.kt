@@ -2,11 +2,13 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import com.example.ui.startup.StartupBatchOutcome
 import com.example.ui.startup.StartupCatalogBackend
@@ -98,8 +100,44 @@ class VexoraHorizontalLayoutTest {
         composeRule.onNodeWithTag("series_detail_back_button").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("nav_channels").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("live_tv_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("live_tv_feed_grid").performScrollToIndex(12)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("live_tv_scroll_top_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("live_tv_scroll_top_button").performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("nav_sports").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("sports_screen").assertIsDisplayed()
+
+        // Verify landscape player opens with 100% brightness and 200% volume on-screen gesture rails
+        composeRule.onNodeWithTag("nav_home").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_feed_list")
+            .performScrollToNode(hasTestTag("hero_play_button"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hero_play_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("video_player_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_onscreen_brightness_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_onscreen_volume_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_brightness_max_button").assertTextContains("100%")
+        composeRule.onNodeWithTag("player_volume_max_button").assertTextContains("200%")
+        composeRule.onNodeWithTag("player_volume_minus_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_volume_max_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_volume_max_button").assertTextContains("200%")
+        composeRule.onNodeWithTag("player_brightness_max_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_lock_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_unlock_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_back_button").performClick()
+        composeRule.waitForIdle()
     }
 }

@@ -123,6 +123,30 @@ object EpgAndSportsCatalog {
         )
     }
 
+    fun buildCategoryEpgGrid(
+        channels: List<TvChannel>,
+        query: String = "",
+        limit: Int = 80,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<Pair<TvChannel, List<EpgProgramSlot>>> {
+        val cleanQuery = query.trim()
+        val matching = if (cleanQuery.isEmpty()) {
+            channels.asSequence()
+        } else {
+            channels.asSequence().filter { ch ->
+                ch.name.contains(cleanQuery, ignoreCase = true) ||
+                    ch.currentProgram.contains(cleanQuery, ignoreCase = true) ||
+                    ch.category.labelEs.contains(cleanQuery, ignoreCase = true) ||
+                    ch.country.contains(cleanQuery, ignoreCase = true)
+            }
+        }
+        return matching
+            .distinctBy { it.id }
+            .take(limit)
+            .map { channel -> channel to buildEpgForChannel(channel, nowMillis) }
+            .toList()
+    }
+
     val curatedSportsEvents: List<SportsEventItem> = listOf(
         SportsEventItem(
             id = "sport_laliga_rmtv",

@@ -131,6 +131,7 @@ import com.example.data.remote.AppUpdatePreferences
 import com.example.data.remote.AppUpdateUiState
 import com.example.data.remote.FirebaseSyncRepository
 import com.example.model.ChannelCategory
+import com.example.model.SearchContentScope
 import com.example.notifications.UpdateNotificationHelper
 import com.example.ui.ImportPlaylistUiState
 import com.example.ui.VexoraViewModel
@@ -427,6 +428,7 @@ fun VexoraTvApp(
     )
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val requestedMyListTab by viewModel.requestedMyListTab.collectAsStateWithLifecycle()
     val autoInstallRequest by viewModel.autoInstallRequest.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -729,15 +731,27 @@ fun VexoraTvApp(
             when (dest.testTag) {
                 "nav_home" -> currentDestination?.hasRoute<HomeRoute>() == true
                 "nav_channels" -> currentDestination?.hasRoute<LiveTvRoute>() == true
-                "nav_movies" -> currentDestination?.hasRoute<MoviesRoute>() == true
+                "nav_movies" -> currentDestination?.hasRoute<MoviesRoute>() == true && !uiState.moviesRecentRequested
+                "side_recent" -> currentDestination?.hasRoute<MoviesRoute>() == true && uiState.moviesRecentRequested
                 "nav_series" -> currentDestination?.hasRoute<SeriesRoute>() == true
                 "nav_sports" -> currentDestination?.hasRoute<SportsRoute>() == true
-                "nav_mylist" -> currentDestination?.hasRoute<MyListRoute>() == true
+                "side_continue" -> currentDestination?.hasRoute<MyListRoute>() == true && requestedMyListTab == 1
+                "nav_mylist" -> currentDestination?.hasRoute<MyListRoute>() == true && requestedMyListTab == 0
                 "nav_profile" -> currentDestination?.hasRoute<ProfileRoute>() == true
                 "nav_settings" -> currentDestination?.hasRoute<SettingsRoute>() == true
                 "nav_admin" -> currentDestination?.hasRoute<AdminRoute>() == true
                 else -> false
             }
+        }
+
+        fun navigateFromSideMenu(dest: TopLevelDestination) {
+            when (dest.testTag) {
+                "side_continue" -> viewModel.selectMyListTab(1)
+                "nav_mylist" -> viewModel.selectMyListTab(0)
+                "side_recent" -> viewModel.setMoviesRecentRequested(true)
+                "nav_movies" -> viewModel.setMoviesRecentRequested(false)
+            }
+            navigateTopLevel(dest.route)
         }
 
         val drawerOpenAction: (() -> Unit)? = if (!useRail && showChrome) {
@@ -765,9 +779,9 @@ fun VexoraTvApp(
                             VexoraCinematicSideMenu(
                                 destinations = sideMenuDestinations,
                                 isSelected = checkSideSelected,
-                                onSelectRoute = { route ->
+                                onSelectDestination = { dest ->
                                     uiScope.launch { drawerState.close() }
-                                    navigateTopLevel(route)
+                                    navigateFromSideMenu(dest)
                                 },
                                 tagPrefix = "drawer_",
                                 modifier = Modifier.fillMaxSize()
@@ -850,7 +864,7 @@ fun VexoraTvApp(
                             VexoraCinematicSideMenu(
                                 destinations = sideMenuDestinations,
                                 isSelected = checkSideSelected,
-                                onSelectRoute = { route -> navigateTopLevel(route) },
+                                onSelectDestination = { dest -> navigateFromSideMenu(dest) },
                                 tagPrefix = "",
                                 sidebarWidth = sidebarWidth
                             )
@@ -870,7 +884,10 @@ fun VexoraTvApp(
                                 uiState = uiState,
                                 userEmail = userEmail,
                                 userPhotoUrl = userPhotoUrl,
-                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onSearchClick = {
+                                    viewModel.openSearchScoped(SearchContentScope.ALL)
+                                    navController.navigate(SearchRoute)
+                                },
                                 onAccountClick = { showAccountDialog = true },
                                 onPlayChannel = { channel ->
                                     viewModel.saveChannelWatch(channel)
@@ -947,7 +964,10 @@ fun VexoraTvApp(
                                 uiState = uiState,
                                 userEmail = userEmail,
                                 userPhotoUrl = userPhotoUrl,
-                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onSearchClick = {
+                                    viewModel.openSearchScoped(SearchContentScope.LIVE_TV)
+                                    navController.navigate(SearchRoute)
+                                },
                                 onAccountClick = { showAccountDialog = true },
                                 onSelectCategory = viewModel::selectChannelCategory,
                                 onSelectLeague = viewModel::selectFootballLeague,
@@ -973,7 +993,10 @@ fun VexoraTvApp(
                                 uiState = uiState,
                                 userEmail = userEmail,
                                 userPhotoUrl = userPhotoUrl,
-                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onSearchClick = {
+                                    viewModel.openSearchScoped(SearchContentScope.SERIES)
+                                    navController.navigate(SearchRoute)
+                                },
                                 onAccountClick = { showAccountDialog = true },
                                 onSelectGenre = viewModel::selectSeriesGenre,
                                 onOpenSeries = { series ->
@@ -994,7 +1017,12 @@ fun VexoraTvApp(
                                 uiState = uiState,
                                 userEmail = userEmail,
                                 userPhotoUrl = userPhotoUrl,
-                                onSearchClick = { navController.navigate(SearchRoute) },
+                                requestedTab = requestedMyListTab,
+                                onSelectTab = viewModel::selectMyListTab,
+                                onSearchClick = {
+                                    viewModel.openSearchScoped(SearchContentScope.ALL)
+                                    navController.navigate(SearchRoute)
+                                },
                                 onAccountClick = { showAccountDialog = true },
                                 onOpenFavoriteChannel = { channel ->
                                     viewModel.saveChannelWatch(channel)
@@ -1066,7 +1094,10 @@ fun VexoraTvApp(
                                 uiState = uiState,
                                 userEmail = userEmail,
                                 userPhotoUrl = userPhotoUrl,
-                                onSearchClick = { navController.navigate(SearchRoute) },
+                                onSearchClick = {
+                                    viewModel.openSearchScoped(SearchContentScope.MOVIES)
+                                    navController.navigate(SearchRoute)
+                                },
                                 onAccountClick = { showAccountDialog = true },
                                 onOpenMovie = { movie ->
                                     navController.navigate(SeriesDetailRoute(seriesId = movie.id))
@@ -1086,7 +1117,10 @@ fun VexoraTvApp(
                                     }
                                 },
                                 onLoadMoreMovies = { viewModel.loadMoreArchiveSeries(com.example.model.SeriesGenre.MOVIES) },
-                                onOpenFavoritesTab = { navigateTopLevel(MyListRoute) },
+                                onOpenFavoritesTab = {
+                                    viewModel.selectMyListTab(0)
+                                    navigateTopLevel(MyListRoute)
+                                },
                                 onCountryClick = { showCountrySheet = true },
                                 onSettingsClick = { showSettingsSheet = true }
                             )
@@ -1180,6 +1214,11 @@ fun VexoraTvApp(
                             SearchScreen(
                                 uiState = uiState,
                                 onQueryChange = viewModel::updateSearchQuery,
+                                onSelectScope = viewModel::selectSearchScope,
+                                onSelectGenre = viewModel::selectSearchGenre,
+                                onSelectYearFilter = viewModel::selectSearchYear,
+                                onSelectSortMode = viewModel::selectSearchSortMode,
+                                onClearFilters = viewModel::clearSearchFilters,
                                 onBackClick = { navController.popBackStack() },
                                 onPlayChannel = { channel ->
                                     viewModel.saveChannelWatch(channel)
@@ -1190,6 +1229,20 @@ fun VexoraTvApp(
                                 onToggleFavoriteChannel = viewModel::toggleChannelFavorite,
                                 onOpenSeries = { series ->
                                     navController.navigate(SeriesDetailRoute(seriesId = series.id))
+                                },
+                                onPlayVodDirect = { vod ->
+                                    val ep = vod.episodes.firstOrNull()
+                                    if (ep != null) {
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "EPISODE",
+                                                itemId = ep.id,
+                                                seriesId = vod.id
+                                            )
+                                        )
+                                    } else {
+                                        navController.navigate(SeriesDetailRoute(seriesId = vod.id))
+                                    }
                                 },
                                 onTriggerArchiveSearch = viewModel::triggerArchiveSearch
                             )
@@ -1241,6 +1294,9 @@ fun VexoraTvApp(
                                 if (channel == null) {
                                     LaunchedEffect(Unit) { navController.popBackStack() }
                                 } else {
+                                    val zappingPool = remember(channel.id, uiState.filteredChannels, uiState.countryChannels) {
+                                        viewModel.channelsForZappingContext(channel)
+                                    }
                                     VideoPlayerScreen(
                                         isChannel = true,
                                         title = channel.name,
@@ -1249,7 +1305,7 @@ fun VexoraTvApp(
                                         fallbackStreamUrl = channel.fallbackStreamUrl,
                                         initialPositionMs = 0L,
                                         isFavorite = uiState.favoriteIds.contains(channel.id),
-                                        channelsForZapping = uiState.channels,
+                                        channelsForZapping = zappingPool,
                                         seriesForEpisodes = null,
                                         currentItemId = channel.id,
                                         voiceSettings = uiState.voiceSettings,
@@ -1432,7 +1488,7 @@ fun VexoraTvApp(
 private fun VexoraCinematicSideMenu(
     destinations: List<TopLevelDestination>,
     isSelected: (TopLevelDestination) -> Boolean,
-    onSelectRoute: (Any) -> Unit,
+    onSelectDestination: (TopLevelDestination) -> Unit,
     tagPrefix: String = "",
     sidebarWidth: androidx.compose.ui.unit.Dp = 216.dp,
     modifier: Modifier = Modifier
@@ -1494,7 +1550,7 @@ private fun VexoraCinematicSideMenu(
                         .fillMaxWidth()
                         .tvFocusHighlight(shape = RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectRoute(dest.route) }
+                        .clickable { onSelectDestination(dest) }
                         .minimumInteractiveComponentSize()
                         .testTag("$tagPrefix${dest.testTag}")
                 ) {

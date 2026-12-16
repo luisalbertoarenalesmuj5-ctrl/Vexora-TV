@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,12 +24,15 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
@@ -37,6 +41,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,10 +57,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.CatalogYearFilter
 import com.example.model.ChannelCategory
 import com.example.model.SeriesGenre
 import com.example.model.TvSeries
@@ -98,14 +105,31 @@ fun SeriesScreen(
     var groupByGenreMode by remember { mutableStateOf(false) }
     var onlyMarathonSeries by remember { mutableStateOf(false) }
     var sortOrder by remember { mutableStateOf(SeriesSortOrder.DEFAULT) }
+    var inlineQuery by remember { mutableStateOf("") }
+    var yearFilter by remember { mutableStateOf(CatalogYearFilter.ALL) }
     val gridState = rememberLazyGridState()
 
-    val displayedSeries = remember(uiState.filteredSeries, onlyMarathonSeries, sortOrder) {
-        val base = if (onlyMarathonSeries) {
-            uiState.filteredSeries.filter { it.episodes.size >= 5 }
-        } else {
-            uiState.filteredSeries
-        }
+    val displayedSeries = remember(
+        uiState.seriesOnlyCatalog,
+        uiState.selectedGenre,
+        inlineQuery,
+        yearFilter,
+        onlyMarathonSeries,
+        sortOrder
+    ) {
+        val q = inlineQuery.trim()
+        val base = uiState.seriesOnlyCatalog.asSequence()
+            .filter { uiState.selectedGenre == SeriesGenre.ALL || it.genre == uiState.selectedGenre }
+            .filter { yearFilter.matchesYear(it.year) }
+            .filter {
+                q.isEmpty() ||
+                    it.title.contains(q, ignoreCase = true) ||
+                    it.synopsis.contains(q, ignoreCase = true) ||
+                    it.genre.labelEs.contains(q, ignoreCase = true) ||
+                    it.year.toString().contains(q)
+            }
+            .filter { !onlyMarathonSeries || it.episodes.size >= 5 }
+            .toList()
         when (sortOrder) {
             SeriesSortOrder.DEFAULT -> base
             SeriesSortOrder.MOST_EPISODES -> base.sortedByDescending { it.episodes.size }
@@ -159,6 +183,60 @@ fun SeriesScreen(
             )
         }
 
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = ObsidianSurfaceElevated,
+            border = BorderStroke(1.dp, DividerSubtle),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp)
+                .height(44.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(18.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (inlineQuery.isEmpty()) {
+                        Text(
+                            text = "Buscar serie por título, género o año…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = inlineQuery,
+                        onValueChange = { inlineQuery = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                        cursorBrush = SolidColor(VexoraCyan),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("series_search_input")
+                    )
+                }
+                if (inlineQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { inlineQuery = "" },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            Icons.Filled.Clear,
+                            contentDescription = "Limpiar búsqueda de series",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -171,14 +249,14 @@ fun SeriesScreen(
             val headerTitle: @Composable (Modifier) -> Unit = { titleMod ->
                 Column(modifier = titleMod) {
                     Text(
-                        text = "Películas y Series (${displayedSeries.size})",
+                        text = "Catálogo de Series (${displayedSeries.size})",
                         style = if (isCompactHeader) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium,
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "$totalEps títulos listos • +${uiState.archiveTotalAvailable} en Archive.org",
+                        text = "$totalEps episodios por temporada • Maratones HD",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         maxLines = 1,
@@ -300,7 +378,7 @@ fun SeriesScreen(
 
         if (!groupByGenreMode) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(SeriesGenre.entries, key = { it.name }) { genre ->
@@ -324,99 +402,129 @@ fun SeriesScreen(
                         modifier = Modifier.testTag("genre_chip_${genre.name.lowercase()}")
                     )
                 }
+                items(CatalogYearFilter.entries.filter { it != CatalogYearFilter.ALL }, key = { "syr_${it.name}" }) { yr ->
+                    val selected = yearFilter == yr
+                    FilterChip(
+                        selected = selected,
+                        onClick = { yearFilter = if (selected) CatalogYearFilter.ALL else yr },
+                        label = { Text(yr.labelEs) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VexoraAmber,
+                            selectedLabelColor = ObsidianBg,
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = DividerSubtle,
+                            selectedBorderColor = VexoraAmber
+                        ),
+                        modifier = Modifier.testTag("series_year_${yr.name.lowercase()}")
+                    )
+                }
             }
         }
 
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .testTag("series_to_iptv_banner"),
-            shape = RoundedCornerShape(14.dp),
-            color = ObsidianSurfaceElevated,
-            border = BorderStroke(
-                1.dp,
-                Brush.horizontalGradient(
-                    listOf(VexoraLiveRed.copy(alpha = 0.55f), DividerSubtle, VexoraCyan.copy(alpha = 0.55f))
-                )
-            )
-        ) {
-            Row(
-                modifier = Modifier
+        val iptvBannerItem: @Composable (Modifier) -> Unit = { bannerMod ->
+            Surface(
+                modifier = bannerMod
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .testTag("series_to_iptv_banner"),
+                shape = RoundedCornerShape(14.dp),
+                color = ObsidianSurfaceElevated,
+                border = BorderStroke(
+                    1.dp,
+                    Brush.horizontalGradient(
+                        listOf(VexoraLiveRed.copy(alpha = 0.55f), DividerSubtle, VexoraCyan.copy(alpha = 0.55f))
+                    )
+                )
             ) {
-                Icon(
-                    imageVector = Icons.Filled.LiveTv,
-                    contentDescription = "Canales IPTV en vivo",
-                    tint = VexoraCyan,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "IPTV 24/7 en vivo:",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = { onOpenIptvChannels(ChannelCategory.HORROR) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.Whatshot,
-                            contentDescription = null,
-                            tint = VexoraLiveRed,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    },
-                    label = { Text("Terror IPTV", maxLines = 1) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = ObsidianBg,
-                        labelColor = TextPrimary
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LiveTv,
+                        contentDescription = "Canales IPTV en vivo",
+                        tint = VexoraCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "IPTV 24/7 en vivo:",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
                         selected = false,
-                        borderColor = VexoraLiveRed.copy(alpha = 0.6f)
-                    ),
-                    modifier = Modifier.testTag("series_open_horror_iptv")
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = { onOpenIptvChannels(ChannelCategory.SERIES) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.LiveTv,
-                            contentDescription = null,
-                            tint = VexoraCyan,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    },
-                    label = { Text("Series IPTV", maxLines = 1) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = ObsidianBg,
-                        labelColor = TextPrimary
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
+                        onClick = { onOpenIptvChannels(ChannelCategory.HORROR) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Whatshot,
+                                contentDescription = null,
+                                tint = VexoraLiveRed,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = { Text("Terror IPTV", maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = ObsidianBg,
+                            labelColor = TextPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = VexoraLiveRed.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier.testTag("series_open_horror_iptv")
+                    )
+                    FilterChip(
                         selected = false,
-                        borderColor = VexoraCyan.copy(alpha = 0.6f)
-                    ),
-                    modifier = Modifier.testTag("series_open_series_iptv")
-                )
+                        onClick = { onOpenIptvChannels(ChannelCategory.SERIES) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.LiveTv,
+                                contentDescription = null,
+                                tint = VexoraCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = { Text("Series IPTV", maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = ObsidianBg,
+                            labelColor = TextPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = VexoraCyan.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier.testTag("series_open_series_iptv")
+                    )
+                }
             }
         }
 
         if (groupByGenreMode) {
-            val grouped = remember(uiState.countrySeries, onlyMarathonSeries) {
+            val grouped = remember(uiState.seriesOnlyCatalog, inlineQuery, yearFilter, onlyMarathonSeries) {
+                val q = inlineQuery.trim()
                 val buckets = LinkedHashMap<SeriesGenre, ArrayList<TvSeries>>()
                 val seenPerGenre = LinkedHashMap<SeriesGenre, HashSet<String>>()
-                for (item in uiState.countrySeries) {
+                for (item in uiState.seriesOnlyCatalog) {
                     if (item.genre == SeriesGenre.ALL) continue
+                    if (!yearFilter.matchesYear(item.year)) continue
+                    if (q.isNotEmpty() &&
+                        !item.title.contains(q, ignoreCase = true) &&
+                        !item.synopsis.contains(q, ignoreCase = true)
+                    ) {
+                        continue
+                    }
                     if (onlyMarathonSeries && item.episodes.size < 5) continue
                     val seen = seenPerGenre.getOrPut(item.genre) { HashSet() }
                     if (seen.add(item.id)) {
@@ -457,6 +565,9 @@ fun SeriesScreen(
                     }
                 }
                 item {
+                    iptvBannerItem(Modifier.padding(horizontal = 16.dp))
+                }
+                item {
                     LoadMoreArchiveSeriesCard(
                         totalSeriesCount = uiState.series.size,
                         isLoading = uiState.isLoadingArchiveSeries,
@@ -489,6 +600,9 @@ fun SeriesScreen(
                             series = series,
                             onClick = { onOpenSeries(series) }
                         )
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        iptvBannerItem(Modifier.padding(top = 4.dp))
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         LoadMoreArchiveSeriesCard(

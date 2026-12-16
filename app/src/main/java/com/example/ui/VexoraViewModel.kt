@@ -22,6 +22,8 @@ import com.example.model.AnnouncementItem
 import com.example.model.AudioLanguageOption
 import com.example.model.AvatarPreset
 import com.example.model.BannerPromoItem
+import com.example.model.CatalogSortMode
+import com.example.model.CatalogYearFilter
 import com.example.model.ChannelCategory
 import com.example.model.CloudAdminCatalogItem
 import com.example.model.CloudUserProfile
@@ -30,6 +32,7 @@ import com.example.model.CustomPlaylist
 import com.example.model.EpgProgramSlot
 import com.example.model.Episode
 import com.example.model.FootballLeagueFilter
+import com.example.model.SearchContentScope
 import com.example.model.SeriesGenre
 import com.example.model.SportsEventItem
 import com.example.model.TvChannel
@@ -38,8 +41,10 @@ import com.example.model.UserPersonalizationSettings
 import com.example.model.VoiceLanguageSettings
 import com.example.model.VoicePreset
 import com.example.model.WatchProgress
+import com.example.model.isCompletedVod
 import com.example.model.isMovieCatalogItem
 import com.example.model.isSeriesCatalogItem
+import com.example.model.resumablePositionMs
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -78,6 +83,11 @@ data class VexoraUiState(
     val selectedLeague: FootballLeagueFilter = FootballLeagueFilter.ALL,
     val selectedGenre: SeriesGenre = SeriesGenre.ALL,
     val searchQuery: String = "",
+    val searchScope: SearchContentScope = SearchContentScope.ALL,
+    val searchGenre: SeriesGenre = SeriesGenre.ALL,
+    val searchYearFilter: CatalogYearFilter = CatalogYearFilter.ALL,
+    val searchSortMode: CatalogSortMode = CatalogSortMode.FEATURED,
+    val moviesRecentRequested: Boolean = false,
     val favoriteIds: Set<String> = emptySet(),
     val favorites: List<FavoriteEntity> = emptyList(),
     val watchHistory: List<WatchProgress> = emptyList(),
@@ -240,30 +250,79 @@ data class VexoraUiState(
         }
     }
 
+    val continueWatchingVod: List<WatchProgress> by lazy(LazyThreadSafetyMode.NONE) {
+        watchHistory.asSequence()
+            .filter { it.itemType != "CHANNEL" && it.positionMs >= 3_000L && !it.isCompletedVod }
+            .distinctBy { it.seriesId ?: it.itemId }
+            .take(15)
+            .toList()
+    }
+
     val searchMatchingChannels: List<TvChannel> by lazy(LazyThreadSafetyMode.NONE) {
         val q = searchQuery.trim()
-        if (q.isEmpty()) return@lazy channels.take(6)
-        channels.asSequence()
-            .filter {
-                it.name.contains(q, ignoreCase = true) ||
-                    it.category.labelEs.contains(q, ignoreCase = true) ||
-                    it.currentProgram.contains(q, ignoreCase = true) ||
-                    it.country.contains(q, ignoreCase = true)
+        val pool = countryChannels
+        if (q.isEmpty()) return@lazy pool.take(18)
+        val exact = mutableListOf<TvChannel>()
+        val partial = mutableListOf<TvChannel>()
+        for (ch in pool) {
+            when {
+                ch.name.equals(q, ignoreCase = true) || ch.number.equals(q, ignoreCase = true) -> exact.add(ch)
+                ch.name.startsWith(q, ignoreCase = true) -> exact.add(ch)
+                ch.name.contains(q, ignoreCase = true) ||
+                    ch.category.labelEs.contains(q, ignoreCase = true) ||
+                    ch.currentProgram.contains(q, ignoreCase = true) ||
+                    ch.country.contains(q, ignoreCase = true) -> partial.add(ch)
             }
-            .take(150)
-            .toList()
+            if (exact.size + partial.size >= 160) break
+        }
+        val combined = exact + partial
+        when (searchSortMode) {
+            CatalogSortMode.ALPHABETICAL -> combined.sortedBy { it.name.lowercase() }
+            else -> combined
+        }
+    }
+
+    private fun matchesVodSearch(item: TvSeries, q: String): Boolean {
+        if (searchGenre != SeriesGenre.ALL && item.genre != searchGenre) return false
+        if (!searchYearFilter.matchesYear(item.year)) return false
+        if (q.isEmpty()) return true
+        return item.title.contains(q, ignoreCase = true) ||
+            item.genre.labelEs.contains(q, ignoreCase = true) ||
+            item.synopsis.contains(q, ignoreCase = true) ||
+            item.creator.contains(q, ignoreCase = true) ||
+            item.year.toString().contains(q) ||
+            item.episodes.any { ep -> ep.title.contains(q, ignoreCase = true) }
+    }
+
+    private fun sortVodItems(items: List<TvSeries>, q: String): List<TvSeries> {
+        return when (searchSortMode) {
+            CatalogSortMode.NEWEST -> items.sortedByDescending { it.year }
+            CatalogSortMode.ALPHABETICAL -> items.sortedBy { it.title.lowercase() }
+            CatalogSortMode.FEATURED -> if (q.isEmpty()) {
+                items
+            } else {
+                items.sortedWith(
+                    compareByDescending<TvSeries> { it.title.startsWith(q, ignoreCase = true) }
+                        .thenByDescending { it.title.contains(q, ignoreCase = true) }
+                        .thenByDescending { it.year }
+                )
+            }
+        }
+    }
+
+    val searchMatchingMovies: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
+        val q = searchQuery.trim()
+        sortVodItems(moviesCatalog.filter { matchesVodSearch(it, q) }, q)
+    }
+
+    val searchMatchingSeriesOnly: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
+        val q = searchQuery.trim()
+        sortVodItems(seriesOnlyCatalog.filter { matchesVodSearch(it, q) }, q)
     }
 
     val searchMatchingSeries: List<TvSeries> by lazy(LazyThreadSafetyMode.NONE) {
         val q = searchQuery.trim()
-        if (q.isEmpty()) return@lazy series
-        series.filter {
-            it.title.contains(q, ignoreCase = true) ||
-                it.genre.labelEs.contains(q, ignoreCase = true) ||
-                it.synopsis.contains(q, ignoreCase = true) ||
-                it.creator.contains(q, ignoreCase = true) ||
-                it.episodes.any { ep -> ep.title.contains(q, ignoreCase = true) }
-        }
+        sortVodItems(countrySeries.filter { matchesVodSearch(it, q) }, q)
     }
 
 }
@@ -278,6 +337,13 @@ class VexoraViewModel(
     private val selectedLeague = MutableStateFlow(FootballLeagueFilter.ALL)
     private val selectedGenre = MutableStateFlow(SeriesGenre.ALL)
     private val searchQuery = MutableStateFlow("")
+    private val searchScopeFlow = MutableStateFlow(SearchContentScope.ALL)
+    private val searchGenreFlow = MutableStateFlow(SeriesGenre.ALL)
+    private val searchYearFlow = MutableStateFlow(CatalogYearFilter.ALL)
+    private val searchSortFlow = MutableStateFlow(CatalogSortMode.FEATURED)
+    private val moviesRecentRequestedFlow = MutableStateFlow(false)
+    private val requestedMyListTabFlow = MutableStateFlow(0)
+    val requestedMyListTab: StateFlow<Int> = requestedMyListTabFlow.asStateFlow()
     private val importState = MutableStateFlow<ImportPlaylistUiState>(ImportPlaylistUiState.Idle)
     private val cloudErrorState = MutableStateFlow<String?>(null)
     private val archiveUiState = MutableStateFlow(ArchiveUiParams())
@@ -435,20 +501,39 @@ class VexoraViewModel(
         checkState to downloadState
     }
 
+    private val searchFiltersFlow = combine(
+        searchScopeFlow,
+        searchGenreFlow,
+        searchYearFlow,
+        searchSortFlow,
+        moviesRecentRequestedFlow
+    ) { scope, sGenre, sYear, sSort, recentReq ->
+        SearchFilterParams(scope, sGenre, sYear, sSort, recentReq)
+    }
+
     private val extraStateFlow = combine(
         voiceSettingsFlow,
         selectedCountryFlow,
         isLoadingCountryFlow,
         selectedLeague,
-        updateStatesFlow
-    ) { voiceSettings, country, loadingCountry, league, updatePair ->
+        updateStatesFlow,
+        searchFiltersFlow
+    ) { values ->
+        val voiceSettings = values[0] as VoiceLanguageSettings
+        val country = values[1] as CountryRegion
+        val loadingCountry = values[2] as Boolean
+        val league = values[3] as FootballLeagueFilter
+        @Suppress("UNCHECKED_CAST")
+        val updatePair = values[4] as Pair<AppUpdateUiState, AppUpdateDownloadState>
+        val searchFilters = values[5] as SearchFilterParams
         ExtraUiParams(
             voiceSettings = voiceSettings,
             country = country,
             isLoadingCountry = loadingCountry,
             selectedLeague = league,
             appUpdateState = updatePair.first,
-            appUpdateDownloadState = updatePair.second
+            appUpdateDownloadState = updatePair.second,
+            searchFilters = searchFilters
         )
     }
 
@@ -556,6 +641,11 @@ class VexoraViewModel(
             selectedLeague = extra.selectedLeague,
             selectedGenre = filters.genre,
             searchQuery = filters.query,
+            searchScope = extra.searchFilters.scope,
+            searchGenre = extra.searchFilters.genre,
+            searchYearFilter = extra.searchFilters.yearFilter,
+            searchSortMode = extra.searchFilters.sortMode,
+            moviesRecentRequested = extra.searchFilters.moviesRecentRequested,
             favoriteIds = favs.map { it.itemId }.toSet(),
             favorites = favs,
             watchHistory = history,
@@ -843,6 +933,44 @@ class VexoraViewModel(
         } else {
             archiveUiState.update { it.copy(isSearchingArchive = false) }
         }
+    }
+
+    fun selectSearchScope(scope: SearchContentScope) {
+        searchScopeFlow.value = scope
+    }
+
+    fun selectSearchGenre(genre: SeriesGenre) {
+        searchGenreFlow.value = genre
+        if (genre != SeriesGenre.ALL && (genrePageMap[genre] ?: 0) == 0) {
+            loadMoreArchiveSeries(genre = genre, silentOnFailure = true)
+        }
+    }
+
+    fun selectSearchYear(yearFilter: CatalogYearFilter) {
+        searchYearFlow.value = yearFilter
+    }
+
+    fun selectSearchSortMode(sortMode: CatalogSortMode) {
+        searchSortFlow.value = sortMode
+    }
+
+    fun clearSearchFilters() {
+        searchScopeFlow.value = SearchContentScope.ALL
+        searchGenreFlow.value = SeriesGenre.ALL
+        searchYearFlow.value = CatalogYearFilter.ALL
+        searchSortFlow.value = CatalogSortMode.FEATURED
+    }
+
+    fun openSearchScoped(scope: SearchContentScope) {
+        searchScopeFlow.value = scope
+    }
+
+    fun selectMyListTab(tabIndex: Int) {
+        requestedMyListTabFlow.value = tabIndex.coerceIn(0, 1)
+    }
+
+    fun setMoviesRecentRequested(requested: Boolean) {
+        moviesRecentRequestedFlow.value = requested
     }
 
     fun triggerArchiveSearch() {
@@ -1208,7 +1336,20 @@ class VexoraViewModel(
         EpgAndSportsCatalog.buildEpgForChannel(channel)
 
     fun getSavedPositionForEpisode(episodeId: String): Long =
-        uiState.value.watchHistory.find { it.itemId == episodeId }?.positionMs ?: 0L
+        uiState.value.watchHistory.find { it.itemId == episodeId }?.resumablePositionMs ?: 0L
+
+    fun channelsForZappingContext(currentChannel: TvChannel): List<TvChannel> {
+        val filtered = uiState.value.filteredChannels
+        val pool = if (filtered.any { it.id == currentChannel.id }) {
+            filtered
+        } else {
+            uiState.value.countryChannels.filter { it.category == currentChannel.category }
+                .ifEmpty { uiState.value.countryChannels }
+        }
+        return (listOf(currentChannel) + pool)
+            .distinctBy { it.id }
+            .take(140)
+    }
 
     fun updateAvatarPreset(presetId: String) {
         mutatePersonalization { it.copy(avatarPresetId = presetId) }
@@ -1479,13 +1620,22 @@ class VexoraViewModel(
         val statusMessage: String? = null
     )
 
+    private data class SearchFilterParams(
+        val scope: SearchContentScope = SearchContentScope.ALL,
+        val genre: SeriesGenre = SeriesGenre.ALL,
+        val yearFilter: CatalogYearFilter = CatalogYearFilter.ALL,
+        val sortMode: CatalogSortMode = CatalogSortMode.FEATURED,
+        val moviesRecentRequested: Boolean = false
+    )
+
     private data class ExtraUiParams(
         val voiceSettings: VoiceLanguageSettings,
         val country: CountryRegion,
         val isLoadingCountry: Boolean,
         val selectedLeague: FootballLeagueFilter,
         val appUpdateState: AppUpdateUiState,
-        val appUpdateDownloadState: AppUpdateDownloadState
+        val appUpdateDownloadState: AppUpdateDownloadState,
+        val searchFilters: SearchFilterParams
     )
 
     private data class PlatformHubParams(

@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,25 +15,30 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
@@ -38,15 +47,22 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +72,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import com.example.data.ChannelLogoResolver
 import com.example.data.EpgAndSportsCatalog
 import com.example.model.ChannelCategory
 import com.example.model.FootballLeagueFilter
@@ -63,6 +81,7 @@ import com.example.model.TvChannel
 import com.example.ui.ImportPlaylistUiState
 import com.example.ui.VexoraUiState
 import com.example.ui.components.ChannelCard
+import com.example.ui.components.ChannelLogoBadge
 import com.example.ui.components.LivePulseBadge
 import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.components.VexoraTopBar
@@ -142,7 +161,103 @@ fun LiveTvScreen(
     var usaSubFilter by remember { mutableStateOf(UsaSubFilter.ALL) }
     var espnSubFilter by remember { mutableStateOf(EspnSubFilter.ALL) }
     var showEpgGuide by remember { mutableStateOf(false) }
+    var epgSearchQuery by remember { mutableStateOf("") }
     val isSyncing = uiState.importState is ImportPlaylistUiState.Loading
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val showScrollToTop by remember {
+        derivedStateOf { gridState.firstVisibleItemIndex >= 2 }
+    }
+
+    LaunchedEffect(uiState.selectedCategory) {
+        if (gridState.firstVisibleItemIndex > 1) {
+            gridState.scrollToItem(0)
+        }
+    }
+
+    val channels = remember(
+        uiState.selectedCategory,
+        uiState.filteredChannels,
+        usaSubFilter,
+        horrorSubFilter,
+        seriesSubFilter,
+        espnSubFilter
+    ) {
+        val source = uiState.filteredChannels
+        val filtered = when (uiState.selectedCategory) {
+            ChannelCategory.USA_IPTV -> when (usaSubFilter) {
+                UsaSubFilter.ALL -> source
+                UsaSubFilter.SPORTS -> source.filter { ch ->
+                    ch.category == ChannelCategory.SPORTS ||
+                        chMatchesAny(ch, "golazo", "acc", "fifa", "bein", "mls", "sport", "stadium")
+                }
+                UsaSubFilter.HORROR_MOVIES -> source.filter { ch ->
+                    ch.category == ChannelCategory.HORROR ||
+                        ch.category == ChannelCategory.MOVIES ||
+                        chMatchesAny(ch, "horror", "terror", "movie", "cine", "cinema", "fright", "scream")
+                }
+                UsaSubFilter.SERIES_NEWS -> source.filter { ch ->
+                    ch.category == ChannelCategory.SERIES ||
+                        ch.category == ChannelCategory.NEWS ||
+                        ch.category == ChannelCategory.DOCUMENTARY ||
+                        chMatchesAny(ch, "news", "noticia", "series", "pbs", "nasa")
+                }
+            }
+            ChannelCategory.HORROR -> when (horrorSubFilter) {
+                HorrorSubFilter.ALL -> source
+                HorrorSubFilter.SPANISH -> source.filter { ch ->
+                    chMatchesAny(ch, "español") ||
+                        ch.country.contains("latam", ignoreCase = true) ||
+                        ch.country.contains("españa", ignoreCase = true)
+                }
+                HorrorSubFilter.GORE_ZOMBIES -> source.filter { ch ->
+                    chMatchesAny(ch, "gore", "zombi", "ultratumba", "xtrema", "scream", "fright")
+                }
+                HorrorSubFilter.SUSPENSE_CRIME -> source.filter { ch ->
+                    chMatchesAny(ch, "suspens", "crimen", "psycho", "thriller", "mister", "haunt")
+                }
+            }
+            ChannelCategory.SERIES -> when (seriesSubFilter) {
+                SeriesSubFilter.ALL -> source
+                SeriesSubFilter.SPANISH -> source.filter { ch ->
+                    chMatchesAny(ch, "español") || ch.country.contains("españa", ignoreCase = true)
+                }
+                SeriesSubFilter.ACTION_CRIME -> source.filter { ch ->
+                    chMatchesAny(ch, "acción", "accion", "crimen", "mister", "midsomer", "comisario")
+                }
+                SeriesSubFilter.SCIFI_RETRO -> source.filter { ch ->
+                    chMatchesAny(ch, "sci-fi", "scifi", "retro", "andromeda", "k-drama", "clásic", "classic")
+                }
+            }
+            ChannelCategory.ESPN_PRO -> when (espnSubFilter) {
+                EspnSubFilter.ALL -> source
+                EspnSubFilter.LATAM_ES -> source.filter { ch ->
+                    ch.countryCode in LATAM_ESPN_CODES ||
+                        chMatchesAny(ch, "deportes", "español", "espanol", "latam")
+                }
+                EspnSubFilter.USA_OCHO -> source.filter { ch ->
+                    ch.countryCode == "us" ||
+                        chMatchesAny(ch, "ocho", "espn8", "espn 2", "espn2", "ee. uu.", "estados unidos")
+                }
+            }
+            else -> source
+        }
+        if (filtered.size <= 1 || uiState.selectedCategory == ChannelCategory.ALL || filtered.size > 2_500) {
+            filtered
+        } else {
+            filtered.distinctBy { it.id }
+        }
+    }
+
+    val activeRegionText = when (uiState.selectedCategory) {
+        ChannelCategory.GUATEMALA_IPTV -> "Guatemala Exclusivo"
+        ChannelCategory.LIGA_GUATEMALA -> "Liga Guatemala"
+        ChannelCategory.USA_IPTV -> "EE. UU. Exclusivo"
+        ChannelCategory.ESPN_PRO -> "ESPN Señal PRO"
+        ChannelCategory.SPANISH_LEAGUE -> "Liga Española"
+        ChannelCategory.CHAMPIONS_LEAGUE -> "Champions y Europa"
+        else -> uiState.selectedCountry.labelEs
+    }
 
     Box(
         modifier = modifier
@@ -174,10 +289,33 @@ fun LiveTvScreen(
             )
         }
 
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            val columns = when {
+                maxWidth >= 900.dp -> 3
+                maxWidth >= 560.dp -> 2
+                else -> 1
+            }
+
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(columns),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .testTag("live_tv_feed_grid")
+            ) {
+                item(key = "livetv_header_pro_ultra", span = { GridItemSpan(maxLineSpan) }) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 2.dp),
             shape = RoundedCornerShape(16.dp),
             color = ObsidianSurfaceElevated,
             border = BorderStroke(
@@ -271,9 +409,11 @@ fun LiveTvScreen(
                 }
             }
         }
+                } // end item livetv_header_pro_ultra
 
+                item(key = "livetv_header_categories", span = { GridItemSpan(maxLineSpan) }) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.testTag("category_chips_row")
         ) {
@@ -299,7 +439,20 @@ fun LiveTvScreen(
                 )
             }
         }
+                } // end item livetv_header_categories
 
+                if (uiState.selectedCategory == ChannelCategory.GUATEMALA_IPTV ||
+                    uiState.selectedCategory == ChannelCategory.LIGA_GUATEMALA ||
+                    uiState.selectedCategory == ChannelCategory.USA_IPTV ||
+                    uiState.selectedCategory == ChannelCategory.ESPN_PRO ||
+                    uiState.selectedCategory == ChannelCategory.SPANISH_LEAGUE ||
+                    uiState.selectedCategory == ChannelCategory.CHAMPIONS_LEAGUE ||
+                    uiState.selectedCategory == ChannelCategory.SPORTS ||
+                    uiState.selectedCategory == ChannelCategory.HORROR ||
+                    uiState.selectedCategory == ChannelCategory.SERIES
+                ) {
+                    item(key = "livetv_header_category_extras", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (uiState.selectedCategory == ChannelCategory.GUATEMALA_IPTV) {
             Surface(
                 modifier = Modifier
@@ -1192,94 +1345,15 @@ fun LiveTvScreen(
                 }
             }
         }
+                        } // end Column extras
+                    } // end item livetv_header_category_extras
+                }
 
-        val channels = remember(
-            uiState.selectedCategory,
-            uiState.filteredChannels,
-            usaSubFilter,
-            horrorSubFilter,
-            seriesSubFilter,
-            espnSubFilter
-        ) {
-            val source = uiState.filteredChannels
-            val filtered = when (uiState.selectedCategory) {
-                ChannelCategory.USA_IPTV -> when (usaSubFilter) {
-                    UsaSubFilter.ALL -> source
-                    UsaSubFilter.SPORTS -> source.filter { ch ->
-                        ch.category == ChannelCategory.SPORTS ||
-                            chMatchesAny(ch, "golazo", "acc", "fifa", "bein", "mls", "sport", "stadium")
-                    }
-                    UsaSubFilter.HORROR_MOVIES -> source.filter { ch ->
-                        ch.category == ChannelCategory.HORROR ||
-                            ch.category == ChannelCategory.MOVIES ||
-                            chMatchesAny(ch, "horror", "terror", "movie", "cine", "cinema", "fright", "scream")
-                    }
-                    UsaSubFilter.SERIES_NEWS -> source.filter { ch ->
-                        ch.category == ChannelCategory.SERIES ||
-                            ch.category == ChannelCategory.NEWS ||
-                            ch.category == ChannelCategory.DOCUMENTARY ||
-                            chMatchesAny(ch, "news", "noticia", "series", "pbs", "nasa")
-                    }
-                }
-                ChannelCategory.HORROR -> when (horrorSubFilter) {
-                    HorrorSubFilter.ALL -> source
-                    HorrorSubFilter.SPANISH -> source.filter { ch ->
-                        chMatchesAny(ch, "español") ||
-                            ch.country.contains("latam", ignoreCase = true) ||
-                            ch.country.contains("españa", ignoreCase = true)
-                    }
-                    HorrorSubFilter.GORE_ZOMBIES -> source.filter { ch ->
-                        chMatchesAny(ch, "gore", "zombi", "ultratumba", "xtrema", "scream", "fright")
-                    }
-                    HorrorSubFilter.SUSPENSE_CRIME -> source.filter { ch ->
-                        chMatchesAny(ch, "suspens", "crimen", "psycho", "thriller", "mister", "haunt")
-                    }
-                }
-                ChannelCategory.SERIES -> when (seriesSubFilter) {
-                    SeriesSubFilter.ALL -> source
-                    SeriesSubFilter.SPANISH -> source.filter { ch ->
-                        chMatchesAny(ch, "español") || ch.country.contains("españa", ignoreCase = true)
-                    }
-                    SeriesSubFilter.ACTION_CRIME -> source.filter { ch ->
-                        chMatchesAny(ch, "acción", "accion", "crimen", "mister", "midsomer", "comisario")
-                    }
-                    SeriesSubFilter.SCIFI_RETRO -> source.filter { ch ->
-                        chMatchesAny(ch, "sci-fi", "scifi", "retro", "andromeda", "k-drama", "clásic", "classic")
-                    }
-                }
-                ChannelCategory.ESPN_PRO -> when (espnSubFilter) {
-                    EspnSubFilter.ALL -> source
-                    EspnSubFilter.LATAM_ES -> source.filter { ch ->
-                        ch.countryCode in LATAM_ESPN_CODES ||
-                            chMatchesAny(ch, "deportes", "español", "espanol", "latam")
-                    }
-                    EspnSubFilter.USA_OCHO -> source.filter { ch ->
-                        ch.countryCode == "us" ||
-                            chMatchesAny(ch, "ocho", "espn8", "espn 2", "espn2", "ee. uu.", "estados unidos")
-                    }
-                }
-                else -> source
-            }
-            if (filtered.size <= 1 || uiState.selectedCategory == ChannelCategory.ALL || filtered.size > 2_500) {
-                filtered
-            } else {
-                filtered.distinctBy { it.id }
-            }
-        }
-        val activeRegionText = when (uiState.selectedCategory) {
-            ChannelCategory.GUATEMALA_IPTV -> "Guatemala Exclusivo"
-            ChannelCategory.LIGA_GUATEMALA -> "Liga Guatemala"
-            ChannelCategory.USA_IPTV -> "EE. UU. Exclusivo"
-            ChannelCategory.ESPN_PRO -> "ESPN Señal PRO"
-            ChannelCategory.SPANISH_LEAGUE -> "Liga Española"
-            ChannelCategory.CHAMPIONS_LEAGUE -> "Champions y Europa"
-            else -> uiState.selectedCountry.labelEs
-        }
-
+                item(key = "livetv_header_counter_epg", span = { GridItemSpan(maxLineSpan) }) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp),
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1319,13 +1393,15 @@ fun LiveTvScreen(
                 modifier = Modifier.testTag("epg_toggle_button")
             )
         }
+                } // end item livetv_header_counter_epg
 
         if (uiState.channelWatchHistory.isNotEmpty()) {
+            item(key = "livetv_header_history", span = { GridItemSpan(maxLineSpan) }) {
             val recentWatched = remember(uiState.channelWatchHistory) {
                 uiState.channelWatchHistory.take(8)
             }
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.testTag("channel_history_row")
             ) {
@@ -1382,68 +1458,149 @@ fun LiveTvScreen(
                     }
                 }
             }
+            }
         }
 
         if (showEpgGuide && channels.isNotEmpty()) {
-            val epgSampleChannels = remember(channels) { channels.take(5) }
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.testTag("epg_panel")
+            item(key = "livetv_header_epg_panel", span = { GridItemSpan(maxLineSpan) }) {
+            val epgEntries = remember(channels, epgSearchQuery) {
+                EpgAndSportsCatalog.buildCategoryEpgGrid(
+                    channels = channels,
+                    query = epgSearchQuery,
+                    limit = 80
+                )
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp)
+                    .testTag("epg_panel")
             ) {
-                items(epgSampleChannels, key = { "epg_${it.id}" }) { ch ->
-                    val slots = remember(ch.id, ch.currentProgram) {
-                        EpgAndSportsCatalog.buildEpgForChannel(ch)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = ObsidianSurfaceElevated,
-                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .width(268.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onPlayChannel(ch) }
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${ch.number} • ${ch.name}",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = VexoraCyan,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                LivePulseBadge(label = "EPG")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Guía horaria (${epgEntries.size} señales)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = VexoraCyan,
+                        maxLines = 1
+                    )
+                    OutlinedTextField(
+                        value = epgSearchQuery,
+                        onValueChange = { epgSearchQuery = it },
+                        placeholder = { Text("Filtrar canal o programa…", maxLines = 1) },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Search, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(16.dp))
+                        },
+                        trailingIcon = {
+                            if (epgSearchQuery.isNotEmpty()) {
+                                IconButton(onClick = { epgSearchQuery = "" }) {
+                                    Icon(Icons.Filled.Clear, contentDescription = "Limpiar guía", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                }
                             }
-                            slots.take(3).forEach { slot ->
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "${slot.timeRangeLabel} • ${slot.title}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (slot.isLiveNow) FontWeight.Bold else FontWeight.Normal
-                                        ),
-                                        color = if (slot.isLiveNow) TextPrimary else TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = VexoraCyan,
+                            unfocusedBorderColor = DividerSubtle,
+                            focusedContainerColor = ObsidianSurfaceElevated,
+                            unfocusedContainerColor = ObsidianSurfaceElevated,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("epg_search_input")
+                    )
+                }
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(epgEntries, key = { "epg_${it.first.id}" }) { (ch, slots) ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = ObsidianSurfaceElevated,
+                            border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .width(292.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onPlayChannel(ch) }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ChannelLogoBadge(
+                                        channel = ch,
+                                        modifier = Modifier.size(34.dp),
+                                        cornerRadius = 9.dp
                                     )
-                                    if (slot.isLiveNow) {
-                                        LinearProgressIndicator(
-                                            progress = { slot.progressFraction },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(3.dp)
-                                                .clip(RoundedCornerShape(2.dp)),
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${ch.number} • ${ChannelLogoResolver.cleanDisplayName(ch.name)}",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                             color = VexoraCyan,
-                                            trackColor = ObsidianBg
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
+                                        Text(
+                                            text = ch.category.labelEs,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = VexoraAmber,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    LivePulseBadge(label = "AHORA")
+                                }
+
+                                val roleTags = listOf("AHORA", "SIGUIENTE", "MÁS TARDE")
+                                slots.take(3).forEachIndexed { idx, slot ->
+                                    val roleTag = roleTags.getOrElse(idx) { "LUEGO" }
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = roleTag,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (slot.isLiveNow) VexoraCyan else VexoraAmber
+                                            )
+                                            Text(
+                                                text = "${slot.timeRangeLabel} • ${slot.title}",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (slot.isLiveNow) FontWeight.Bold else FontWeight.Normal
+                                                ),
+                                                color = if (slot.isLiveNow) TextPrimary else TextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (slot.isLiveNow) {
+                                            LinearProgressIndicator(
+                                                progress = { slot.progressFraction },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(3.dp)
+                                                    .clip(RoundedCornerShape(2.dp)),
+                                                color = VexoraCyan,
+                                                trackColor = ObsidianBg
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1451,8 +1608,11 @@ fun LiveTvScreen(
                     }
                 }
             }
+            }
         }
+
         if (channels.isEmpty()) {
+            item(key = "livetv_empty_channels", span = { GridItemSpan(maxLineSpan) }) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1478,32 +1638,53 @@ fun LiveTvScreen(
                     )
                 }
             }
+            }
         } else {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val columns = when {
-                    maxWidth >= 900.dp -> 3
-                    maxWidth >= 600.dp -> 2
-                    else -> 1
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(
-                        items = channels,
-                        key = { it.id },
-                        contentType = { "channel_card" }
-                    ) { channel ->
-                        ChannelCard(
-                            channel = channel,
-                            isFavorite = uiState.favoriteIds.contains(channel.id),
-                            onPlayClick = { onPlayChannel(channel) },
-                            onFavoriteClick = { onToggleFavorite(channel) }
-                        )
+            itemsIndexed(
+                items = channels,
+                key = { _, ch -> ch.id },
+                contentType = { _, _ -> "channel_card" }
+            ) { indexInChannels, channel ->
+                val col = indexInChannels % columns
+                val (startPad, endPad) = when (columns) {
+                    1 -> 16.dp to 16.dp
+                    2 -> if (col == 0) 16.dp to 6.dp else 6.dp to 16.dp
+                    else -> when (col) {
+                        0 -> 16.dp to 4.dp
+                        1 -> 10.dp to 10.dp
+                        else -> 4.dp to 16.dp
                     }
+                }
+                ChannelCard(
+                    channel = channel,
+                    isFavorite = uiState.favoriteIds.contains(channel.id),
+                    onPlayClick = { onPlayChannel(channel) },
+                    onFavoriteClick = { onToggleFavorite(channel) },
+                    modifier = Modifier.padding(start = startPad, end = endPad)
+                )
+            }
+        }
+            } // end LazyVerticalGrid
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showScrollToTop,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(16.dp)
+            ) {
+                SmallFloatingActionButton(
+                    onClick = { scope.launch { gridState.animateScrollToItem(0) } },
+                    containerColor = VexoraCyan,
+                    contentColor = ObsidianBg,
+                    modifier = Modifier.testTag("live_tv_scroll_top_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowUp,
+                        contentDescription = "Volver arriba en TV en Vivo"
+                    )
                 }
             }
         }

@@ -18,6 +18,29 @@ object ChannelLogoResolver {
     private val keywordLookupCache = ConcurrentHashMap<String, String>()
     private val parenCleanupRegex = Regex("\\([^)]*\\)")
     private val badgeWordSplitRegex = Regex("[\\s•:/\\-]+")
+    private val streamTagNoiseRegex = Regex("\\[(?:geo[-\\s]?blocked|hd|fhd|uhd|4k|sd|not\\s*24/7)\\]|\\((?:1080p|720p|480p|360p|hd|fhd|4k|geo[-\\s]?blocked|not\\s*24/7)\\)", RegexOption.IGNORE_CASE)
+    private val multiSpaceRegex = Regex("\\s{2,}")
+
+    fun cleanDisplayName(rawName: String): String {
+        val stripped = rawName
+            .replace(streamTagNoiseRegex, " ")
+            .replace(multiSpaceRegex, " ")
+            .trim()
+        return stripped.ifBlank { rawName.trim() }
+    }
+
+    fun shouldUseDarkLogoPlate(channel: TvChannel, resolvedLogoUrl: String?, spec: ChannelBrandBadgeSpec): Boolean {
+        if (!spec.lightPlateBackground) return true
+        val urlLower = resolvedLogoUrl.orEmpty().lowercase()
+        return "white" in urlLower ||
+            "on-dark" in urlLower ||
+            "floracing" in urlLower ||
+            "adventureearth" in urlLower ||
+            "pluto.tv" in urlLower ||
+            "dazn" in urlLower ||
+            channel.category == ChannelCategory.HORROR ||
+            channel.category == ChannelCategory.SERIES
+    }
 
     private val exactLogoUrlsById: Map<String, String> = mapOf(
         "ch_dw_es" to "https://i.imgur.com/8MRNFb9.png",

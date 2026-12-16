@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -40,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -50,9 +52,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.progressFraction
 import com.example.data.local.FavoriteEntity
 import com.example.model.TvChannel
 import com.example.model.TvSeries
@@ -77,6 +81,8 @@ fun MyListScreen(
     uiState: VexoraUiState,
     userEmail: String?,
     userPhotoUrl: String?,
+    requestedTab: Int = 0,
+    onSelectTab: (Int) -> Unit = {},
     onSearchClick: () -> Unit,
     onAccountClick: () -> Unit,
     onOpenFavoriteChannel: (TvChannel) -> Unit,
@@ -89,7 +95,10 @@ fun MyListScreen(
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(requestedTab.coerceIn(0, 1)) }
+    LaunchedEffect(requestedTab) {
+        selectedTab = requestedTab.coerceIn(0, 1)
+    }
     val tabs = listOf("Favoritos", "Historial")
 
     Box(
@@ -122,7 +131,10 @@ fun MyListScreen(
             tabs.forEachIndexed { index, label ->
                 SegmentedButton(
                     selected = selectedTab == index,
-                    onClick = { selectedTab = index },
+                    onClick = {
+                        selectedTab = index
+                        onSelectTab(index)
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
                     colors = SegmentedButtonDefaults.colors(
                         activeContainerColor = VexoraCyan,
@@ -148,6 +160,7 @@ fun MyListScreen(
                 onExploreChannels = onExploreChannels
             )
             else -> HistoryTabContent(
+                continueWatching = uiState.continueWatchingVod,
                 history = uiState.watchHistory,
                 onResumeHistory = onResumeHistory,
                 onClearHistory = onClearHistory,
@@ -277,12 +290,13 @@ private fun FavoritesTabContent(
 
 @Composable
 private fun HistoryTabContent(
+    continueWatching: List<WatchProgress>,
     history: List<WatchProgress>,
     onResumeHistory: (WatchProgress) -> Unit,
     onClearHistory: () -> Unit,
     onExploreChannels: () -> Unit
 ) {
-    if (history.isEmpty()) {
+    if (history.isEmpty() && continueWatching.isEmpty()) {
         EmptyStateCard(
             icon = Icons.Filled.History,
             title = "Sin historial reciente",
@@ -295,11 +309,107 @@ private fun HistoryTabContent(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (continueWatching.isNotEmpty()) {
+                item(key = "continue_watching_header") {
+                    Text(
+                        text = "Continuar viendo (${continueWatching.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = VexoraCyan
+                    )
+                }
+                items(continueWatching, key = { "cw_${it.itemId}" }) { item ->
+                    val resumeLabel = remember(item.positionMs, item.durationMs) {
+                        val posMin = (item.positionMs / 60_000L)
+                        val posSec = (item.positionMs / 1000L) % 60L
+                        val durPart = if (item.durationMs > 0L) {
+                            val dMin = item.durationMs / 60_000L
+                            val dSec = (item.durationMs / 1000L) % 60L
+                            " / %02d:%02d".format(dMin, dSec)
+                        } else {
+                            ""
+                        }
+                        "Reanudar en %02d:%02d%s".format(posMin, posSec, durPart)
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onResumeHistory(item) }
+                            .testTag("continue_watching_${item.itemId}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = ObsidianSurfaceElevated,
+                        border = BorderStroke(
+                            1.1.dp,
+                            Brush.horizontalGradient(
+                                listOf(VexoraCyan.copy(alpha = 0.65f), VexoraViolet.copy(alpha = 0.45f))
+                            )
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = VexoraCyan.copy(alpha = 0.16f),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.PlayArrow,
+                                            contentDescription = "Continuar",
+                                            tint = VexoraCyan
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${item.subtitle} • $resumeLabel",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = VexoraCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (item.progressFraction > 0f) {
+                                LinearProgressIndicator(
+                                    progress = { item.progressFraction },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp)),
+                                    color = VexoraCyan,
+                                    trackColor = ObsidianBg
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Text(
+                        text = "Historial reciente",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
                     TextButton(
                         onClick = onClearHistory,
                         modifier = Modifier.testTag("clear_history_button")

@@ -26,12 +26,15 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,11 +42,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -63,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
+import com.example.model.CatalogYearFilter
 import com.example.model.SeriesGenre
 import com.example.model.TvSeries
 import com.example.ui.VexoraUiState
@@ -113,19 +120,40 @@ fun MoviesScreen(
     modifier: Modifier = Modifier
 ) {
     var activeFilter by remember { mutableStateOf(MovieHubFilter.ALL) }
-    var sortOrder by remember { mutableStateOf(MovieSortOrder.FEATURED) }
+    var yearFilter by remember { mutableStateOf(CatalogYearFilter.ALL) }
+    var inlineQuery by remember { mutableStateOf("") }
+    var sortOrder by remember { mutableStateOf(if (uiState.moviesRecentRequested) MovieSortOrder.NEWEST else MovieSortOrder.FEATURED) }
     var onlyFavorites by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.moviesRecentRequested) {
+        if (uiState.moviesRecentRequested) {
+            sortOrder = MovieSortOrder.NEWEST
+        }
+    }
 
     val filteredMovies = remember(
         uiState.moviesCatalog,
         activeFilter,
+        yearFilter,
+        inlineQuery,
         sortOrder,
         onlyFavorites,
         uiState.favoriteIds
     ) {
+        val q = inlineQuery.trim()
         val base = uiState.moviesCatalog.asSequence()
             .filter { movie ->
                 activeFilter.genre == null || movie.genre == activeFilter.genre
+            }
+            .filter { movie ->
+                yearFilter.matchesYear(movie.year)
+            }
+            .filter { movie ->
+                q.isEmpty() ||
+                    movie.title.contains(q, ignoreCase = true) ||
+                    movie.synopsis.contains(q, ignoreCase = true) ||
+                    movie.genre.labelEs.contains(q, ignoreCase = true) ||
+                    movie.year.toString().contains(q)
             }
             .filter { movie ->
                 !onlyFavorites || movie.id in uiState.favoriteIds
@@ -168,6 +196,60 @@ fun MoviesScreen(
                 onCountryClick = onCountryClick,
                 onSettingsClick = onSettingsClick
             )
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = ObsidianSurfaceElevated,
+                border = BorderStroke(1.dp, DividerSubtle),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .height(44.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(18.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (inlineQuery.isEmpty()) {
+                            Text(
+                                text = "Buscar película por título, género o año…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = inlineQuery,
+                            onValueChange = { inlineQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                            cursorBrush = SolidColor(VexoraCyan),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("movies_search_input")
+                        )
+                    }
+                    if (inlineQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { inlineQuery = "" },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                Icons.Filled.Clear,
+                                contentDescription = "Limpiar búsqueda de películas",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
             BoxWithConstraints(
                 modifier = Modifier
@@ -277,7 +359,7 @@ fun MoviesScreen(
             }
 
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(MovieHubFilter.entries, key = { it.name }) { filter ->
@@ -299,6 +381,27 @@ fun MoviesScreen(
                             selectedBorderColor = VexoraViolet
                         ),
                         modifier = Modifier.testTag("movies_filter_${filter.name.lowercase()}")
+                    )
+                }
+                items(CatalogYearFilter.entries.filter { it != CatalogYearFilter.ALL }, key = { "yr_${it.name}" }) { yr ->
+                    val selected = yearFilter == yr
+                    FilterChip(
+                        selected = selected,
+                        onClick = { yearFilter = if (selected) CatalogYearFilter.ALL else yr },
+                        label = { Text(yr.labelEs) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VexoraAmber,
+                            selectedLabelColor = ObsidianBg,
+                            containerColor = ObsidianSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = DividerSubtle,
+                            selectedBorderColor = VexoraAmber
+                        ),
+                        modifier = Modifier.testTag("movies_year_${yr.name.lowercase()}")
                     )
                 }
             }

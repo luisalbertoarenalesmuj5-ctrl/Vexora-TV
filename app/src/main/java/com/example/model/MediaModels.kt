@@ -219,6 +219,49 @@ val TvSeries.isSeriesCatalogItem: Boolean
 val TvSeries.seasonNumbers: List<Int>
     get() = episodes.map { it.season.coerceAtLeast(1) }.distinct().sorted().ifEmpty { listOf(1) }
 
+enum class SearchContentScope(val labelEs: String) {
+    ALL("Todo"),
+    MOVIES("Películas"),
+    SERIES("Series"),
+    LIVE_TV("TV en Vivo")
+}
+
+enum class CatalogYearFilter(val labelEs: String) {
+    ALL("Todos los años"),
+    RECENT_2020_PLUS("2020 - Hoy"),
+    ERA_2000_2019("2000 - 2019"),
+    ERA_1980_1999("1980 - 1999"),
+    CLASSIC_PRE_1980("Clásicos <1980");
+
+    fun matchesYear(year: Int): Boolean = when (this) {
+        ALL -> true
+        RECENT_2020_PLUS -> year >= 2020
+        ERA_2000_2019 -> year in 2000..2019
+        ERA_1980_1999 -> year in 1980..1999
+        CLASSIC_PRE_1980 -> year in 1..1979
+    }
+}
+
+enum class CatalogSortMode(val labelEs: String) {
+    FEATURED("Destacados"),
+    NEWEST("Más recientes"),
+    ALPHABETICAL("A - Z")
+}
+
+val WatchProgress.progressFraction: Float
+    get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+val WatchProgress.isCompletedVod: Boolean
+    get() = itemType != "CHANNEL" && durationMs > 60_000L && positionMs >= (durationMs * 0.95).toLong()
+
+val WatchProgress.resumablePositionMs: Long
+    get() = when {
+        itemType == "CHANNEL" -> 0L
+        isCompletedVod -> 0L
+        positionMs < 3_000L -> 0L
+        else -> positionMs
+    }
+
 @Keep
 @IgnoreExtraProperties
 data class CloudUserProfile(
