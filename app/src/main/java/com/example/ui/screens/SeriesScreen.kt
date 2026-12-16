@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -44,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -53,6 +59,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +69,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.example.model.CatalogYearFilter
 import com.example.model.ChannelCategory
 import com.example.model.SeriesGenre
@@ -108,6 +116,13 @@ fun SeriesScreen(
     var inlineQuery by remember { mutableStateOf("") }
     var yearFilter by remember { mutableStateOf(CatalogYearFilter.ALL) }
     val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showScrollToTop by remember {
+        derivedStateOf {
+            if (groupByGenreMode) listState.firstVisibleItemIndex >= 2 else gridState.firstVisibleItemIndex >= 1
+        }
+    }
 
     val displayedSeries = remember(
         uiState.seriesOnlyCatalog,
@@ -183,202 +198,201 @@ fun SeriesScreen(
             )
         }
 
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = ObsidianSurfaceElevated,
-            border = BorderStroke(1.dp, DividerSubtle),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp)
-                .height(44.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        val inlineSearchSection: @Composable (Modifier) -> Unit = { mod ->
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = ObsidianSurfaceElevated,
+                border = BorderStroke(1.dp, DividerSubtle),
+                modifier = mod
+                    .fillMaxWidth()
+                    .height(40.dp)
             ) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(18.dp))
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (inlineQuery.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(18.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (inlineQuery.isEmpty()) {
+                            Text(
+                                text = "Buscar serie por título, género o año…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = inlineQuery,
+                            onValueChange = { inlineQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                            cursorBrush = SolidColor(VexoraCyan),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("series_search_input")
+                        )
+                    }
+                    if (inlineQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { inlineQuery = "" },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                Icons.Filled.Clear,
+                                contentDescription = "Limpiar búsqueda de series",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val catalogHeaderSection: @Composable (Modifier) -> Unit = { mod ->
+            BoxWithConstraints(modifier = mod.fillMaxWidth()) {
+                val isCompactHeader = maxWidth < 520.dp
+                val totalEps = remember(displayedSeries) {
+                    displayedSeries.sumOf { it.episodes.size }
+                }
+                val headerTitle: @Composable (Modifier) -> Unit = { titleMod ->
+                    Column(modifier = titleMod) {
                         Text(
-                            text = "Buscar serie por título, género o año…",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "Catálogo de Series (${displayedSeries.size})",
+                            style = if (isCompactHeader) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$totalEps episodios por temporada • Maratones HD",
+                            style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    BasicTextField(
-                        value = inlineQuery,
-                        onValueChange = { inlineQuery = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                        cursorBrush = SolidColor(VexoraCyan),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("series_search_input")
-                    )
                 }
-                if (inlineQuery.isNotEmpty()) {
-                    IconButton(
-                        onClick = { inlineQuery = "" },
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Icon(
-                            Icons.Filled.Clear,
-                            contentDescription = "Limpiar búsqueda de series",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
+                val headerChips: @Composable () -> Unit = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = sortOrder != SeriesSortOrder.DEFAULT,
+                            onClick = {
+                                sortOrder = when (sortOrder) {
+                                    SeriesSortOrder.DEFAULT -> SeriesSortOrder.MOST_EPISODES
+                                    SeriesSortOrder.MOST_EPISODES -> SeriesSortOrder.NEWEST
+                                    SeriesSortOrder.NEWEST -> SeriesSortOrder.TITLE_AZ
+                                    SeriesSortOrder.TITLE_AZ -> SeriesSortOrder.DEFAULT
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(sortOrder.labelEs, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = VexoraCyan,
+                                selectedLabelColor = ObsidianBg,
+                                selectedLeadingIconColor = ObsidianBg,
+                                containerColor = ObsidianSurfaceElevated,
+                                labelColor = TextSecondary,
+                                iconColor = VexoraCyan
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = sortOrder != SeriesSortOrder.DEFAULT,
+                                borderColor = DividerSubtle,
+                                selectedBorderColor = VexoraCyan
+                            ),
+                            modifier = Modifier.testTag("series_sort_toggle")
                         )
+
+                        FilterChip(
+                            selected = onlyMarathonSeries,
+                            onClick = { onlyMarathonSeries = !onlyMarathonSeries },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("+5 Ep.", maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = VexoraAmber,
+                                selectedLabelColor = ObsidianBg,
+                                selectedLeadingIconColor = ObsidianBg,
+                                containerColor = ObsidianSurfaceElevated,
+                                labelColor = TextSecondary,
+                                iconColor = VexoraAmber
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = onlyMarathonSeries,
+                                borderColor = DividerSubtle,
+                                selectedBorderColor = VexoraAmber
+                            ),
+                            modifier = Modifier.testTag("series_marathon_toggle")
+                        )
+
+                        FilterChip(
+                            selected = groupByGenreMode,
+                            onClick = { groupByGenreMode = !groupByGenreMode },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (groupByGenreMode) Icons.Filled.GridView else Icons.Filled.ViewAgenda,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(if (groupByGenreMode) "Grid" else "Géneros", maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = VexoraViolet,
+                                selectedLabelColor = TextPrimary,
+                                selectedLeadingIconColor = TextPrimary,
+                                containerColor = ObsidianSurfaceElevated,
+                                labelColor = TextSecondary,
+                                iconColor = VexoraCyan
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = groupByGenreMode,
+                                borderColor = DividerSubtle,
+                                selectedBorderColor = VexoraViolet
+                            ),
+                            modifier = Modifier.testTag("series_view_mode_toggle")
+                        )
+                    }
+                }
+
+                if (isCompactHeader) {
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        headerTitle(Modifier.fillMaxWidth())
+                        headerChips()
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        headerTitle(Modifier.weight(1f))
+                        headerChips()
                     }
                 }
             }
         }
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-        ) {
-            val isCompactHeader = maxWidth < 520.dp
-            val totalEps = remember(displayedSeries) {
-                displayedSeries.sumOf { it.episodes.size }
-            }
-            val headerTitle: @Composable (Modifier) -> Unit = { titleMod ->
-                Column(modifier = titleMod) {
-                    Text(
-                        text = "Catálogo de Series (${displayedSeries.size})",
-                        style = if (isCompactHeader) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "$totalEps episodios por temporada • Maratones HD",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            val headerChips: @Composable () -> Unit = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = sortOrder != SeriesSortOrder.DEFAULT,
-                        onClick = {
-                            sortOrder = when (sortOrder) {
-                                SeriesSortOrder.DEFAULT -> SeriesSortOrder.MOST_EPISODES
-                                SeriesSortOrder.MOST_EPISODES -> SeriesSortOrder.NEWEST
-                                SeriesSortOrder.NEWEST -> SeriesSortOrder.TITLE_AZ
-                                SeriesSortOrder.TITLE_AZ -> SeriesSortOrder.DEFAULT
-                            }
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Sort,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text(sortOrder.labelEs, maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = VexoraCyan,
-                            selectedLabelColor = ObsidianBg,
-                            selectedLeadingIconColor = ObsidianBg,
-                            containerColor = ObsidianSurfaceElevated,
-                            labelColor = TextSecondary,
-                            iconColor = VexoraCyan
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = sortOrder != SeriesSortOrder.DEFAULT,
-                            borderColor = DividerSubtle,
-                            selectedBorderColor = VexoraCyan
-                        ),
-                        modifier = Modifier.testTag("series_sort_toggle")
-                    )
-
-                    FilterChip(
-                        selected = onlyMarathonSeries,
-                        onClick = { onlyMarathonSeries = !onlyMarathonSeries },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text("+5 Ep.", maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = VexoraAmber,
-                            selectedLabelColor = ObsidianBg,
-                            selectedLeadingIconColor = ObsidianBg,
-                            containerColor = ObsidianSurfaceElevated,
-                            labelColor = TextSecondary,
-                            iconColor = VexoraAmber
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = onlyMarathonSeries,
-                            borderColor = DividerSubtle,
-                            selectedBorderColor = VexoraAmber
-                        ),
-                        modifier = Modifier.testTag("series_marathon_toggle")
-                    )
-
-                    FilterChip(
-                        selected = groupByGenreMode,
-                        onClick = { groupByGenreMode = !groupByGenreMode },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (groupByGenreMode) Icons.Filled.GridView else Icons.Filled.ViewAgenda,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text(if (groupByGenreMode) "Grid" else "Géneros", maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = VexoraViolet,
-                            selectedLabelColor = TextPrimary,
-                            selectedLeadingIconColor = TextPrimary,
-                            containerColor = ObsidianSurfaceElevated,
-                            labelColor = TextSecondary,
-                            iconColor = VexoraCyan
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = groupByGenreMode,
-                            borderColor = DividerSubtle,
-                            selectedBorderColor = VexoraViolet
-                        ),
-                        modifier = Modifier.testTag("series_view_mode_toggle")
-                    )
-                }
-            }
-
-            if (isCompactHeader) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    headerTitle(Modifier.fillMaxWidth())
-                    headerChips()
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    headerTitle(Modifier.weight(1f))
-                    headerChips()
-                }
-            }
-        }
-
-        if (!groupByGenreMode) {
+        val genreYearChipsRow: @Composable (PaddingValues) -> Unit = { pad ->
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                contentPadding = pad,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(SeriesGenre.entries, key = { it.name }) { genre ->
@@ -511,6 +525,11 @@ fun SeriesScreen(
             }
         }
 
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
         if (groupByGenreMode) {
             val grouped = remember(uiState.seriesOnlyCatalog, inlineQuery, yearFilter, onlyMarathonSeries) {
                 val q = inlineQuery.trim()
@@ -538,10 +557,19 @@ fun SeriesScreen(
             }
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item(key = "series_list_search") {
+                    inlineSearchSection(Modifier.padding(horizontal = 16.dp))
+                }
+                item(key = "series_list_header") {
+                    catalogHeaderSection(Modifier.padding(horizontal = 16.dp))
+                }
                 items(grouped, key = { it.first.name }) { (genre, list) ->
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -564,10 +592,10 @@ fun SeriesScreen(
                         }
                     }
                 }
-                item {
+                item(key = "series_list_iptv") {
                     iptvBannerItem(Modifier.padding(horizontal = 16.dp))
                 }
-                item {
+                item(key = "series_list_load_more") {
                     LoadMoreArchiveSeriesCard(
                         totalSeriesCount = uiState.series.size,
                         isLoading = uiState.isLoadingArchiveSeries,
@@ -590,21 +618,31 @@ fun SeriesScreen(
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(columns),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                        .testTag("series_feed_grid")
                 ) {
+                    item(key = "series_grid_top_controls", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            inlineSearchSection(Modifier.padding(bottom = 4.dp))
+                            catalogHeaderSection(Modifier)
+                            genreYearChipsRow(PaddingValues(0.dp))
+                        }
+                    }
                     items(uniqueDisplayedSeries, key = { it.id }, contentType = { "series_poster" }) { series ->
                         SeriesPosterCard(
                             series = series,
                             onClick = { onOpenSeries(series) }
                         )
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "series_grid_iptv", span = { GridItemSpan(maxLineSpan) }) {
                         iptvBannerItem(Modifier.padding(top = 4.dp))
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "series_grid_load_more", span = { GridItemSpan(maxLineSpan) }) {
                         LoadMoreArchiveSeriesCard(
                             totalSeriesCount = uiState.series.size,
                             isLoading = uiState.isLoadingArchiveSeries,
@@ -614,6 +652,33 @@ fun SeriesScreen(
                     }
                 }
             }
+        }
+
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showScrollToTop,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(16.dp)
+        ) {
+            SmallFloatingActionButton(
+                onClick = {
+                    scope.launch {
+                        if (groupByGenreMode) listState.animateScrollToItem(0) else gridState.animateScrollToItem(0)
+                    }
+                },
+                containerColor = VexoraCyan,
+                contentColor = ObsidianBg,
+                modifier = Modifier.testTag("series_scroll_top_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = "Volver arriba en Series"
+                )
+            }
+        }
         }
     }
     }

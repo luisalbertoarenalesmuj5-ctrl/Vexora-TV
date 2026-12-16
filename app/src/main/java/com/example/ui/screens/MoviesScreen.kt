@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -32,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -44,14 +49,17 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +74,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
@@ -124,6 +133,11 @@ fun MoviesScreen(
     var inlineQuery by remember { mutableStateOf("") }
     var sortOrder by remember { mutableStateOf(if (uiState.moviesRecentRequested) MovieSortOrder.NEWEST else MovieSortOrder.FEATURED) }
     var onlyFavorites by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val showScrollToTop by remember {
+        derivedStateOf { gridState.firstVisibleItemIndex >= 1 }
+    }
 
     LaunchedEffect(uiState.moviesRecentRequested) {
         if (uiState.moviesRecentRequested) {
@@ -197,216 +211,11 @@ fun MoviesScreen(
                 onSettingsClick = onSettingsClick
             )
 
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = ObsidianSurfaceElevated,
-                border = BorderStroke(1.dp, DividerSubtle),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
-                    .height(44.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(18.dp))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (inlineQuery.isEmpty()) {
-                            Text(
-                                text = "Buscar película por título, género o año…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = inlineQuery,
-                            onValueChange = { inlineQuery = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                            cursorBrush = SolidColor(VexoraCyan),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("movies_search_input")
-                        )
-                    }
-                    if (inlineQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { inlineQuery = "" },
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Icon(
-                                Icons.Filled.Clear,
-                                contentDescription = "Limpiar búsqueda de películas",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
             BoxWithConstraints(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                val isCompactHeader = maxWidth < 500.dp
-                val headerTitle: @Composable (Modifier) -> Unit = { titleMod ->
-                    Column(modifier = titleMod) {
-                        Text(
-                            text = "Catálogo de Películas (${filteredMovies.size})",
-                            style = if (isCompactHeader) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Cine HD • Sinopsis • Géneros • Año y clasificación",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                val headerChips: @Composable () -> Unit = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = sortOrder != MovieSortOrder.FEATURED,
-                            onClick = {
-                                sortOrder = when (sortOrder) {
-                                    MovieSortOrder.FEATURED -> MovieSortOrder.NEWEST
-                                    MovieSortOrder.NEWEST -> MovieSortOrder.TITLE_AZ
-                                    MovieSortOrder.TITLE_AZ -> MovieSortOrder.FEATURED
-                                }
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text(sortOrder.labelEs, maxLines = 1) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = VexoraCyan,
-                                selectedLabelColor = ObsidianBg,
-                                selectedLeadingIconColor = ObsidianBg,
-                                containerColor = ObsidianSurfaceElevated,
-                                labelColor = TextSecondary,
-                                iconColor = VexoraCyan
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = sortOrder != MovieSortOrder.FEATURED,
-                                borderColor = DividerSubtle,
-                                selectedBorderColor = VexoraCyan
-                            ),
-                            modifier = Modifier.testTag("movies_sort_toggle")
-                        )
-
-                        FilterChip(
-                            selected = onlyFavorites,
-                            onClick = { onlyFavorites = !onlyFavorites },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Favorite,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text("Favoritas", maxLines = 1) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = VexoraLiveRed,
-                                selectedLabelColor = TextPrimary,
-                                selectedLeadingIconColor = TextPrimary,
-                                containerColor = ObsidianSurfaceElevated,
-                                labelColor = TextSecondary,
-                                iconColor = VexoraLiveRed
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = onlyFavorites,
-                                borderColor = DividerSubtle,
-                                selectedBorderColor = VexoraLiveRed
-                            ),
-                            modifier = Modifier.testTag("movies_favorites_toggle")
-                        )
-                    }
-                }
-
-                if (isCompactHeader) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        headerTitle(Modifier.fillMaxWidth())
-                        headerChips()
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        headerTitle(Modifier.weight(1f))
-                        headerChips()
-                    }
-                }
-            }
-
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(MovieHubFilter.entries, key = { it.name }) { filter ->
-                    val selected = activeFilter == filter
-                    FilterChip(
-                        selected = selected,
-                        onClick = { activeFilter = filter },
-                        label = { Text(filter.labelEs) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = VexoraViolet,
-                            selectedLabelColor = TextPrimary,
-                            containerColor = ObsidianSurfaceElevated,
-                            labelColor = TextSecondary
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = DividerSubtle,
-                            selectedBorderColor = VexoraViolet
-                        ),
-                        modifier = Modifier.testTag("movies_filter_${filter.name.lowercase()}")
-                    )
-                }
-                items(CatalogYearFilter.entries.filter { it != CatalogYearFilter.ALL }, key = { "yr_${it.name}" }) { yr ->
-                    val selected = yearFilter == yr
-                    FilterChip(
-                        selected = selected,
-                        onClick = { yearFilter = if (selected) CatalogYearFilter.ALL else yr },
-                        label = { Text(yr.labelEs) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = VexoraAmber,
-                            selectedLabelColor = ObsidianBg,
-                            containerColor = ObsidianSurfaceElevated,
-                            labelColor = TextSecondary
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = DividerSubtle,
-                            selectedBorderColor = VexoraAmber
-                        ),
-                        modifier = Modifier.testTag("movies_year_${yr.name.lowercase()}")
-                    )
-                }
-            }
-
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isWideSpotlight = maxWidth >= 540.dp
                 val columns = when {
                     maxWidth >= 900.dp -> 5
@@ -415,14 +224,226 @@ fun MoviesScreen(
                     else -> 2
                 }
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Fixed(columns),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                        .testTag("movies_feed_grid")
                 ) {
+                    item(key = "movies_grid_top_controls", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = ObsidianSurfaceElevated,
+                            border = BorderStroke(1.dp, DividerSubtle),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp)
+                                .height(40.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = null, tint = VexoraCyan, modifier = Modifier.size(18.dp))
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    if (inlineQuery.isEmpty()) {
+                                        Text(
+                                            text = "Buscar película por título, género o año…",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = inlineQuery,
+                                        onValueChange = { inlineQuery = it },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                                        cursorBrush = SolidColor(VexoraCyan),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("movies_search_input")
+                                    )
+                                }
+                                if (inlineQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { inlineQuery = "" },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Clear,
+                                            contentDescription = "Limpiar búsqueda de películas",
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val isCompactHeader = maxWidth < 500.dp
+                            val headerTitle: @Composable (Modifier) -> Unit = { titleMod ->
+                                Column(modifier = titleMod) {
+                                    Text(
+                                        text = "Catálogo de Películas (${filteredMovies.size})",
+                                        style = if (isCompactHeader) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Cine HD • Sinopsis • Géneros • Año y clasificación",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            val headerChips: @Composable () -> Unit = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = sortOrder != MovieSortOrder.FEATURED,
+                                        onClick = {
+                                            sortOrder = when (sortOrder) {
+                                                MovieSortOrder.FEATURED -> MovieSortOrder.NEWEST
+                                                MovieSortOrder.NEWEST -> MovieSortOrder.TITLE_AZ
+                                                MovieSortOrder.TITLE_AZ -> MovieSortOrder.FEATURED
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.Sort,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = { Text(sortOrder.labelEs, maxLines = 1) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = VexoraCyan,
+                                            selectedLabelColor = ObsidianBg,
+                                            selectedLeadingIconColor = ObsidianBg,
+                                            containerColor = ObsidianSurfaceElevated,
+                                            labelColor = TextSecondary,
+                                            iconColor = VexoraCyan
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = sortOrder != MovieSortOrder.FEATURED,
+                                            borderColor = DividerSubtle,
+                                            selectedBorderColor = VexoraCyan
+                                        ),
+                                        modifier = Modifier.testTag("movies_sort_toggle")
+                                    )
+
+                                    FilterChip(
+                                        selected = onlyFavorites,
+                                        onClick = { onlyFavorites = !onlyFavorites },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Filled.Favorite,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = { Text("Favoritas", maxLines = 1) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = VexoraLiveRed,
+                                            selectedLabelColor = TextPrimary,
+                                            selectedLeadingIconColor = TextPrimary,
+                                            containerColor = ObsidianSurfaceElevated,
+                                            labelColor = TextSecondary,
+                                            iconColor = VexoraLiveRed
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = onlyFavorites,
+                                            borderColor = DividerSubtle,
+                                            selectedBorderColor = VexoraLiveRed
+                                        ),
+                                        modifier = Modifier.testTag("movies_favorites_toggle")
+                                    )
+                                }
+                            }
+
+                            if (isCompactHeader) {
+                                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                                    headerTitle(Modifier.fillMaxWidth())
+                                    headerChips()
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    headerTitle(Modifier.weight(1f))
+                                    headerChips()
+                                }
+                            }
+                        }
+
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(MovieHubFilter.entries, key = { it.name }) { filter ->
+                                val selected = activeFilter == filter
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { activeFilter = filter },
+                                    label = { Text(filter.labelEs) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = VexoraViolet,
+                                        selectedLabelColor = TextPrimary,
+                                        containerColor = ObsidianSurfaceElevated,
+                                        labelColor = TextSecondary
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = DividerSubtle,
+                                        selectedBorderColor = VexoraViolet
+                                    ),
+                                    modifier = Modifier.testTag("movies_filter_${filter.name.lowercase()}")
+                                )
+                            }
+                            items(CatalogYearFilter.entries.filter { it != CatalogYearFilter.ALL }, key = { "yr_${it.name}" }) { yr ->
+                                val selected = yearFilter == yr
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { yearFilter = if (selected) CatalogYearFilter.ALL else yr },
+                                    label = { Text(yr.labelEs) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = VexoraAmber,
+                                        selectedLabelColor = ObsidianBg,
+                                        containerColor = ObsidianSurfaceElevated,
+                                        labelColor = TextSecondary
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = DividerSubtle,
+                                        selectedBorderColor = VexoraAmber
+                                    ),
+                                    modifier = Modifier.testTag("movies_year_${yr.name.lowercase()}")
+                                )
+                            }
+                        }
+                        }
+                    }
+
                     if (spotlightMovie != null) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "movies_grid_spotlight", span = { GridItemSpan(maxLineSpan) }) {
                             MoviesWidescreenSpotlightCard(
                                 movie = spotlightMovie,
                                 isWideLayout = isWideSpotlight,
@@ -434,7 +455,7 @@ fun MoviesScreen(
                     }
 
                     if (recommendedRail.isNotEmpty() && activeFilter == MovieHubFilter.ALL && !onlyFavorites) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "movies_grid_recommended", span = { GridItemSpan(maxLineSpan) }) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = "Últimos Estrenos y Recomendaciones",
@@ -455,7 +476,7 @@ fun MoviesScreen(
                     }
 
                     if (filteredMovies.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "movies_grid_empty", span = { GridItemSpan(maxLineSpan) }) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = ObsidianSurfaceElevated,
@@ -489,7 +510,7 @@ fun MoviesScreen(
                         }
                     }
 
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "movies_grid_load_more", span = { GridItemSpan(maxLineSpan) }) {
                         Button(
                             onClick = onLoadMoreMovies,
                             enabled = !uiState.isLoadingArchiveSeries,
@@ -515,6 +536,28 @@ fun MoviesScreen(
                                 Text("Cargar más películas gratis", color = ObsidianBg)
                             }
                         }
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showScrollToTop,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(16.dp)
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = { scope.launch { gridState.animateScrollToItem(0) } },
+                        containerColor = VexoraCyan,
+                        contentColor = ObsidianBg,
+                        modifier = Modifier.testTag("movies_scroll_top_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowUp,
+                            contentDescription = "Volver arriba en Películas"
+                        )
                     }
                 }
             }
