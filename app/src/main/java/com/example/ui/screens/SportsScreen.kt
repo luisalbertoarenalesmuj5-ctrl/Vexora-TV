@@ -187,7 +187,7 @@ fun SportsScreen(
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "Fútbol en vivo • Calendario • Próximos encuentros • ${uiState.footballLeaguesChannels.size} señales",
+                                    text = "IPTV Sports HD verificado • En vivo y calendario • ${uiState.footballLeaguesChannels.size} señales",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = VexoraAmber,
                                     maxLines = 2,

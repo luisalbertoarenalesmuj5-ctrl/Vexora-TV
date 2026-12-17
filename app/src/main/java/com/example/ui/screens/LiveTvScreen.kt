@@ -1089,14 +1089,14 @@ fun LiveTvScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Fútbol Mundial, LaLiga y Champions • IPTV",
+                            text = "Deportes Mundial HD • LaLiga y Champions",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "LaLiga España • Champions • Liga Guatemala • EE. UU. • Premier • Liga MX",
+                            text = "Lista Sports IPTV verificada • Liga Guatemala • EE. UU. • Premier • Liga MX",
                             style = MaterialTheme.typography.labelSmall,
                             color = VexoraAmber,
                             maxLines = 2,
@@ -1114,7 +1114,7 @@ fun LiveTvScreen(
                             .testTag("sports_load_iptv_button")
                     ) {
                         Text(
-                            text = if (isSyncing) "Sync…" else "ES / EU",
+                            text = if (isSyncing) "Sync…" else "Sync HD",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = ObsidianBg,
                             maxLines = 1

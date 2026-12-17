@@ -1146,10 +1146,10 @@ class VexoraViewModel(
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
             val targetedFeeds = listOf(
-                PublicFeedSpec("es_laliga_freetv", CatalogDataSource.FREE_TV_SPAIN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV España • HD", 200, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-                PublicFeedSpec("es_laliga_tdt", CatalogDataSource.TDT_CHANNELS_SPAIN_M3U8_URL, ChannelCategory.ENTERTAINMENT, "TDT España • HD", 200, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-                PublicFeedSpec("es_laliga_org", CatalogDataSource.PUBLIC_SPAIN_M3U_URL, ChannelCategory.SPORTS, "España • IPTV ORG", 200, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-                PublicFeedSpec("champions_sports_org", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes UEFA / Mundial", 400, prioritizeSports = true),
+                PublicFeedSpec("champions_sports_org", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial • HD", 500, prioritizeSports = true, verifySignalStrength = true),
+                PublicFeedSpec("es_laliga_freetv", CatalogDataSource.FREE_TV_SPAIN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV España • HD", 200, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España", verifySignalStrength = true),
+                PublicFeedSpec("es_laliga_tdt", CatalogDataSource.TDT_CHANNELS_SPAIN_M3U8_URL, ChannelCategory.ENTERTAINMENT, "TDT España • HD", 200, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España", verifySignalStrength = true),
+                PublicFeedSpec("es_laliga_org", CatalogDataSource.PUBLIC_SPAIN_M3U_URL, ChannelCategory.SPORTS, "España • IPTV ORG", 200, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España", verifySignalStrength = true),
                 PublicFeedSpec("uk_champions_freetv", CatalogDataSource.FREE_TV_UK_M3U_URL, ChannelCategory.ENTERTAINMENT, "Reino Unido", 120, prioritizeSports = true, forcedCountryCode = "uk", forcedCountryLabel = "Reino Unido"),
                 PublicFeedSpec("de_champions_freetv", CatalogDataSource.FREE_TV_GERMANY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Alemania", 120, prioritizeSports = true, forcedCountryCode = "de", forcedCountryLabel = "Alemania"),
                 PublicFeedSpec("it_champions_freetv", CatalogDataSource.FREE_TV_ITALY_M3U_URL, ChannelCategory.ENTERTAINMENT, "Italia", 120, prioritizeSports = true, forcedCountryCode = "it", forcedCountryLabel = "Italia"),
@@ -1164,15 +1164,16 @@ class VexoraViewModel(
                     maxChannels = spec.maxChannels,
                     prioritizeSports = spec.prioritizeSports,
                     forcedCountryCode = spec.forcedCountryCode,
-                    forcedCountryLabel = spec.forcedCountryLabel
+                    forcedCountryLabel = spec.forcedCountryLabel,
+                    verifySignalStrength = spec.verifySignalStrength
                 ).onSuccess { count ->
                     addedTotal += count
                 }
             }
             importState.value = if (addedTotal > 0) {
-                ImportPlaylistUiState.Success("IPTV Liga España y Champions actualizado: $addedTotal canales nuevos")
+                ImportPlaylistUiState.Success("Deportes HD, LaLiga y Champions actualizados: $addedTotal canales verificados")
             } else {
-                ImportPlaylistUiState.Success("Canales de Liga España y Champions League al día")
+                ImportPlaylistUiState.Success("Canales deportivos HD y Champions League al día")
             }
         }
     }
@@ -1182,10 +1183,10 @@ class VexoraViewModel(
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
             val targetedFeeds = listOf(
-                PublicFeedSpec("gt_sports_iptv", CatalogDataSource.PUBLIC_GUATEMALA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Guatemala", 220, prioritizeSports = true, forcedCountryCode = "gt", forcedCountryLabel = "Guatemala"),
-                PublicFeedSpec("us_sports_iptv", CatalogDataSource.PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 280, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
-                PublicFeedSpec("free_tv_us_sports", CatalogDataSource.FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 240, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
-                PublicFeedSpec("global_sports_iptv", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial", 380, prioritizeSports = true),
+                PublicFeedSpec("global_sports_iptv", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial • HD", 500, prioritizeSports = true, verifySignalStrength = true),
+                PublicFeedSpec("gt_sports_iptv", CatalogDataSource.PUBLIC_GUATEMALA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Guatemala", 220, prioritizeSports = true, forcedCountryCode = "gt", forcedCountryLabel = "Guatemala", verifySignalStrength = true),
+                PublicFeedSpec("us_sports_iptv", CatalogDataSource.PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 280, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos", verifySignalStrength = true),
+                PublicFeedSpec("free_tv_us_sports", CatalogDataSource.FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 240, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos", verifySignalStrength = true),
                 PublicFeedSpec("sv_sports_iptv", CatalogDataSource.PUBLIC_EL_SALVADOR_M3U_URL, ChannelCategory.ENTERTAINMENT, "El Salvador", 100, prioritizeSports = true, forcedCountryCode = "sv", forcedCountryLabel = "El Salvador"),
                 PublicFeedSpec("hn_sports_iptv", CatalogDataSource.PUBLIC_HONDURAS_M3U_URL, ChannelCategory.ENTERTAINMENT, "Honduras", 100, prioritizeSports = true, forcedCountryCode = "hn", forcedCountryLabel = "Honduras"),
                 PublicFeedSpec("cr_sports_iptv", CatalogDataSource.PUBLIC_COSTA_RICA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Costa Rica", 100, prioritizeSports = true, forcedCountryCode = "cr", forcedCountryLabel = "Costa Rica"),
@@ -1200,13 +1201,14 @@ class VexoraViewModel(
                     maxChannels = spec.maxChannels,
                     prioritizeSports = spec.prioritizeSports,
                     forcedCountryCode = spec.forcedCountryCode,
-                    forcedCountryLabel = spec.forcedCountryLabel
+                    forcedCountryLabel = spec.forcedCountryLabel,
+                    verifySignalStrength = spec.verifySignalStrength
                 ).onSuccess { count ->
                     addedTotal += count
                 }
             }
             importState.value = if (addedTotal > 0) {
-                ImportPlaylistUiState.Success("IPTV de Guatemala, EE. UU. y Deportes actualizado: $addedTotal canales nuevos")
+                ImportPlaylistUiState.Success("IPTV de Guatemala, EE. UU. y Deportes actualizado: $addedTotal canales HD nuevos")
             } else {
                 ImportPlaylistUiState.Success("Canales abiertos de Guatemala, EE. UU. y Deportes al día")
             }
@@ -1218,12 +1220,12 @@ class VexoraViewModel(
             importState.value = ImportPlaylistUiState.Loading
             var addedTotal = 0
             val espnFeeds = listOf(
+                PublicFeedSpec("espn_sports_global", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial • HD", 600, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, verifySignalStrength = true),
                 PublicFeedSpec("espn_aciptv", CatalogDataSource.ACIPTV_TESTCHANNEL_M3U_URL, ChannelCategory.SPORTS, "Español / Portugués / HD", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, preferredGroups = setOf("Spanish", "Portuguese", "Undefined", "English")),
-                PublicFeedSpec("espn_sports_global", CatalogDataSource.PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial", 600, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO),
                 PublicFeedSpec("espn_br", CatalogDataSource.PUBLIC_BRAZIL_M3U_URL, ChannelCategory.SPORTS, "Portugués • Brasil", 400, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "br", forcedCountryLabel = "Brasil"),
                 PublicFeedSpec("espn_por", CatalogDataSource.PUBLIC_PORTUGUESE_M3U_URL, ChannelCategory.SPORTS, "Portugués", 400, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO),
-                PublicFeedSpec("espn_us_iptv", CatalogDataSource.PUBLIC_USA_M3U_URL, ChannelCategory.SPORTS, "Inglés / Español • EE. UU.", 300, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
-                PublicFeedSpec("espn_free_tv_us", CatalogDataSource.FREE_TV_USA_M3U_URL, ChannelCategory.SPORTS, "Free-TV EE. UU. • HD", 240, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
+                PublicFeedSpec("espn_us_iptv", CatalogDataSource.PUBLIC_USA_M3U_URL, ChannelCategory.SPORTS, "Inglés / Español • EE. UU.", 300, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos", verifySignalStrength = true),
+                PublicFeedSpec("espn_free_tv_us", CatalogDataSource.FREE_TV_USA_M3U_URL, ChannelCategory.SPORTS, "Free-TV EE. UU. • HD", 240, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos", verifySignalStrength = true),
                 PublicFeedSpec("espn_ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español • Argentina", 160, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "ar", forcedCountryLabel = "Argentina"),
                 PublicFeedSpec("espn_co", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.SPORTS, "Español • Colombia", 160, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "co", forcedCountryLabel = "Colombia"),
                 PublicFeedSpec("espn_pe", "https://iptv-org.github.io/iptv/countries/pe.m3u", ChannelCategory.SPORTS, "Español • Perú", 140, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "pe", forcedCountryLabel = "Perú"),
@@ -1241,13 +1243,14 @@ class VexoraViewModel(
                     prioritizeCategory = spec.prioritizeCategory,
                     forcedCountryCode = spec.forcedCountryCode,
                     forcedCountryLabel = spec.forcedCountryLabel,
-                    preferredGroups = spec.preferredGroups
+                    preferredGroups = spec.preferredGroups,
+                    verifySignalStrength = spec.verifySignalStrength
                 ).onSuccess { count ->
                     addedTotal += count
                 }
             }
             importState.value = if (addedTotal > 0) {
-                ImportPlaylistUiState.Success("Señal ESPN PRO optimizada: $addedTotal canales y espejos sincronizados")
+                ImportPlaylistUiState.Success("Señal ESPN PRO optimizada: $addedTotal canales HD y espejos sincronizados")
             } else {
                 ImportPlaylistUiState.Success("Señal ESPN PRO y cabeceras HTTP verificadas al 100%")
             }
@@ -1658,7 +1661,8 @@ class VexoraViewModel(
         val prioritizeCategory: ChannelCategory? = null,
         val forcedCountryCode: String? = null,
         val forcedCountryLabel: String? = null,
-        val preferredGroups: Set<String> = emptySet()
+        val preferredGroups: Set<String> = emptySet(),
+        val verifySignalStrength: Boolean = false
     )
 
     data class AutoInstallRequest(

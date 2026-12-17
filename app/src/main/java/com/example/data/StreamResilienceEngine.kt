@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.example.model.ChannelCategory
 import com.example.model.TvChannel
 import java.net.URI
+import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
 
@@ -206,10 +207,54 @@ object StreamResilienceEngine {
         streamHeadersRegistry.clear()
     }
 
+    fun parsePipeStreamHeadersAndCleanUrl(rawLine: String): Pair<String, StreamRequestHeaders?> {
+        val trimmed = rawLine.trim()
+        val pipeIdx = trimmed.indexOf('|')
+        if (pipeIdx < 0) return trimmed to null
+        val cleanUrl = trimmed.substring(0, pipeIdx).trim()
+        val rawHeaderPart = trimmed.substring(pipeIdx + 1).trim()
+        if (rawHeaderPart.isEmpty()) return cleanUrl to null
+
+        var userAgent: String? = null
+        var referrer: String? = null
+        var origin: String? = null
+
+        rawHeaderPart.split("&", "|").forEach { token ->
+            val eqIdx = token.indexOf('=')
+            if (eqIdx <= 0) return@forEach
+            val key = token.substring(0, eqIdx).trim().lowercase()
+            val rawVal = token.substring(eqIdx + 1).trim().trim('"')
+            val decoded = if ('%' in rawVal) {
+                runCatching { URLDecoder.decode(rawVal, "UTF-8") }.getOrDefault(rawVal).trim()
+            } else {
+                rawVal
+            }
+            if (decoded.isNotBlank()) {
+                when (key) {
+                    "user-agent", "http-user-agent" -> userAgent = decoded
+                    "referer", "referrer", "http-referrer", "http-referer" -> referrer = decoded
+                    "origin", "http-origin" -> origin = decoded
+                }
+            }
+        }
+        val headers = StreamRequestHeaders(
+            userAgent = userAgent,
+            referrer = referrer,
+            origin = origin
+        ).takeUnless { it.isEmpty() }
+        return cleanUrl to headers
+    }
+
     fun isKnownDeadOrWeakStream(url: String): Boolean {
         val lower = url.trim().lowercase()
         if (lower.isEmpty()) return true
-        return deadOrWeakStreamFragments.any { it in lower }
+        if (deadOrWeakStreamFragments.any { it in lower }) return true
+        val pathOnly = lower.substringBefore('?').substringBefore('|')
+        return pathOnly.endsWith(".mp3") ||
+            pathOnly.endsWith(".aac") ||
+            pathOnly.endsWith(".ogg") ||
+            pathOnly.endsWith(".flac") ||
+            pathOnly.endsWith(".pls")
     }
 
     fun isRawIpOrCustomPort(url: String): Boolean {
@@ -244,24 +289,41 @@ object StreamResilienceEngine {
         if (packedFallback.isNullOrBlank()) return emptyList()
         return packedFallback
             .split(MIRROR_DELIMITER, "\n", " ; ")
-            .map { it.trim() }
-            .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+            .mapNotNull { raw ->
+                val (clean, pipeHeaders) = parsePipeStreamHeadersAndCleanUrl(raw)
+                if (!clean.startsWith("http://", ignoreCase = true) &&
+                    !clean.startsWith("https://", ignoreCase = true)
+                ) {
+                    return@mapNotNull null
+                }
+                if (pipeHeaders != null) {
+                    registerStreamHeaders(clean, pipeHeaders)
+                }
+                clean
+            }
             .distinct()
     }
 
     fun mergeBackupUrls(primaryUrl: String, existingFallback: String?, additionalUrls: List<String>): String? {
-        val primaryNorm = ChannelDeduplicator.normalizeStreamUrl(primaryUrl)
+        val (cleanPrimary, primaryPipeHeaders) = parsePipeStreamHeadersAndCleanUrl(primaryUrl)
+        if (primaryPipeHeaders != null) {
+            registerStreamHeaders(cleanPrimary, primaryPipeHeaders)
+        }
+        val primaryNorm = ChannelDeduplicator.normalizeStreamUrl(cleanPrimary)
         val seenNorms = HashSet<String>().apply {
             if (primaryNorm.isNotEmpty()) add(primaryNorm)
         }
         val merged = mutableListOf<String>()
         val allCandidates = parseMirrorUrls(existingFallback) + additionalUrls
         for (raw in allCandidates) {
-            val trimmed = raw.trim()
+            val (trimmed, pipeHeaders) = parsePipeStreamHeadersAndCleanUrl(raw)
             if (!trimmed.startsWith("http://", ignoreCase = true) &&
                 !trimmed.startsWith("https://", ignoreCase = true)
             ) {
                 continue
+            }
+            if (pipeHeaders != null) {
+                registerStreamHeaders(trimmed, pipeHeaders)
             }
             val norm = ChannelDeduplicator.normalizeStreamUrl(trimmed)
             if (norm.isNotEmpty() && seenNorms.add(norm)) {
@@ -512,8 +574,8 @@ object StreamResilienceEngine {
             DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)
                 .setKeepPostFor302Redirects(true)
-                .setConnectTimeoutMs(4_500)
-                .setReadTimeoutMs(6_500)
+                .setConnectTimeoutMs(6_000)
+                .setReadTimeoutMs(8_500)
                 .setUserAgent(ua)
                 .setDefaultRequestProperties(props)
                 .createDataSource()
@@ -596,11 +658,11 @@ object StreamResilienceEngine {
         if (isChannel) {
             builder.setLiveConfiguration(
                 MediaItem.LiveConfiguration.Builder()
-                    .setTargetOffsetMs(7_000L)
-                    .setMinOffsetMs(3_500L)
-                    .setMaxOffsetMs(22_000L)
+                    .setTargetOffsetMs(10_000L)
+                    .setMinOffsetMs(4_000L)
+                    .setMaxOffsetMs(26_000L)
                     .setMinPlaybackSpeed(0.97f)
-                    .setMaxPlaybackSpeed(1.04f)
+                    .setMaxPlaybackSpeed(1.03f)
                     .build()
             )
         }

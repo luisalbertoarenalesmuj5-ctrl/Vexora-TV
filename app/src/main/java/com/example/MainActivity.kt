@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -232,10 +233,32 @@ class MainActivity : ComponentActivity() {
         applyImmersiveStatusBar()
     }
 
+    override fun onPause() {
+        releaseWindowBrightnessToSystem()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        releaseWindowBrightnessToSystem()
+        super.onStop()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyImmersiveStatusBar()
+        } else {
+            releaseWindowBrightnessToSystem()
+        }
+    }
+
+    private fun releaseWindowBrightnessToSystem() {
+        runCatching {
+            val attrs = window.attributes
+            if (attrs.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+                attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                window.attributes = attrs
+            }
         }
     }
 

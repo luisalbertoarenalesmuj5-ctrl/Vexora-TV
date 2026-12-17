@@ -74,6 +74,9 @@ class M3uPlaylistFetcher {
             "http-user-agent" to attrHttpUaRegex,
             "http-referrer" to attrHttpRefRegex
         )
+        private val resolutionRegex = Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE)
+        private val bandwidthRegex = Regex("""BANDWIDTH=(\d+)""", RegexOption.IGNORE_CASE)
+        private val codecsRegex = Regex("""CODECS="([^"]+)"""", RegexOption.IGNORE_CASE)
     }
 
     suspend fun fetchAndParse(
@@ -154,9 +157,15 @@ class M3uPlaylistFetcher {
         }
     }
 
+    private data class StreamProbeResult(
+        val latencyMs: Long,
+        val maxHeightPx: Int,
+        val maxBandwidthBps: Long
+    )
+
     /**
      * Proves active HTTP 200 HLS/video readiness across candidate streams using a bounded low-RAM pool,
-     * pruning dead, 403/404, or slow (>2s) streams and returning survivors ranked by lowest latency and HD quality.
+     * pruning dead, 403/404, non-video, or slow (>2s) streams and returning survivors ranked by HD quality and low latency.
      */
     suspend fun filterVerifiedStrongSignals(
         channels: List<CustomChannelEntity>,
@@ -180,8 +189,8 @@ class M3uPlaylistFetcher {
             orderedCandidates.map { channel ->
                 async(Dispatchers.IO) {
                     probeSemaphore.withPermit {
-                        probeStreamLatencyMs(channel.streamUrl)?.let { latencyMs ->
-                            channel to latencyMs
+                        probeStreamQualityAndLatency(channel.streamUrl)?.let { result ->
+                            channel to result
                         }
                     }
                 }
@@ -191,7 +200,11 @@ class M3uPlaylistFetcher {
         val aliveRanked = probeResults
             .filterNotNull()
             .sortedWith(
-                compareBy<Pair<CustomChannelEntity, Long>> { it.second }
+                compareByDescending<Pair<CustomChannelEntity, StreamProbeResult>> { it.second.maxHeightPx >= 720 }
+                    .thenByDescending { it.second.maxHeightPx >= 1080 }
+                    .thenByDescending { it.first.streamUrl.startsWith("https://", ignoreCase = true) }
+                    .thenBy { it.second.latencyMs }
+                    .thenByDescending { it.second.maxBandwidthBps }
                     .thenByDescending { !it.first.logoUrl.isNullOrBlank() }
             )
             .map { it.first }
@@ -205,7 +218,7 @@ class M3uPlaylistFetcher {
         }
     }
 
-    private fun probeStreamLatencyMs(streamUrl: String): Long? {
+    private fun probeStreamQualityAndLatency(streamUrl: String): StreamProbeResult? {
         val clean = streamUrl.trim()
         if (clean.isEmpty()) return null
         val startNs = System.nanoTime()
@@ -220,15 +233,47 @@ class M3uPlaylistFetcher {
 
             probeClient.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
+                val contentType = resp.header("Content-Type").orEmpty().lowercase()
+                if ("text/html" in contentType || contentType.startsWith("audio/")) {
+                    return@use null
+                }
                 val body = resp.body ?: return@use null
                 val source = body.source()
-                source.request(1_536L)
-                val preview = source.buffer.clone().readUtf8(minOf(source.buffer.size, 1_536L))
-                val isValidStream = "#EXTM3U" in preview ||
-                    "#EXT-X-" in preview ||
-                    clean.lowercase().endsWith(".mp4")
-                if (!isValidStream) return@use null
-                ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+                source.request(4_096L)
+                val preview = source.buffer.clone().readUtf8(minOf(source.buffer.size, 4_096L))
+                val lowerPreview = preview.lowercase()
+                if ("<html" in lowerPreview || "<!doctype" in lowerPreview) {
+                    return@use null
+                }
+                val isHls = "#EXTM3U" in preview || "#EXT-X-" in preview
+                val isMp4 = clean.lowercase().substringBefore('?').endsWith(".mp4")
+                if (!isHls && !isMp4) return@use null
+
+                // Reject master playlists that advertise strictly audio-only variants (avoids black-screen TV channels)
+                if ("#EXT-X-STREAM-INF" in preview) {
+                    val hasVideoResolution = resolutionRegex.containsMatchIn(preview)
+                    val codecsMatch = codecsRegex.findAll(preview).map { it.groupValues[1].lowercase() }.toList()
+                    val hasAnyVideoCodec = codecsMatch.isEmpty() || codecsMatch.any {
+                        "avc" in it || "hvc" in it || "hev" in it || "vp9" in it || "av01" in it || "mp4v" in it
+                    }
+                    if (!hasVideoResolution && !hasAnyVideoCodec) {
+                        return@use null
+                    }
+                }
+
+                val maxHeightPx = resolutionRegex.findAll(preview)
+                    .mapNotNull { it.groupValues.getOrNull(1)?.toIntOrNull() }
+                    .maxOrNull() ?: 0
+                val maxBandwidthBps = bandwidthRegex.findAll(preview)
+                    .mapNotNull { it.groupValues.getOrNull(1)?.toLongOrNull() }
+                    .maxOrNull() ?: 0L
+
+                val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+                StreamProbeResult(
+                    latencyMs = latencyMs,
+                    maxHeightPx = maxHeightPx,
+                    maxBandwidthBps = maxBandwidthBps
+                )
             }
         }.getOrNull()
     }
@@ -364,17 +409,21 @@ class M3uPlaylistFetcher {
                 }
             } else if (!line.startsWith("#")) {
                 scannedStreams++
-                if (line.startsWith("http://", ignoreCase = true) ||
-                    line.startsWith("https://", ignoreCase = true)
+                val (cleanStreamUrl, pipeHeaders) = StreamResilienceEngine.parsePipeStreamHeadersAndCleanUrl(line)
+                if (cleanStreamUrl.startsWith("http://", ignoreCase = true) ||
+                    cleanStreamUrl.startsWith("https://", ignoreCase = true)
                 ) {
-                    if (pendingUserAgent != null || pendingReferrer != null || pendingOrigin != null) {
+                    val effectiveUa = pipeHeaders?.userAgent ?: pendingUserAgent
+                    val effectiveRef = pipeHeaders?.referrer ?: pendingReferrer
+                    val effectiveOrigin = pipeHeaders?.origin ?: pendingOrigin
+                    if (effectiveUa != null || effectiveRef != null || effectiveOrigin != null) {
                         val requestHeaders = StreamRequestHeaders(
-                            userAgent = pendingUserAgent,
-                            referrer = pendingReferrer,
-                            origin = pendingOrigin
+                            userAgent = effectiveUa,
+                            referrer = effectiveRef,
+                            origin = effectiveOrigin
                         )
                         if (!requestHeaders.isEmpty()) {
-                            StreamResilienceEngine.registerStreamHeaders(line, requestHeaders)
+                            StreamResilienceEngine.registerStreamHeaders(cleanStreamUrl, requestHeaders)
                         }
                     }
                     val rawName = pendingName.orEmpty()
@@ -383,18 +432,18 @@ class M3uPlaylistFetcher {
                         rawName.contains("[Offline]", ignoreCase = true) ||
                         rawName.contains("[Dead]", ignoreCase = true)
                     val isNonHttpsOrRawIp = if (requireHttpsSignals) {
-                        !line.startsWith("https://", ignoreCase = true)
+                        !cleanStreamUrl.startsWith("https://", ignoreCase = true)
                     } else if (skipWeakSignals) {
-                        line.startsWith("http://", ignoreCase = true) && StreamResilienceEngine.isRawIpOrCustomPort(line)
+                        cleanStreamUrl.startsWith("http://", ignoreCase = true) && StreamResilienceEngine.isRawIpOrCustomPort(cleanStreamUrl)
                     } else {
                         false
                     }
-                    val isKnownDead = skipWeakSignals && StreamResilienceEngine.isKnownDeadOrWeakStream(line)
-                    val hasUnresolvedMacros = "[DEVICE_ID]" in line ||
-                        "[IP]" in line ||
-                        "[UA]" in line ||
-                        "[APP_BUNDLE]" in line
-                    val normalizedUrl = ChannelDeduplicator.normalizeStreamUrl(line)
+                    val isKnownDead = skipWeakSignals && StreamResilienceEngine.isKnownDeadOrWeakStream(cleanStreamUrl)
+                    val hasUnresolvedMacros = "[DEVICE_ID]" in cleanStreamUrl ||
+                        "[IP]" in cleanStreamUrl ||
+                        "[UA]" in cleanStreamUrl ||
+                        "[APP_BUNDLE]" in cleanStreamUrl
+                    val normalizedUrl = ChannelDeduplicator.normalizeStreamUrl(cleanStreamUrl)
                     val channelNum = (600 + prioritized.size + secondary.size + 1).toString()
                     val cleanName = ChannelDeduplicator.cleanDisplayName(
                         pendingName ?: "Canal $channelNum"
@@ -428,7 +477,7 @@ class M3uPlaylistFetcher {
                                 categoryName = category.name,
                                 country = resolvedCountry,
                                 language = groupLanguage ?: "Multilingüe / Español",
-                                streamUrl = line,
+                                streamUrl = cleanStreamUrl,
                                 logoUrl = pendingLogo?.takeIf { it.startsWith("https://", ignoreCase = true) }
                                     ?: pendingLogo?.takeIf { !skipWeakSignals && it.startsWith("http") }
                             )
@@ -530,7 +579,7 @@ class M3uPlaylistFetcher {
                         } else if (!ChannelDeduplicator.isGenericPlaceholderName(canonicalName)) {
                             // Retain alternate stream quality / mirror URL inside same playlist!
                             seenUrls.add(normalizedUrl)
-                            extraMirrors.getOrPut(canonicalName) { mutableListOf() }.add(line)
+                            extraMirrors.getOrPut(canonicalName) { mutableListOf() }.add(cleanStreamUrl)
                         }
                     }
                 }

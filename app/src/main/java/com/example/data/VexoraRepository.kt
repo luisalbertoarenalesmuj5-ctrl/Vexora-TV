@@ -753,10 +753,10 @@ class VexoraRepository(
                                 playlistId = "pub_${spec.feedKey}",
                                 url = spec.url,
                                 maxChannels = spec.maxChannels,
-                                skipGeoBlocked = false,
+                                skipGeoBlocked = true,
                                 prioritizeSports = spec.prioritizeSports,
                                 prioritizeCategory = spec.prioritizeCategory,
-                                skipWeakSignals = false,
+                                skipWeakSignals = true,
                                 requireHttpsSignals = false,
                                 preferredGroups = spec.preferredGroups
                             ).getOrNull()
@@ -772,15 +772,21 @@ class VexoraRepository(
                         val verified = fetcher.filterVerifiedStrongSignals(
                             channels = parsed.channels,
                             maxKeep = spec.maxChannels,
-                            maxCandidatesToProbe = minOf(maxOf(spec.maxChannels + 20, 60), 90)
+                            maxCandidatesToProbe = minOf(maxOf(spec.maxChannels + 20, 80), 110)
                         )
-                        if (verified.isNotEmpty()) verified else parsed.channels
+                        if (verified.isNotEmpty()) {
+                            verified
+                        } else {
+                            parsed.channels
+                                .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                        }
                     } else if (parsed.channels.size > spec.maxChannels) {
                         parsed.channels
                             .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                             .take(spec.maxChannels)
                     } else {
                         parsed.channels
+                            .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                     }
                     spec to parsed.copy(channels = sortedChannels)
                 }
@@ -918,10 +924,10 @@ class VexoraRepository(
             playlistId = "pub_$feedKey",
             url = url,
             maxChannels = maxChannels,
-            skipGeoBlocked = false,
+            skipGeoBlocked = true,
             prioritizeSports = prioritizeSports,
             prioritizeCategory = prioritizeCategory,
-            skipWeakSignals = false,
+            skipWeakSignals = true,
             requireHttpsSignals = false,
             preferredGroups = preferredGroups
         ).mapCatching { parsedOutput ->
@@ -929,9 +935,14 @@ class VexoraRepository(
                 val verified = fetcher.filterVerifiedStrongSignals(
                     channels = parsedOutput.channels,
                     maxKeep = maxChannels,
-                    maxCandidatesToProbe = minOf(maxOf(maxChannels + 20, 60), 90)
+                    maxCandidatesToProbe = minOf(maxOf(maxChannels + 20, 80), 110)
                 )
-                if (verified.isNotEmpty()) verified else parsedOutput.channels
+                if (verified.isNotEmpty()) {
+                    verified
+                } else {
+                    parsedOutput.channels
+                        .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                }
             } else {
                 parsedOutput.channels
                     .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
@@ -1020,9 +1031,9 @@ class VexoraRepository(
                 playlistId = "country_${country.code}",
                 url = channelsUrl,
                 maxChannels = 1_500,
-                skipGeoBlocked = false,
+                skipGeoBlocked = true,
                 prioritizeSports = true,
-                skipWeakSignals = false,
+                skipWeakSignals = true,
                 requireHttpsSignals = false
             ).onSuccess { parsedOutput ->
                 if (parsedOutput.extraMirrorsByCanonicalName.isNotEmpty()) {
@@ -1240,9 +1251,9 @@ class VexoraRepository(
             playlistId = playlistId,
             url = cleanUrl,
             maxChannels = maxLimit,
-            skipGeoBlocked = false,
+            skipGeoBlocked = true,
             prioritizeSports = true,
-            skipWeakSignals = false,
+            skipWeakSignals = true,
             requireHttpsSignals = false,
             preferredGroups = if (cleanUrl == CatalogDataSource.ACIPTV_TESTCHANNEL_M3U_URL) {
                 setOf("Spanish", "Portuguese", "Undefined", "English")
@@ -1250,7 +1261,18 @@ class VexoraRepository(
                 emptySet()
             }
         ).mapCatching { parsedOutput ->
-            val parsedChannels = parsedOutput.channels
+            val probedChannels = if (parsedOutput.channels.isNotEmpty()) {
+                val verified = fetcher.filterVerifiedStrongSignals(
+                    channels = parsedOutput.channels,
+                    maxKeep = maxLimit,
+                    maxCandidatesToProbe = 90
+                )
+                if (verified.isNotEmpty()) verified else parsedOutput.channels
+            } else {
+                parsedOutput.channels
+            }
+            val parsedChannels = probedChannels
+                .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
             val existingPreloaded = preloadedPublicChannelsFlow.value
             val expectedCap = CatalogDataSource.curatedChannels.size + existingPreloaded.size
             val existingIds = HashSet<String>(expectedCap)

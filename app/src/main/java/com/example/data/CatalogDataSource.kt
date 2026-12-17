@@ -92,20 +92,20 @@ object CatalogDataSource {
     private val aciptvPreferredGroups = setOf("Spanish", "Portuguese", "Undefined", "English")
 
     val allPublicIptvFeeds: List<VexoraRepository.PublicFeedBatchItem> = listOf(
-        // 1. User-requested & Guatemala/Spain priority feeds
+        // 1. User-requested Sports & Priority live feeds (verified HD signals first)
+        VexoraRepository.PublicFeedBatchItem("sports", PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial • HD", 5_000, prioritizeSports = true, verifySignalStrength = true),
         VexoraRepository.PublicFeedBatchItem("aciptv", ACIPTV_TESTCHANNEL_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español / Portugués / HD", 15_000, prioritizeSports = true, preferredGroups = aciptvPreferredGroups),
-        VexoraRepository.PublicFeedBatchItem("sports", PUBLIC_SPORTS_M3U_URL, ChannelCategory.SPORTS, "Deportes Mundial • HD", 5_000, prioritizeSports = true),
         VexoraRepository.PublicFeedBatchItem("br", PUBLIC_BRAZIL_M3U_URL, ChannelCategory.ENTERTAINMENT, "Portugués • Brasil", 5_000, prioritizeSports = true, forcedCountryCode = "br", forcedCountryLabel = "Brasil"),
         VexoraRepository.PublicFeedBatchItem("por", PUBLIC_PORTUGUESE_M3U_URL, ChannelCategory.ENTERTAINMENT, "Portugués", 5_000, prioritizeSports = true),
-        VexoraRepository.PublicFeedBatchItem("gt", PUBLIC_GUATEMALA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Guatemala", 2_000, prioritizeSports = true, forcedCountryCode = "gt", forcedCountryLabel = "Guatemala"),
-        VexoraRepository.PublicFeedBatchItem("free_tv_es", FREE_TV_SPAIN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV España • HD", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-        VexoraRepository.PublicFeedBatchItem("tdt_es", TDT_CHANNELS_SPAIN_M3U8_URL, ChannelCategory.ENTERTAINMENT, "TDT España • HD", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
-        VexoraRepository.PublicFeedBatchItem("es_iptv", PUBLIC_SPAIN_M3U_URL, ChannelCategory.SPORTS, "España • IPTV ORG", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España"),
+        VexoraRepository.PublicFeedBatchItem("gt", PUBLIC_GUATEMALA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • Guatemala", 2_000, prioritizeSports = true, forcedCountryCode = "gt", forcedCountryLabel = "Guatemala", verifySignalStrength = true),
+        VexoraRepository.PublicFeedBatchItem("free_tv_es", FREE_TV_SPAIN_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV España • HD", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España", verifySignalStrength = true),
+        VexoraRepository.PublicFeedBatchItem("tdt_es", TDT_CHANNELS_SPAIN_M3U8_URL, ChannelCategory.ENTERTAINMENT, "TDT España • HD", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España", verifySignalStrength = true),
+        VexoraRepository.PublicFeedBatchItem("es_iptv", PUBLIC_SPAIN_M3U_URL, ChannelCategory.SPORTS, "España • IPTV ORG", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España", verifySignalStrength = true),
 
         // 2. Americas, LATAM, USA & Canada
-        VexoraRepository.PublicFeedBatchItem("us_iptv", PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 5_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
-        VexoraRepository.PublicFeedBatchItem("free_tv_usa", FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 2_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
-        VexoraRepository.PublicFeedBatchItem("spa", PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 5_000, prioritizeSports = true),
+        VexoraRepository.PublicFeedBatchItem("us_iptv", PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 5_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos", verifySignalStrength = true),
+        VexoraRepository.PublicFeedBatchItem("free_tv_usa", FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 2_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos", verifySignalStrength = true),
+        VexoraRepository.PublicFeedBatchItem("spa", PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 5_000, prioritizeSports = true, verifySignalStrength = true),
         VexoraRepository.PublicFeedBatchItem("mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español • México", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "mx", forcedCountryLabel = "México"),
         VexoraRepository.PublicFeedBatchItem("ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español • Argentina", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "ar", forcedCountryLabel = "Argentina"),
         VexoraRepository.PublicFeedBatchItem("co", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.SPORTS, "Español • Colombia", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "co", forcedCountryLabel = "Colombia"),

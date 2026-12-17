@@ -313,5 +313,19 @@ class StreamResilienceEngineTest {
         assertTrue(StreamResilienceEngine.isKnownDeadOrWeakStream("http://stream.oursnetworktv.com/live/gt.m3u8"))
         org.junit.Assert.assertFalse(StreamResilienceEngine.isKnownDeadOrWeakStream("https://d1jzu95oc8fgt3.cloudfront.net/FOX_Sports.m3u8"))
         org.junit.Assert.assertFalse(StreamResilienceEngine.isKnownDeadOrWeakStream("https://jmp2.uk/plu-5f32d2db0af67400077f29c4.m3u8"))
+        assertTrue(StreamResilienceEngine.isKnownDeadOrWeakStream("https://radio.example.com/live.mp3"))
+    }
+
+    @Test
+    fun pipeHeadersInUrlsAndMirrors_stripSuffixAndRegisterRequestHeaders() {
+        StreamResilienceEngine.clearStreamHeadersForTesting()
+        val rawMirror = "https://cdn-es.example.com/live/hd.m3u8|User-Agent=CustomPlayer/4.0&Referer=https://origin.example.com/&Origin=https://origin.example.com"
+        val mirrors = StreamResilienceEngine.parseMirrorUrls(rawMirror)
+        assertEquals(listOf("https://cdn-es.example.com/live/hd.m3u8"), mirrors)
+        val headers = StreamResilienceEngine.resolveHeadersForUrl("https://cdn-es.example.com/live/hd.m3u8")
+        assertEquals("CustomPlayer/4.0", headers?.userAgent)
+        assertEquals("https://origin.example.com/", headers?.referrer)
+        assertEquals("https://origin.example.com", headers?.origin)
+        StreamResilienceEngine.clearStreamHeadersForTesting()
     }
 }

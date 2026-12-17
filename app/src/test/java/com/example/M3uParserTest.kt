@@ -711,4 +711,35 @@ class M3uParserTest {
         val ordered = com.example.data.VexoraNetworkTuning.orderAddressesIpv4First(listOf(v6, v4, v6b, v4b))
         assertEquals(listOf(v4, v4b, v6, v6b), ordered)
     }
+
+    @Test
+    fun sportsM3uFeed_isPrioritizedFirstWithVerificationAndAudioOnlyStreamsAreFiltered() {
+        val firstFeed = CatalogDataSource.allPublicIptvFeeds.first()
+        assertEquals("https://iptv-org.github.io/iptv/categories/sports.m3u", firstFeed.url)
+        assertTrue(firstFeed.verifySignalStrength)
+
+        com.example.data.StreamResilienceEngine.clearStreamHeadersForTesting()
+        val m3uSample = """
+            #EXTM3U
+            #EXTINF:-1 group-title="Sports",Sports Radio Audio Only
+            https://radio.example.com/stream.mp3
+            #EXTINF:-1 tvg-id="FoxSportsHD.us" group-title="Sports",Sports HD Stream
+            https://cdn-sports.example.com/live/master.m3u8|User-Agent=VexoraSport/3.0&Referer=https%3A%2F%2Fsports.example.com%2F
+        """.trimIndent()
+
+        val parsed = M3uPlaylistFetcher().parseM3uContent(
+            playlistId = "pub_sports",
+            content = m3uSample,
+            maxChannels = 10,
+            skipGeoBlocked = true,
+            prioritizeSports = true,
+            skipWeakSignals = true
+        )
+        assertEquals(1, parsed.size)
+        assertEquals("https://cdn-sports.example.com/live/master.m3u8", parsed[0].streamUrl)
+        val headers = com.example.data.StreamResilienceEngine.resolveHeadersForUrl(parsed[0].streamUrl)
+        assertEquals("VexoraSport/3.0", headers?.userAgent)
+        assertEquals("https://sports.example.com/", headers?.referrer)
+        com.example.data.StreamResilienceEngine.clearStreamHeadersForTesting()
+    }
 }

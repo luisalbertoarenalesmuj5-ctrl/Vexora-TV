@@ -12,6 +12,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -119,6 +120,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,6 +133,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -139,9 +142,12 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.R
@@ -268,6 +274,9 @@ fun VideoPlayerScreen(
     var hasRenderedFirstFrame by remember(streamUrl, currentItemId, candidateIndex, reloadNonce) {
         mutableStateOf(false)
     }
+    var hasRenderableVideoTrack by remember(streamUrl, currentItemId, candidateIndex, reloadNonce) {
+        mutableStateOf(true)
+    }
     var pendingSeekPositionMs by remember(currentItemId) {
         mutableLongStateOf(if (!isChannel) initialPositionMs.coerceAtLeast(0L) else 0L)
     }
@@ -303,11 +312,10 @@ fun VideoPlayerScreen(
     val maxVolume = remember(audioManager) {
         audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
     }
-    val initialWindowBrightness = remember(activity) {
-        activity?.window?.attributes?.screenBrightness ?: -1f
-    }
+    val windowInfo = LocalWindowInfo.current
     var volumeLevel by remember { mutableFloatStateOf(2.0f) }
     var brightnessFraction by remember { mutableFloatStateOf(1.0f) }
+    var customBrightnessOverride by remember { mutableStateOf(false) }
     var audioSessionId by remember { mutableIntStateOf(0) }
     var loudnessEnhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
     var gestureHudMode by remember { mutableStateOf<String?>(null) }
@@ -315,9 +323,24 @@ fun VideoPlayerScreen(
     var playerContainerWidthPx by remember { mutableIntStateOf(0) }
     var playerContainerHeightPx by remember { mutableIntStateOf(0) }
 
+    fun resetSystemBrightness() {
+        customBrightnessOverride = false
+        val win = activity?.window
+        if (win != null) {
+            runCatching {
+                val attrs = win.attributes
+                if (attrs.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+                    attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    win.attributes = attrs
+                }
+            }
+        }
+    }
+
     fun applyBrightness(target: Float) {
         val clamped = target.coerceIn(0.05f, 1f)
         brightnessFraction = clamped
+        customBrightnessOverride = true
         val win = activity?.window
         if (win != null) {
             runCatching {
@@ -339,20 +362,30 @@ fun VideoPlayerScreen(
     }
 
     LaunchedEffect(Unit) {
-        applyBrightness(1.0f)
+        // Keep system brightness unlocked (BRIGHTNESS_OVERRIDE_NONE) until the user drags/taps in-player brightness
+        resetSystemBrightness()
         applyVolume(2.0f)
     }
 
-    DisposableEffect(activity) {
-        onDispose {
-            val win = activity?.window
-            if (win != null) {
-                runCatching {
-                    val attrs = win.attributes
-                    attrs.screenBrightness = initialWindowBrightness
-                    win.attributes = attrs
-                }
+    var wasWindowFocused by remember { mutableStateOf(windowInfo.isWindowFocused) }
+    LaunchedEffect(windowInfo.isWindowFocused) {
+        val focused = windowInfo.isWindowFocused
+        if (wasWindowFocused && !focused) {
+            resetSystemBrightness()
+        }
+        wasWindowFocused = focused
+    }
+
+    DisposableEffect(activity, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                resetSystemBrightness()
             }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            resetSystemBrightness()
         }
     }
 
@@ -421,23 +454,39 @@ fun VideoPlayerScreen(
             .setLoadErrorHandlingPolicy(StreamResilienceEngine.createLoadErrorHandlingPolicy())
 
         val isLowRam = StreamResilienceEngine.isLowRamDevice(context)
-        val trackSelector = DefaultTrackSelector(context).apply {
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+        val bandwidthMeter = DefaultBandwidthMeter.Builder(context)
+            .setInitialBitrateEstimate(4_500_000L)
+            .build()
+        val trackSelectionFactory = AdaptiveTrackSelection.Factory(
+            1_200,
+            8_000,
+            10_000,
+            0.85f
+        )
+        val trackSelector = DefaultTrackSelector(context, trackSelectionFactory).apply {
             parameters = buildUponParameters()
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true)
-                .setExceedRendererCapabilitiesIfNecessary(!isLowRam)
+                .setExceedRendererCapabilitiesIfNecessary(false)
+                .setViewportSizeToPhysicalDisplaySize(context, true)
                 .apply {
                     if (isLowRam) {
+                        setPreferredVideoMimeTypes(MimeTypes.VIDEO_H264)
                         setMaxVideoSize(1280, 720)
                         setMaxVideoBitrate(3_500_000)
+                    } else {
+                        setPreferredVideoMimeTypes(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265)
                     }
                 }
                 .build()
         }
 
-        ExoPlayer.Builder(context)
+        ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
+            .setBandwidthMeter(bandwidthMeter)
             .setLoadControl(StreamResilienceEngine.createLiveTvLoadControl(isChannel, isLowRam))
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(StreamResilienceEngine.createPlayerAudioAttributes(), true)
@@ -550,9 +599,12 @@ fun VideoPlayerScreen(
             val builder = exoPlayer.trackSelectionParameters.buildUpon()
             if (selectedQuality == StreamQualityPreset.AUTO_PRO) {
                 builder.clearVideoSizeConstraints()
+                    .setViewportSizeToPhysicalDisplaySize(context, true)
+                    .setForceHighestSupportedBitrate(false)
                     .setMaxVideoBitrate(Int.MAX_VALUE)
             } else {
                 builder.setMaxVideoSize(selectedQuality.maxWidth, selectedQuality.maxHeight)
+                    .setForceHighestSupportedBitrate(selectedQuality == StreamQualityPreset.HD_1080)
                     .setMaxVideoBitrate(selectedQuality.maxBitrate)
             }
             exoPlayer.trackSelectionParameters = builder.build()
@@ -603,6 +655,7 @@ fun VideoPlayerScreen(
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 hasRenderedFirstFrame = true
+                hasRenderableVideoTrack = true
                 isBuffering = false
                 isRecoveringSignal = false
             }
@@ -610,10 +663,21 @@ fun VideoPlayerScreen(
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     hasRenderedFirstFrame = true
+                    hasRenderableVideoTrack = true
                 }
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                val videoGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+                val hasSupportedVideo = videoGroups.any { group ->
+                    (0 until group.length).any { idx -> group.isTrackSupported(idx) || group.isTrackSelected(idx) }
+                }
+                val hasAudioGroups = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }
+                if (videoGroups.isNotEmpty()) {
+                    hasRenderableVideoTrack = hasSupportedVideo
+                } else if (hasAudioGroups) {
+                    hasRenderableVideoTrack = false
+                }
                 val parsed = extractAudioTracks(tracks)
                 audioTracks = parsed
                 subtitleTracks = extractSubtitleTracks(tracks)
@@ -752,20 +816,38 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Unified Live TV & VOD Frame Freeze / Buffering Watchdog
+    // Unified Live TV & VOD Frame Freeze / Black-Screen / Buffering Watchdog
     LaunchedEffect(activeCandidate, reloadNonce, isChannel, currentItemId) {
         var lastObservedPosMs = -1L
         var stalledSeconds = 0
+        var blackScreenSeconds = 0
         while (true) {
             delay(1_000L)
             val posMs = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
             val playerPlaying = runCatching { exoPlayer.isPlaying }.getOrDefault(false)
             val playbackState = runCatching { exoPlayer.playbackState }.getOrDefault(Player.STATE_IDLE)
             if (!userPaused && errorMessage == null && !isScrubbing && playbackState != Player.STATE_ENDED) {
+                val hasNetwork = StreamResilienceEngine.hasNetworkConnection(context)
+                val blackScreenNoVideo = isChannel &&
+                    !hasRenderedFirstFrame &&
+                    (playbackState == Player.STATE_READY || !hasRenderableVideoTrack)
+                if (blackScreenNoVideo) {
+                    blackScreenSeconds++
+                    if (hasNetwork && ((!hasRenderableVideoTrack && blackScreenSeconds >= 2) || blackScreenSeconds >= 4)) {
+                        blackScreenSeconds = 0
+                        stalledSeconds = 0
+                        recoveryHint = "Sin imagen • Buscando señal HD…"
+                        switchToNextCandidateOrReload()
+                        lastObservedPosMs = posMs
+                        continue
+                    }
+                } else {
+                    blackScreenSeconds = 0
+                }
+
                 val frameFrozen = isBuffering || !playerPlaying || (lastObservedPosMs >= 0L && posMs == lastObservedPosMs)
                 if (frameFrozen) {
                     stalledSeconds++
-                    val hasNetwork = StreamResilienceEngine.hasNetworkConnection(context)
                     if (isChannel) {
                         if (stalledSeconds == 2 && hasNetwork) {
                             runCatching { exoPlayer.seekToDefaultPosition() }
@@ -810,6 +892,7 @@ fun VideoPlayerScreen(
                 }
             } else {
                 stalledSeconds = 0
+                blackScreenSeconds = 0
             }
             lastObservedPosMs = posMs
         }
@@ -1060,6 +1143,7 @@ fun VideoPlayerScreen(
                         subtitleView?.visibility = android.view.View.VISIBLE
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }).apply {
+                        setKeepContentOnPlayerReset(true)
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -2507,11 +2591,27 @@ fun VideoPlayerScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Icon(Icons.Filled.Brightness6, contentDescription = null, tint = VexoraAmber, modifier = Modifier.size(18.dp))
-                                        Text("Brillo ($brightPct%)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                        Text(
+                                            text = if (customBrightnessOverride) "Brillo ($brightPct%)" else "Brillo (Sistema)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = TextPrimary
+                                        )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FilterChip(
+                                            selected = !customBrightnessOverride,
+                                            onClick = { resetSystemBrightness() },
+                                            label = { Text("Sistema") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = VexoraCyan,
+                                                selectedLabelColor = ObsidianBg,
+                                                containerColor = ObsidianSurfaceElevated,
+                                                labelColor = TextSecondary
+                                            ),
+                                            modifier = Modifier.testTag("player_brightness_system_chip")
+                                        )
                                         listOf(0.5f to "50%", 1.0f to "100%").forEach { (preset, label) ->
-                                            val active = kotlin.math.abs(brightnessFraction - preset) < 0.04f
+                                            val active = customBrightnessOverride && kotlin.math.abs(brightnessFraction - preset) < 0.04f
                                             FilterChip(
                                                 selected = active,
                                                 onClick = { applyBrightness(preset) },

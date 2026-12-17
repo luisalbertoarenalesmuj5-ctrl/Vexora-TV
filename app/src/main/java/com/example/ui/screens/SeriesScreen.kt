@@ -255,6 +255,7 @@ fun SeriesScreen(
 
         val catalogHeaderSection: @Composable (Modifier) -> Unit = { mod ->
             BoxWithConstraints(modifier = mod.fillMaxWidth()) {
+                val isUltraCompact = maxWidth < 400.dp
                 val isCompactHeader = maxWidth < 520.dp
                 val totalEps = remember(displayedSeries) {
                     displayedSeries.sumOf { it.episodes.size }
@@ -262,19 +263,25 @@ fun SeriesScreen(
                 val headerTitle: @Composable (Modifier) -> Unit = { titleMod ->
                     Column(modifier = titleMod) {
                         Text(
-                            text = "Catálogo de Series (${displayedSeries.size})",
+                            text = if (isUltraCompact) {
+                                "Series (${displayedSeries.size}) • $totalEps ep."
+                            } else {
+                                "Catálogo de Series (${displayedSeries.size})"
+                            },
                             style = if (isCompactHeader) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium,
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "$totalEps episodios por temporada • Maratones HD",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (!isUltraCompact) {
+                            Text(
+                                text = "$totalEps episodios por temporada • Maratones HD",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
                 val headerChips: @Composable () -> Unit = {

@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -15,6 +16,7 @@ import com.example.ui.startup.StartupCatalogBackend
 import com.example.ui.startup.StartupLocalSnapshot
 import com.example.ui.startup.StartupMediaOutcome
 import com.example.ui.startup.VexoraStartupCoordinator
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -137,6 +139,10 @@ class VexoraHorizontalLayoutTest {
         composeRule.onNodeWithTag("hero_play_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("video_player_screen").assertIsDisplayed()
+        assertEquals(
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
+            composeRule.activity.window.attributes.screenBrightness
+        )
         composeRule.onNodeWithTag("player_onscreen_brightness_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("player_onscreen_volume_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("player_brightness_max_button").assertTextContains("100%")
@@ -148,11 +154,46 @@ class VexoraHorizontalLayoutTest {
         composeRule.onNodeWithTag("player_volume_max_button").assertTextContains("200%")
         composeRule.onNodeWithTag("player_brightness_max_button").performClick()
         composeRule.waitForIdle()
+        assertEquals(1.0f, composeRule.activity.window.attributes.screenBrightness)
+        composeRule.runOnUiThread {
+            composeRule.activity.onWindowFocusChanged(false)
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
+            composeRule.activity.window.attributes.screenBrightness
+        )
+        composeRule.runOnUiThread {
+            composeRule.activity.onWindowFocusChanged(true)
+        }
+        composeRule.waitForIdle()
+        if (composeRule.onAllNodes(hasTestTag("player_brightness_max_button")).fetchSemanticsNodes().isEmpty()) {
+            composeRule.onNodeWithTag("video_player_screen").performClick()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag("player_brightness_max_button").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("player_lock_button").performClick()
         composeRule.waitForIdle()
+        if (composeRule.onAllNodes(hasTestTag("player_unlock_button")).fetchSemanticsNodes().isEmpty()) {
+            composeRule.onNodeWithTag("video_player_screen").performClick()
+        }
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodes(hasTestTag("player_unlock_button")).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("player_unlock_button").performClick()
         composeRule.waitForIdle()
+        if (composeRule.onAllNodes(hasTestTag("player_back_button")).fetchSemanticsNodes().isEmpty()) {
+            composeRule.onNodeWithTag("video_player_screen").performClick()
+        }
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodes(hasTestTag("player_back_button")).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("player_back_button").performClick()
         composeRule.waitForIdle()
+        assertEquals(
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
+            composeRule.activity.window.attributes.screenBrightness
+        )
     }
 }
