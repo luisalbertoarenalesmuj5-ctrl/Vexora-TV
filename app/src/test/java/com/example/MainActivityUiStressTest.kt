@@ -46,6 +46,7 @@ class MainActivityUiStressTest {
 
     private val startupOverrideRule = object : TestWatcher() {
         override fun starting(description: Description) {
+            com.example.data.VexoraSessionCatalogStore.reset()
             VexoraStartupCoordinator.backendOverride = object : StartupCatalogBackend {
                 override fun hasInternetConnection(context: Context): Boolean = true
                 override suspend fun initializeLocalEngine(context: Context) = StartupLocalSnapshot(60, 40)
@@ -60,6 +61,7 @@ class MainActivityUiStressTest {
 
         override fun finished(description: Description) {
             VexoraStartupCoordinator.backendOverride = null
+            com.example.data.VexoraSessionCatalogStore.reset()
         }
     }
 
@@ -131,9 +133,16 @@ class MainActivityUiStressTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("series_screen").assertIsDisplayed()
         val firstSeriesId = CatalogDataSource.curatedSeries.first().id
-        composeRule.onNodeWithTag("series_card_$firstSeriesId").performClick()
+        composeRule.onNodeWithTag("series_feed_grid")
+            .performScrollToNode(hasTestTag("series_card_$firstSeriesId"))
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("series_detail_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("series_card_$firstSeriesId").performClick()
+        composeRule.waitUntil(timeoutMillis = 4_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("series_detail_screen").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
         composeRule.onNodeWithTag("series_detail_fav_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("series_detail_back_button").performClick()

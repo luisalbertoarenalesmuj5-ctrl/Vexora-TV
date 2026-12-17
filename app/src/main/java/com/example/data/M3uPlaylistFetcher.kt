@@ -175,7 +175,8 @@ class M3uPlaylistFetcher {
         if (channels.isEmpty() || maxKeep <= 0) return@withContext emptyList()
         val orderedCandidates = channels
             .sortedWith(
-                compareByDescending<CustomChannelEntity> { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                compareByDescending<CustomChannelEntity> { !StreamResilienceEngine.isLikelyFastAdSlateUrl(it.streamUrl) }
+                    .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                     .thenByDescending { !it.logoUrl.isNullOrBlank() }
                     .thenByDescending {
                         val n = it.name.lowercase()
@@ -200,7 +201,10 @@ class M3uPlaylistFetcher {
         val aliveRanked = probeResults
             .filterNotNull()
             .sortedWith(
-                compareByDescending<Pair<CustomChannelEntity, StreamProbeResult>> { it.second.maxHeightPx >= 720 }
+                compareByDescending<Pair<CustomChannelEntity, StreamProbeResult>> {
+                    !StreamResilienceEngine.isLikelyFastAdSlateUrl(it.first.streamUrl)
+                }
+                    .thenByDescending { it.second.maxHeightPx >= 720 }
                     .thenByDescending { it.second.maxHeightPx >= 1080 }
                     .thenByDescending { it.first.streamUrl.startsWith("https://", ignoreCase = true) }
                     .thenBy { it.second.latencyMs }

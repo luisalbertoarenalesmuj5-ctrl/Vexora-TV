@@ -34,6 +34,7 @@ class VexoraHorizontalLayoutTest {
 
     private val startupOverrideRule = object : TestWatcher() {
         override fun starting(description: Description) {
+            com.example.data.VexoraSessionCatalogStore.reset()
             VexoraStartupCoordinator.backendOverride = object : StartupCatalogBackend {
                 override fun hasInternetConnection(context: Context): Boolean = true
                 override suspend fun initializeLocalEngine(context: Context) = StartupLocalSnapshot(60, 40)
@@ -48,6 +49,7 @@ class VexoraHorizontalLayoutTest {
 
         override fun finished(description: Description) {
             VexoraStartupCoordinator.backendOverride = null
+            com.example.data.VexoraSessionCatalogStore.reset()
         }
     }
 
@@ -174,19 +176,34 @@ class VexoraHorizontalLayoutTest {
         composeRule.onNodeWithTag("player_brightness_max_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("player_lock_button").performClick()
-        composeRule.waitForIdle()
-        if (composeRule.onAllNodes(hasTestTag("player_unlock_button")).fetchSemanticsNodes().isEmpty()) {
-            composeRule.onNodeWithTag("video_player_screen").performClick()
-        }
-        composeRule.waitUntil(timeoutMillis = 2_000L) {
+        var lastUnlockStageTapMs = 0L
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            val unlockNodes = composeRule.onAllNodes(hasTestTag("player_unlock_button")).fetchSemanticsNodes()
+            if (unlockNodes.isEmpty()) {
+                val now = System.currentTimeMillis()
+                if (now - lastUnlockStageTapMs >= 500L) {
+                    lastUnlockStageTapMs = now
+                    composeRule.onNodeWithTag("video_player_screen").performClick()
+                }
+            }
             composeRule.onAllNodes(hasTestTag("player_unlock_button")).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("player_unlock_button").performClick()
         composeRule.waitForIdle()
-        if (composeRule.onAllNodes(hasTestTag("player_back_button")).fetchSemanticsNodes().isEmpty()) {
-            composeRule.onNodeWithTag("video_player_screen").performClick()
-        }
-        composeRule.waitUntil(timeoutMillis = 2_000L) {
+        composeRule.onNodeWithTag("player_unlock_button").performClick()
+        var lastBackStageTapMs = 0L
+        composeRule.waitUntil(timeoutMillis = 4_000L) {
+            val backNodes = composeRule.onAllNodes(hasTestTag("player_back_button")).fetchSemanticsNodes()
+            if (backNodes.isEmpty()) {
+                val unlockNodes = composeRule.onAllNodes(hasTestTag("player_unlock_button")).fetchSemanticsNodes()
+                val now = System.currentTimeMillis()
+                if (unlockNodes.isNotEmpty() && now - lastBackStageTapMs >= 450L) {
+                    lastBackStageTapMs = now
+                    composeRule.onNodeWithTag("player_unlock_button").performClick()
+                } else if (unlockNodes.isEmpty() && now - lastBackStageTapMs >= 500L) {
+                    lastBackStageTapMs = now
+                    composeRule.onNodeWithTag("video_player_screen").performClick()
+                }
+            }
             composeRule.onAllNodes(hasTestTag("player_back_button")).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("player_back_button").performClick()

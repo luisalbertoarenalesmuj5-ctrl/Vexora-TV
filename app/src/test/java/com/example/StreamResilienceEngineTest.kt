@@ -328,4 +328,41 @@ class StreamResilienceEngineTest {
         assertEquals("https://origin.example.com", headers?.origin)
         StreamResilienceEngine.clearStreamHeadersForTesting()
     }
+
+    @Test
+    fun categoryBackups_prioritizeDirectBroadcastsOverFastAdSlateStreams() {
+        assertTrue(StreamResilienceEngine.isLikelyFastAdSlateUrl("https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8"))
+        assertTrue(StreamResilienceEngine.isLikelyFastAdSlateUrl("https://d1jzu95oc8fgt3.cloudfront.net/FOX_Sports.m3u8"))
+        org.junit.Assert.assertFalse(
+            StreamResilienceEngine.isLikelyFastAdSlateUrl("https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8")
+        )
+        org.junit.Assert.assertFalse(
+            StreamResilienceEngine.isLikelyFastAdSlateUrl("https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8")
+        )
+
+        listOf(ChannelCategory.SPORTS, ChannelCategory.USA_IPTV, ChannelCategory.NEWS, ChannelCategory.ENTERTAINMENT).forEach { cat ->
+            val ch = TvChannel(
+                id = "test_${cat.name}",
+                number = "999",
+                name = "Canal Prueba ${cat.name}",
+                category = cat,
+                country = "Global",
+                language = "Español",
+                streamUrl = "https://primary.example.com/${cat.name}.m3u8",
+                currentProgram = "En vivo"
+            )
+            val backups = StreamResilienceEngine.buildCandidateSignalList(
+                primaryStreamUrl = ch.streamUrl,
+                fallbackStreamUrl = null,
+                allChannels = listOf(ch),
+                currentItemId = ch.id,
+                isChannel = true
+            ).filter { it.tier == SignalTier.CATEGORY_BACKUP }
+            assertTrue("Expected non-empty CATEGORY_BACKUP for $cat", backups.isNotEmpty())
+            assertTrue(
+                "All CATEGORY_BACKUP streams for $cat should be continuous non-slate channels",
+                backups.none { StreamResilienceEngine.isLikelyFastAdSlateUrl(it.url) }
+            )
+        }
+    }
 }

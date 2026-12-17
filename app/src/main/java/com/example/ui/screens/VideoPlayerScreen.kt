@@ -673,8 +673,15 @@ fun VideoPlayerScreen(
                     (0 until group.length).any { idx -> group.isTrackSupported(idx) || group.isTrackSelected(idx) }
                 }
                 val hasAudioGroups = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }
-                if (videoGroups.isNotEmpty()) {
-                    hasRenderableVideoTrack = hasSupportedVideo
+                val hasDecoderVideo = (exoPlayer.videoSize.width > 0 && exoPlayer.videoSize.height > 0) ||
+                    exoPlayer.videoFormat != null
+                if (hasDecoderVideo || (videoGroups.isNotEmpty() && hasSupportedVideo)) {
+                    hasRenderableVideoTrack = true
+                    if (hasDecoderVideo) {
+                        hasRenderedFirstFrame = true
+                    }
+                } else if (videoGroups.isNotEmpty()) {
+                    hasRenderableVideoTrack = false
                 } else if (hasAudioGroups) {
                     hasRenderableVideoTrack = false
                 }
@@ -711,6 +718,12 @@ fun VideoPlayerScreen(
                     if (exoPlayer.audioSessionId > 0) {
                         audioSessionId = exoPlayer.audioSessionId
                     }
+                    val hasDecoderVideo = (exoPlayer.videoSize.width > 0 && exoPlayer.videoSize.height > 0) ||
+                        exoPlayer.videoFormat != null
+                    if (hasDecoderVideo) {
+                        hasRenderedFirstFrame = true
+                        hasRenderableVideoTrack = true
+                    }
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
                     errorMessage = null
                     sameCandidateRetries = 0
@@ -737,7 +750,14 @@ fun VideoPlayerScreen(
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
                 if (playing) {
+                    isBuffering = false
                     isRecoveringSignal = false
+                    val hasDecoderVideo = (exoPlayer.videoSize.width > 0 && exoPlayer.videoSize.height > 0) ||
+                        exoPlayer.videoFormat != null
+                    if (hasDecoderVideo) {
+                        hasRenderedFirstFrame = true
+                        hasRenderableVideoTrack = true
+                    }
                 }
             }
 
@@ -828,12 +848,25 @@ fun VideoPlayerScreen(
             val playbackState = runCatching { exoPlayer.playbackState }.getOrDefault(Player.STATE_IDLE)
             if (!userPaused && errorMessage == null && !isScrubbing && playbackState != Player.STATE_ENDED) {
                 val hasNetwork = StreamResilienceEngine.hasNetworkConnection(context)
+                val hasActiveVideoOutput = runCatching {
+                    (exoPlayer.videoSize.width > 0 && exoPlayer.videoSize.height > 0) ||
+                        exoPlayer.videoFormat != null
+                }.getOrDefault(false)
+                if (hasActiveVideoOutput && !hasRenderedFirstFrame) {
+                    hasRenderedFirstFrame = true
+                    hasRenderableVideoTrack = true
+                }
+                val isAdvancing = playerPlaying && lastObservedPosMs >= 0L && posMs > lastObservedPosMs
+                if (isAdvancing && hasRenderableVideoTrack && !hasRenderedFirstFrame) {
+                    hasRenderedFirstFrame = true
+                }
                 val blackScreenNoVideo = isChannel &&
                     !hasRenderedFirstFrame &&
-                    (playbackState == Player.STATE_READY || !hasRenderableVideoTrack)
+                    !hasActiveVideoOutput &&
+                    playbackState == Player.STATE_READY
                 if (blackScreenNoVideo) {
                     blackScreenSeconds++
-                    if (hasNetwork && ((!hasRenderableVideoTrack && blackScreenSeconds >= 2) || blackScreenSeconds >= 4)) {
+                    if (hasNetwork && ((!hasRenderableVideoTrack && blackScreenSeconds >= 4) || blackScreenSeconds >= 8)) {
                         blackScreenSeconds = 0
                         stalledSeconds = 0
                         recoveryHint = "Sin imagen • Buscando señal HD…"
@@ -1165,18 +1198,6 @@ fun VideoPlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Dark-obsidian backdrop prior to first rendered frame to prevent black-glitch flash on transitions
-            if (!hasRenderedFirstFrame && errorMessage == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                listOf(ObsidianSurfaceElevated.copy(alpha = 0.72f), Color.Black)
-                            )
-                        )
-                )
-            }
 
             // Gesture & tap backdrop beneath HUD overlays (left = Brightness 5-100%, right = Volume 0-200%, double-tap ±10s VOD)
             Box(

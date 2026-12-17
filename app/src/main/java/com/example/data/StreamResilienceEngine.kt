@@ -77,83 +77,84 @@ object StreamResilienceEngine {
 
     private val categoryReliableBackups: Map<ChannelCategory, List<String>> = mapOf(
         ChannelCategory.NEWS to listOf(
-            "https://mdstrm.com/live-stream-playlist/69f8df22a762c9b1ab3eabca.m3u8",
-            "https://cdn.streamhispanatv.net:3390/live/sastvgtlive.m3u8",
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8",
             "https://live.france24.com/hls/live/2037220-b/F24_ES_HI_HLS/master_5000.m3u8",
-            "https://rtvelivestream.rtve.es/rtvesec/24h/24h_main_dvr.m3u8"
+            "https://rtvelivestream.rtve.es/rtvesec/24h/24h_main_dvr.m3u8",
+            "https://mdstrm.com/live-stream-playlist/69f8df22a762c9b1ab3eabca.m3u8",
+            "https://cdn.streamhispanatv.net:3390/live/sastvgtlive.m3u8"
         ),
         ChannelCategory.GUATEMALA_IPTV to listOf(
             "https://mdstrm.com/live-stream-playlist/69f8df22a762c9b1ab3eabca.m3u8",
             "https://cdn.streamhispanatv.net:3390/live/sastvgtlive.m3u8",
             "https://183.giatvcdn.com/giatv/giatv-worldtvgt/worldtvgt/playlist.m3u8",
             "https://cdn.streamhispanatv.net:3409/live/soltvlive.m3u8",
-            "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
-            "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8"
+            "https://azt-mun.otteravision.com/azt/mun/mun.m3u8",
+            "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8"
         ),
         ChannelCategory.LIGA_GUATEMALA to listOf(
             "https://183.giatvcdn.com/giatv/giatv-worldtvgt/worldtvgt/playlist.m3u8",
             "https://cdn.streamhispanatv.net:3409/live/soltvlive.m3u8",
-            "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
-            "https://6c849fb3.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctbXhfRklGQVBsdXNTcGFuaXNoLTFfSExT/playlist.m3u8"
+            "https://mdstrm.com/live-stream-playlist/69f8df22a762c9b1ab3eabca.m3u8",
+            "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8"
         ),
         ChannelCategory.USA_IPTV to listOf(
-            "https://d1jzu95oc8fgt3.cloudfront.net/FOX_Sports.m3u8",
-            "https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
-            "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8",
-            "https://bein-xtra-bein.amagi.tv/playlist.m3u8",
-            "https://d3ialx0k0mla2a.cloudfront.net/Roku_Sports_Channel.m3u8"
+            "https://247wlive.foxweather.com/stream/index.m3u8",
+            "https://linear417-gb-hls1-prd-ak.cdn.skycdp.com/100e/Content/HLS_001_1080_30/Live/channel(skynews)/index_1080-30.m3u8",
+            "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8",
+            "https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_5000.m3u8",
+            "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8"
         ),
         ChannelCategory.ESPN_PRO to listOf(
-            "https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
-            "https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8",
-            "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8",
-            "https://bein-xtra-bein.amagi.tv/playlist.m3u8",
-            "https://d1jzu95oc8fgt3.cloudfront.net/FOX_Sports.m3u8"
+            "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
+            "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
+            "https://directes-tv-int.3catdirectes.cat/live-content/esport3-hls/master.m3u8",
+            "https://multimedia.eitb.eus/live-content/etb1hd-hls/master.m3u8",
+            "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8"
         ),
         ChannelCategory.SPORTS to listOf(
-            "https://d1jzu95oc8fgt3.cloudfront.net/FOX_Sports.m3u8",
-            "https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8",
-            "https://amg26268-amg26268c14-freelivesports-emea-10267.playouts.now.amagi.tv/ts-us-e2-n2/playlist/amg26268-sportsstudio-tycsports-freelivesportsemea/playlist.m3u8",
             "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
+            "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
+            "https://directes-tv-int.3catdirectes.cat/live-content/esport3-hls/master.m3u8",
+            "https://multimedia.eitb.eus/live-content/etb1hd-hls/master.m3u8",
+            "https://mts1.iptv-playoutcenter.de/mts/mts-web/playlist.m3u8",
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8"
         ),
         ChannelCategory.SPANISH_LEAGUE to listOf(
             "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
-            "https://amg17560-fcb-amg17560c2-samsung-es-9803.playouts.now.amagi.tv/ts-eu-w1-n2/playlist/amg17560-fcbarcelona-topbarcaspanish-samsunges/playlist.m3u8",
+            "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
+            "https://directes-tv-int.3catdirectes.cat/live-content/esport3-hls/master.m3u8",
             "https://directes-tv-int-dev.3catdirectes.cat/live-content/tv3-uhd-cmaf/master.m3u8",
             "https://multimedia.eitb.eus/live-content/etb1hd-hls/master.m3u8",
-            "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
             "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8"
         ),
         ChannelCategory.CHAMPIONS_LEAGUE to listOf(
-            "https://jmp2.uk/plu-63a0e33a45264d000850ed7e.m3u8",
-            "https://dai.google.com/linear/hls/event/7f3Wv6f7QEKfQna22jHqLQ/master.m3u8",
-            "https://95cedebd.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/Vml6aW9fRklGQVBsdXNFbmdsaXNoX0hMUw/playlist.m3u8",
-            "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8"
-        ),
-        ChannelCategory.DOCUMENTARY to listOf(
-            "https://jmp2.uk/plu-563a970aa1a1f7fe7c9daad7.m3u8",
-            "https://lds-wonder-rakuten.amagi.tv/playlist.m3u8",
+            "https://rmtv.akamaized.net/hls/live/2043153/rmtv-es-web/master.m3u8",
+            "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8",
+            "https://directes-tv-int.3catdirectes.cat/live-content/esport3-hls/master.m3u8",
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8"
         ),
+        ChannelCategory.DOCUMENTARY to listOf(
+            "https://rtvelivestream.rtve.es/rtvesec/la2/la2_main.m3u8",
+            "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8",
+            "https://streaming.rtvc.gov.co/TV_Senal_Colombia_live/smil:live.smil/playlist.m3u8",
+            "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8"
+        ),
         ChannelCategory.HORROR to listOf(
-            "https://jmp2.uk/plu-5d8d180092e97a5e107638d3.m3u8",
-            "https://jmp2.uk/plu-66b0dfa1d512590008bfa7fd.m3u8",
-            "https://jmp2.uk/plu-5ddc4e8bcbb9010009b4e84f.m3u8"
+            "https://stmv6.voxtvhd.com.br/cineterror/cineterror/playlist.m3u8",
+            "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+            "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8"
         ),
         ChannelCategory.SERIES to listOf(
-            "https://streams2.sofast.tv/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/18d329ef-d478-413c-b68f-c123494ac434/manifest.m3u8",
-            "https://jmp2.uk/plu-5dcde1317578340009b751d0.m3u8",
-            "https://jmp2.uk/plu-6479ff1c17f5e10008ad2797.m3u8",
-            "https://amg00793-amg00793c40-rakuten-es-5444.playouts.now.amagi.tv/playlist.m3u8"
+            "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
+            "https://rtvelivestream.rtve.es/rtvesec/la1/la1_main_dvr.m3u8",
+            "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+            "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
         ),
         ChannelCategory.MOVIES to listOf(
-            "https://run-rt-uh-roku.otteravision.com/run/rt_uh/rt_uh.m3u8",
-            "https://jmp2.uk/plu-5dcde437229eff00091b6c30.m3u8",
-            "https://jmp2.uk/plu-5dcb62e63d4d8f0009f36881.m3u8",
-            "https://jmp2.uk/plu-5f2817d3d7573a00080f9175.m3u8",
-            "https://jmp2.uk/plu-61b793ccf571b80007b7a610.m3u8"
+            "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
+            "https://rtvelivestream.rtve.es/rtvesec/la2/la2_main.m3u8",
+            "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+            "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
         ),
         ChannelCategory.MUSIC to listOf(
             "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
@@ -161,13 +162,15 @@ object StreamResilienceEngine {
         ),
         ChannelCategory.ENTERTAINMENT to listOf(
             "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
-            "https://jmp2.uk/plu-5dcde1317578340009b751d0.m3u8",
+            "https://rtvelivestream.rtve.es/rtvesec/la1/la1_main_dvr.m3u8",
+            "https://streaming.rtvc.gov.co/TV_Senal_Colombia_live/smil:live.smil/playlist.m3u8",
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8"
         ),
         ChannelCategory.ALL to listOf(
             "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8",
             "https://rtvelivestream-rtveplayplus.rtve.es/rtvesec/int/star_main_1080.m3u8",
-            "https://run-rt-uh-roku.otteravision.com/run/rt_uh/rt_uh.m3u8"
+            "https://live.france24.com/hls/live/2037220-b/F24_ES_HI_HLS/master_5000.m3u8",
+            "https://rtvelivestream.rtve.es/rtvesec/tdp/tdp_main.m3u8"
         )
     )
 
@@ -255,6 +258,19 @@ object StreamResilienceEngine {
             pathOnly.endsWith(".ogg") ||
             pathOnly.endsWith(".flac") ||
             pathOnly.endsWith(".pls")
+    }
+
+    fun isLikelyFastAdSlateUrl(url: String): Boolean {
+        val lower = url.trim().lowercase()
+        return "jmp2.uk/plu-" in lower ||
+            "d1jzu95oc8fgt3.cloudfront.net" in lower ||
+            "d3b6q2ou5kp8ke.cloudfront.net" in lower ||
+            "d3ialx0k0mla2a.cloudfront.net" in lower ||
+            "d7vulbd7rxo7j.cloudfront.net" in lower ||
+            "dc1644a9jazgj.cloudfront.net" in lower ||
+            ".amagi.tv" in lower ||
+            ".wurl.com" in lower ||
+            ".mediatailor." in lower
     }
 
     fun isRawIpOrCustomPort(url: String): Boolean {

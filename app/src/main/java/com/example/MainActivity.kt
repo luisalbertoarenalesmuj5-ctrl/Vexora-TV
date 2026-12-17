@@ -72,6 +72,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -701,7 +702,14 @@ fun VexoraTvApp(
         }
     }
 
-    LaunchedEffect(uiState.appUpdateState) {
+    LaunchedEffect(showChrome) {
+        if (!showChrome) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+    }
+
+    LaunchedEffect(uiState.appUpdateState, showChrome) {
+        if (!showChrome) return@LaunchedEffect
         val state = uiState.appUpdateState
         if (state is AppUpdateUiState.UpdateAvailable) {
             val alreadyDownloaded = uiState.appUpdateDownloadState is AppUpdateDownloadState.Downloaded ||
@@ -711,7 +719,8 @@ fun VexoraTvApp(
                 UpdateNotificationHelper.showUpdateAvailableNotification(context, state.info)
                 val snackbarResult = snackbarHostState.showSnackbar(
                     message = "Nueva actualización en Vexora TV: ¡Actualización ya! (v${state.info.remoteVersionName})",
-                    actionLabel = "Ver"
+                    actionLabel = "Ver",
+                    duration = SnackbarDuration.Long
                 )
                 if (snackbarResult == SnackbarResult.ActionPerformed) {
                     navigateTopLevel(SettingsRoute)
@@ -720,7 +729,8 @@ fun VexoraTvApp(
         }
     }
 
-    LaunchedEffect(uiState.appUpdateDownloadState) {
+    LaunchedEffect(uiState.appUpdateDownloadState, showChrome) {
+        if (!showChrome) return@LaunchedEffect
         val dl = uiState.appUpdateDownloadState
         val availableInfo = (uiState.appUpdateState as? AppUpdateUiState.UpdateAvailable)?.info
         if (dl is AppUpdateDownloadState.Downloaded &&
@@ -731,7 +741,8 @@ fun VexoraTvApp(
             UpdateNotificationHelper.showUpdateDownloadedNotification(context, dl)
             val res = snackbarHostState.showSnackbar(
                 message = "Vexora TV v${dl.versionName} lista para instalar",
-                actionLabel = "Instalar"
+                actionLabel = "Instalar",
+                duration = SnackbarDuration.Long
             )
             if (res == SnackbarResult.ActionPerformed) {
                 viewModel.installDownloadedUpdate(context)
@@ -817,7 +828,11 @@ fun VexoraTvApp(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = ObsidianBg,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                    snackbarHost = {
+                        if (showChrome) {
+                            SnackbarHost(hostState = snackbarHostState)
+                        }
+                    },
                     bottomBar = {
                         if (showChrome && !useRail) {
                             Column {
