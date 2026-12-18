@@ -1305,6 +1305,8 @@ fun VexoraTvApp(
                                         )
                                     }
                                 },
+                                onRemoveRecentQuery = viewModel::removeRecentSmartQuery,
+                                onClearRecentQueries = viewModel::clearRecentSmartQueries,
                                 onBackClick = { navController.popBackStack() },
                                 onPlayChannel = { channel ->
                                     viewModel.saveChannelWatch(channel)

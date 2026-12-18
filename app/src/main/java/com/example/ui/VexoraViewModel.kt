@@ -388,8 +388,22 @@ class VexoraViewModel(
         }
     )
 
-    private val smartSearchStateFlow = MutableStateFlow(SmartSearchUiState())
+    private val smartSearchStateFlow = MutableStateFlow(
+        SmartSearchUiState(recentQueries = loadRecentSmartQueries())
+    )
     val smartSearchState: StateFlow<SmartSearchUiState> = smartSearchStateFlow.asStateFlow()
+
+    private fun loadRecentSmartQueries(): List<String> {
+        val raw = appPrefs?.getString(KEY_SMART_SEARCH_HISTORY, null).orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.split('\n').map { it.trim() }.filter { it.length >= 2 }.distinctBy { it.lowercase() }.take(12)
+    }
+
+    private fun saveRecentSmartQueries(queries: List<String>) {
+        appPrefs?.edit()
+            ?.putString(KEY_SMART_SEARCH_HISTORY, queries.take(12).joinToString("\n"))
+            ?.apply()
+    }
 
     private val bgExceptionHandler = CoroutineExceptionHandler { _, throwable ->
         if (throwable is CancellationException) throw throwable
@@ -985,18 +999,34 @@ class VexoraViewModel(
         val clean = query.trim()
         searchQuery.value = query
         smartSearchJob?.cancel()
+        var savedRecents: List<String>? = null
         smartSearchStateFlow.update { current ->
             val updatedRecents = if (clean.length >= 2) {
-                (listOf(clean) + current.recentQueries.filterNot { it.equals(clean, ignoreCase = true) }).take(6)
+                (listOf(clean) + current.recentQueries.filterNot { it.equals(clean, ignoreCase = true) }).take(12)
             } else {
                 current.recentQueries
             }
+            savedRecents = updatedRecents
             current.copy(query = query, recentQueries = updatedRecents, errorMessage = null)
         }
+        savedRecents?.let { saveRecentSmartQueries(it) }
         safeLaunch {
             refreshSmartSuggestions(clean)
             executeSmartSearch(query = clean, page = 1, append = false, bypassCache = false)
         }
+    }
+
+    fun removeRecentSmartQuery(query: String) {
+        val updated = smartSearchStateFlow.value.recentQueries.filterNot { it.equals(query, ignoreCase = true) }
+        smartSearchStateFlow.update { it.copy(recentQueries = updated) }
+        saveRecentSmartQueries(updated)
+        safeLaunch { refreshSmartSuggestions(smartSearchStateFlow.value.query) }
+    }
+
+    fun clearRecentSmartQueries() {
+        smartSearchStateFlow.update { it.copy(recentQueries = emptyList()) }
+        saveRecentSmartQueries(emptyList())
+        safeLaunch { refreshSmartSuggestions(smartSearchStateFlow.value.query) }
     }
 
     fun selectSmartMediaType(mediaType: SmartMediaType) {
@@ -1937,6 +1967,8 @@ class VexoraViewModel(
     )
 
     companion object {
+        private const val KEY_SMART_SEARCH_HISTORY = "pref_smart_search_history_v1"
+
         private fun loadInitialPersonalization(prefs: SharedPreferences?): UserPersonalizationSettings {
             if (prefs == null) return UserPersonalizationSettings()
             return UserPersonalizationSettings(

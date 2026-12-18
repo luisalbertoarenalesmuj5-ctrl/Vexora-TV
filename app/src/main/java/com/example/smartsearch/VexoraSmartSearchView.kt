@@ -139,9 +139,12 @@ fun VexoraSmartSearchScreen(
     onPlayChannel: (TvChannel) -> Unit,
     onToggleFavoriteChannel: (TvChannel) -> Unit,
     onBackClick: () -> Unit,
+    onRemoveRecentQuery: (String) -> Unit = {},
+    onClearRecentQueries: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showFiltersPanel by remember { mutableStateOf(false) }
+    var expandHistory by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -149,6 +152,15 @@ fun VexoraSmartSearchScreen(
     fun openGoogleSearch(overrideQuery: String = smartState.query) {
         val url = buildGoogleSearchUrl(overrideQuery, smartState.filters.mediaType)
         runCatching { uriHandler.openUri(url) }
+    }
+
+    fun handleVisitOrUrl(raw: String) {
+        val target = if (isDirectWebUrl(raw)) {
+            normalizeWebUrl(raw)
+        } else {
+            buildGoogleSearchUrl(raw, smartState.filters.mediaType)
+        }
+        runCatching { uriHandler.openUri(target) }
     }
 
     val speechIntent = remember {
@@ -197,16 +209,25 @@ fun VexoraSmartSearchScreen(
         }.take(12)
     }
 
+    val showRankingMode = !showLiveChannelsOnly && smartState.query.isBlank()
+    val visitBarUrl = remember(smartState.query, smartState.filters.mediaType) {
+        if (isDirectWebUrl(smartState.query)) {
+            normalizeWebUrl(smartState.query)
+        } else {
+            buildGoogleSearchUrl(smartState.query, smartState.filters.mediaType)
+        }
+    }
+
     val failedProviders = remember(smartState.providerDiagnostics) {
         smartState.providerDiagnostics.filter { !it.succeeded && !it.errorMessage.isNullOrBlank() }
     }
 
     val placeholderText = when {
-        showLiveChannelsOnly -> "Buscar canal en vivo, liga o país…"
-        smartState.filters.mediaType == SmartMediaType.ANIME -> "Buscar anime por título o género…"
-        smartState.filters.mediaType == SmartMediaType.SERIES -> "Buscar series como Seekee…"
-        smartState.filters.mediaType == SmartMediaType.MOVIE -> "Buscar películas como Seekee…"
-        else -> "Buscar películas, series, anime o TV…"
+        showLiveChannelsOnly -> "Buscar canal en vivo o URL"
+        smartState.filters.mediaType == SmartMediaType.MOVIE -> "Buscar película o ingresar URL"
+        smartState.filters.mediaType == SmartMediaType.SERIES -> "Buscar serie o ingresar URL"
+        smartState.filters.mediaType == SmartMediaType.ANIME -> "Buscar anime o ingresar URL"
+        else -> "Buscar o ingresar URL"
     }
 
     Box(
@@ -224,60 +245,30 @@ fun VexoraSmartSearchScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
         ) {
-            // Seekee-inspired floating obsidian/electric-blue/violet Search Header
-            Surface(
-                color = ObsidianSurfaceElevated.copy(alpha = 0.94f),
-                border = BorderStroke(
-                    1.2.dp,
-                    Brush.horizontalGradient(
-                        listOf(
-                            VexoraElectricBlue.copy(alpha = 0.72f),
-                            VexoraViolet.copy(alpha = 0.72f),
-                            VexoraCyan.copy(alpha = 0.55f)
-                        )
-                    )
-                ),
-                shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
-            ) {
-                Column(
+            SeekeeMinimalTopBar(
+                lastLatencyMs = smartState.lastLatencyMs,
+                fromCache = smartState.fromCache,
+                showFiltersPanel = showFiltersPanel,
+                hasActiveFilters = hasActiveExtraFilters,
+                onBackClick = onBackClick,
+                onToggleFilters = { showFiltersPanel = !showFiltersPanel }
+            )
+
+            // When typing or browsing Live TV, keep underline category tabs accessible directly below top bar
+            if (!showRankingMode) {
+                Surface(
+                    color = ObsidianBg.copy(alpha = 0.85f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp)
                 ) {
-                    SeekeeHeroHeader(
-                        isDiscoveryMode = isDiscoveryMode,
-                        lastLatencyMs = smartState.lastLatencyMs,
-                        fromCache = smartState.fromCache,
-                        onBackClick = onBackClick
-                    )
-
-                    SeekeeSearchPillBar(
-                        query = smartState.query,
-                        placeholderText = placeholderText,
-                        hasActiveFilters = hasActiveExtraFilters,
-                        showFiltersPanel = showFiltersPanel,
-                        voiceAvailable = voiceAvailable,
-                        onQueryChange = onQueryChange,
-                        onSubmitQuery = {
-                            keyboardController?.hide()
-                            onSubmitQuery(smartState.query)
-                        },
-                        onVoiceClick = {
-                            runCatching { voiceLauncher.launch(speechIntent) }
-                        },
-                        onToggleFilters = { showFiltersPanel = !showFiltersPanel }
-                    )
-
-                    SeekeeQuickShortcutTiles(
+                    SeekeeRankingTabsRow(
                         activeScope = activeScope,
                         activeMediaType = smartState.filters.mediaType,
                         liveChannelCount = liveChannels.size,
                         onSelectScope = onSelectScope,
-                        onSelectMediaType = onSelectMediaType,
-                        onOpenGoogleSearch = { openGoogleSearch() }
+                        onSelectMediaType = onSelectMediaType
                     )
                 }
             }
@@ -387,61 +378,21 @@ fun VexoraSmartSearchScreen(
                 }
             }
 
-            // Seekee-style Instant Suggestions: vertical dropdown while typing, trending strip when idle
-            if (smartState.suggestions.isNotEmpty() && !showLiveChannelsOnly) {
-                if (smartState.query.isNotBlank()) {
-                    SeekeeInstantAutocompleteCard(
-                        query = smartState.query,
-                        mediaType = smartState.filters.mediaType,
-                        suggestions = smartState.suggestions,
-                        onSubmitSuggestion = { q ->
-                            keyboardController?.hide()
-                            onSubmitQuery(q)
-                        },
-                        onFillSuggestion = { q ->
-                            onQueryChange(q)
-                        },
-                        onOpenGoogleSearch = { openGoogleSearch() }
-                    )
-                } else {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.testTag("smart_suggestions_strip")
-                    ) {
-                        items(smartState.suggestions, key = { "sug_${it.title}_${it.isRecent}" }) { suggestion ->
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onSubmitQuery(suggestion.query)
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (suggestion.isRecent) Icons.Filled.History else Icons.Filled.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = if (suggestion.isRecent) VexoraAmber else VexoraCyan,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                },
-                                label = { Text(suggestion.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = VexoraCyan,
-                                    selectedLabelColor = ObsidianBg,
-                                    containerColor = ObsidianSurfaceElevated,
-                                    labelColor = TextSecondary
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = false,
-                                    borderColor = VexoraViolet.copy(alpha = 0.45f),
-                                    selectedBorderColor = VexoraCyan
-                                ),
-                                modifier = Modifier.testTag("smart_suggestion_${suggestion.query.lowercase().replace(" ", "_")}")
-                            )
-                        }
-                    }
-                }
+            // Seekee-style Instant Suggestions dropdown while typing
+            if (smartState.suggestions.isNotEmpty() && !showLiveChannelsOnly && smartState.query.isNotBlank()) {
+                SeekeeInstantAutocompleteCard(
+                    query = smartState.query,
+                    mediaType = smartState.filters.mediaType,
+                    suggestions = smartState.suggestions,
+                    onSubmitSuggestion = { q ->
+                        keyboardController?.hide()
+                        onSubmitQuery(q)
+                    },
+                    onFillSuggestion = { q ->
+                        onQueryChange(q)
+                    },
+                    onOpenGoogleSearch = { openGoogleSearch() }
+                )
             }
 
             if (smartState.isLoading) {
@@ -466,8 +417,8 @@ fun VexoraSmartSearchScreen(
                 }
 
                 LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .animateContentSize()
@@ -521,33 +472,38 @@ fun VexoraSmartSearchScreen(
                     }
 
                     if (!showLiveChannelsOnly) {
-                        if (isDiscoveryMode && discoveryMovies.isNotEmpty()) {
-                            item(key = "seekee_movies_carousel") {
-                                SeekeePosterCarouselSection(
-                                    title = "Películas destacadas",
-                                    accentColor = VexoraElectricBlue,
-                                    items = discoveryMovies,
-                                    onSeeAll = {
-                                        onSelectScope(SearchContentScope.MOVIES)
-                                        onSelectMediaType(SmartMediaType.MOVIE)
+                        if (showRankingMode && smartState.recentQueries.isNotEmpty()) {
+                            item(key = "seekee_history_section") {
+                                SeekeeHistorySection(
+                                    recentQueries = smartState.recentQueries,
+                                    expanded = expandHistory,
+                                    onToggleExpanded = { expandHistory = !expandHistory },
+                                    onSelectQuery = { q ->
+                                        keyboardController?.hide()
+                                        onQueryChange(q)
+                                        onSubmitQuery(q)
                                     },
-                                    onOpenItem = onOpenItem,
-                                    testTag = "seekee_movies_carousel"
+                                    onRemoveQuery = onRemoveRecentQuery,
+                                    onClearAll = onClearRecentQueries
                                 )
                             }
                         }
-                        if (isDiscoveryMode && discoverySeries.isNotEmpty()) {
-                            item(key = "seekee_series_carousel") {
-                                SeekeePosterCarouselSection(
-                                    title = "Series y anime destacados",
-                                    accentColor = VexoraViolet,
-                                    items = discoverySeries,
-                                    onSeeAll = {
-                                        onSelectScope(SearchContentScope.SERIES)
-                                        onSelectMediaType(SmartMediaType.SERIES)
-                                    },
+                        if (showRankingMode) {
+                            item(key = "seekee_ranking_popular_card") {
+                                SeekeeRankingPopularCard(
+                                    items = smartState.items,
+                                    activeScope = activeScope,
+                                    activeMediaType = smartState.filters.mediaType,
+                                    liveChannelCount = liveChannels.size,
+                                    onSelectScope = onSelectScope,
+                                    onSelectMediaType = onSelectMediaType,
                                     onOpenItem = onOpenItem,
-                                    testTag = "seekee_series_carousel"
+                                    onSeeAll = {
+                                        if (smartState.filters.mediaType == SmartMediaType.ALL) {
+                                            onSelectScope(SearchContentScope.MOVIES)
+                                            onSelectMediaType(SmartMediaType.MOVIE)
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -560,7 +516,7 @@ fun VexoraSmartSearchScreen(
                                 ) {
                                     Text(
                                         text = when {
-                                            isDiscoveryMode -> "Explorar catálogo (${smartState.items.size})"
+                                            showRankingMode -> "Explorar catálogo (${smartState.items.size})"
                                             smartState.filters.mediaType == SmartMediaType.MOVIE -> "Películas (${smartState.items.size})"
                                             smartState.filters.mediaType == SmartMediaType.SERIES -> "Series (${smartState.items.size})"
                                             smartState.filters.mediaType == SmartMediaType.ANIME -> "Anime (${smartState.items.size})"
@@ -726,6 +682,27 @@ fun VexoraSmartSearchScreen(
                     }
                 }
             }
+
+            // Floating bottom Seekee-style search dock ("Visitar https://www.google.com/?hl=es" + input + Buscar)
+            SeekeeBottomSearchDock(
+                query = smartState.query,
+                visitUrl = visitBarUrl,
+                placeholderText = placeholderText,
+                voiceAvailable = voiceAvailable,
+                onQueryChange = onQueryChange,
+                onSubmit = {
+                    keyboardController?.hide()
+                    if (isDirectWebUrl(smartState.query)) {
+                        handleVisitOrUrl(smartState.query)
+                    } else {
+                        onSubmitQuery(smartState.query)
+                    }
+                },
+                onVisitUrlClick = { handleVisitOrUrl(smartState.query) },
+                onVoiceClick = {
+                    runCatching { voiceLauncher.launch(speechIntent) }
+                }
+            )
         }
 
         // Full Detail Modal / Sheet when a title is selected
