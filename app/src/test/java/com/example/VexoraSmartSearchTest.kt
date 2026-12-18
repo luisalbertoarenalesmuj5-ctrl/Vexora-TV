@@ -502,4 +502,32 @@ class VexoraSmartSearchTest {
             com.example.smartsearch.buildGoogleSearchUrl("Batman pelicula", SmartMediaType.MOVIE)
         )
     }
+
+    @Test
+    fun safeInAppBrowserUrlHelpers_enforceHttpsAndCleanHostLabel() {
+        assertTrue(com.example.smartsearch.isDirectWebUrl("google.com"))
+        assertTrue(com.example.smartsearch.isDirectWebUrl("https://www.archive.org/details/movies"))
+        assertFalse(com.example.smartsearch.isDirectWebUrl("pelicula gratis"))
+
+        assertEquals(
+            "https://example.com/movie",
+            com.example.smartsearch.normalizeWebUrl("http://example.com/movie")
+        )
+        assertEquals(
+            "https://example.com/test",
+            com.example.smartsearch.sanitizeSafeHttpsUrl("http://example.com/test")
+        )
+        assertEquals(
+            "https://www.google.com/?hl=es",
+            com.example.smartsearch.sanitizeSafeHttpsUrl("javascript:alert(1)")
+        )
+        assertFalse(com.example.smartsearch.isAllowedInAppScheme("file:///etc/passwd"))
+        assertFalse(com.example.smartsearch.isAllowedInAppScheme("javascript:void(0)"))
+        assertFalse(com.example.smartsearch.isAllowedInAppScheme("content://media/external"))
+        assertTrue(com.example.smartsearch.isAllowedInAppScheme("https://www.google.com/?hl=es"))
+        assertEquals(
+            "google.com",
+            com.example.smartsearch.formatCleanHostLabel("https://www.google.com/?hl=es&zx=123456")
+        )
+    }
 }

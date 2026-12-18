@@ -35,13 +35,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,7 +65,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,17 +101,31 @@ internal fun isDirectWebUrl(input: String): Boolean {
 
 internal fun normalizeWebUrl(input: String): String {
     val clean = input.trim()
-    return if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
-        clean
-    } else {
-        "https://$clean"
+    val hasExplicitScheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(clean)
+    return when {
+        clean.startsWith("https://", ignoreCase = true) -> clean
+        clean.startsWith("http://", ignoreCase = true) -> "https://" + clean.substring(7)
+        hasExplicitScheme -> clean
+        else -> "https://$clean"
     }
 }
 
 private val RankOrange = Color(0xFFF97316)
 
+private val QuickExploreTags = listOf(
+    "Hitchcock",
+    "Ciencia ficción",
+    "Terror",
+    "Aventura",
+    "Noir",
+    "Comedia",
+    "Sherlock",
+    "Animación"
+)
+
 /**
- * Minimal Seekee-style top bar with Back button, "Buscar" heading, compact brand badge, and filters icon.
+ * Refined Seekee-inspired top bar with Back button, "Buscar" heading,
+ * glowing VEXORA SEEK badge, optional latency pill, and filters toggle.
  */
 @Composable
 internal fun SeekeeMinimalTopBar(
@@ -127,7 +140,7 @@ internal fun SeekeeMinimalTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -155,7 +168,7 @@ internal fun SeekeeMinimalTopBar(
 
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = VexoraViolet.copy(alpha = 0.16f),
+            color = VexoraViolet.copy(alpha = 0.2f),
             border = BorderStroke(
                 1.dp,
                 Brush.horizontalGradient(listOf(VexoraElectricBlue, VexoraViolet, VexoraCyan))
@@ -163,7 +176,7 @@ internal fun SeekeeMinimalTopBar(
             modifier = Modifier.testTag("smart_search_badge")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -177,7 +190,7 @@ internal fun SeekeeMinimalTopBar(
                     text = "SEEK",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp
+                        letterSpacing = 0.9.sp
                     ),
                     color = TextPrimary
                 )
@@ -207,7 +220,7 @@ internal fun SeekeeMinimalTopBar(
                         modifier = Modifier.size(11.dp)
                     )
                     Text(
-                        text = if (fromCache) "${lastLatencyMs}ms" else "${lastLatencyMs}ms",
+                        text = "${lastLatencyMs}ms",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (fromCache) StudioSignalGreen else TextSecondary
                     )
@@ -215,24 +228,112 @@ internal fun SeekeeMinimalTopBar(
             }
         }
 
-        IconButton(
-            onClick = onToggleFilters,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .tvFocusHighlight(CircleShape)
-                .testTag("search_filters_toggle")
+        Surface(
+            shape = CircleShape,
+            color = if (showFiltersPanel || hasActiveFilters) VexoraElectricBlue.copy(alpha = 0.2f) else Color.Transparent,
+            border = if (showFiltersPanel || hasActiveFilters) BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.65f)) else null
         ) {
-            Icon(
-                imageVector = Icons.Filled.Tune,
-                contentDescription = "Mostrar u ocultar filtros",
-                tint = if (showFiltersPanel || hasActiveFilters) VexoraCyan else TextSecondary
-            )
+            IconButton(
+                onClick = onToggleFilters,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .tvFocusHighlight(CircleShape)
+                    .testTag("search_filters_toggle")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Tune,
+                    contentDescription = "Mostrar u ocultar filtros",
+                    tint = if (showFiltersPanel || hasActiveFilters) VexoraCyan else TextSecondary
+                )
+            }
         }
     }
 }
 
 /**
- * Seekee-style Search History block ("Historial" + "Historial completo >") with per-item remove (X).
+ * Compact horizontal trending/quick-search chips to make discovery feel responsive and inviting.
+ */
+@Composable
+internal fun SeekeeQuickExploreChips(
+    onSelectTag: (String) -> Unit,
+    onOpenInAppGoogle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("seekee_quick_explore_row")
+    ) {
+        item(key = "quick_web_es") {
+            Surface(
+                onClick = onOpenInAppGoogle,
+                shape = RoundedCornerShape(20.dp),
+                color = VexoraElectricBlue.copy(alpha = 0.16f),
+                border = BorderStroke(
+                    1.dp,
+                    Brush.horizontalGradient(listOf(VexoraCyan.copy(alpha = 0.7f), VexoraElectricBlue.copy(alpha = 0.7f)))
+                ),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .tvFocusHighlight(RoundedCornerShape(20.dp))
+                    .testTag("seekee_quick_web_chip")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Public,
+                        contentDescription = null,
+                        tint = VexoraCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Web ES",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        items(QuickExploreTags, key = { "qtag_$it" }) { tag ->
+            Surface(
+                onClick = { onSelectTag(tag) },
+                shape = RoundedCornerShape(20.dp),
+                color = ObsidianSurfaceElevated,
+                border = BorderStroke(1.dp, DividerSubtle.copy(alpha = 0.8f)),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .tvFocusHighlight(RoundedCornerShape(20.dp))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                        contentDescription = null,
+                        tint = VexoraViolet,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = tag,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Polished Search History block ("Historial" + "Historial completo >") inside a sleek subtle card.
  */
 @Composable
 internal fun SeekeeHistorySection(
@@ -251,7 +352,7 @@ internal fun SeekeeHistorySection(
         modifier = modifier
             .fillMaxWidth()
             .testTag("seekee_history_section"),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -291,50 +392,71 @@ internal fun SeekeeHistorySection(
                         .testTag("seekee_history_toggle")
                 ) {
                     Text(
-                        text = if (expanded) "Mostrar menos" else "Historial completo",
+                        text = if (expanded) "Mostrar menos" else "Ver todo",
                         style = MaterialTheme.typography.labelLarge,
-                        color = TextSecondary
+                        color = VexoraCyan
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = TextSecondary,
+                        tint = VexoraCyan,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        visibleItems.forEach { query ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onSelectQuery(query) }
-                    .padding(start = 2.dp, end = 0.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = query,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = { onRemoveQuery(query) },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("seekee_history_remove_${query.lowercase().replace(" ", "_")}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Quitar $query del historial",
-                        tint = TextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = ObsidianSurface.copy(alpha = 0.78f),
+            border = BorderStroke(1.dp, DividerSubtle.copy(alpha = 0.65f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                visibleItems.forEachIndexed { idx, query ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clickable { onSelectQuery(query) }
+                            .padding(start = 14.dp, end = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.History,
+                            contentDescription = null,
+                            tint = VexoraViolet.copy(alpha = 0.85f),
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = query,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = TextPrimary.copy(alpha = 0.92f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { onRemoveQuery(query) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("seekee_history_remove_${query.lowercase().replace(" ", "_")}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Quitar $query del historial",
+                                tint = TextMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    if (idx < visibleItems.lastIndex) {
+                        HorizontalDivider(
+                            color = DividerSubtle.copy(alpha = 0.4f),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        )
+                    }
                 }
             }
         }
@@ -342,7 +464,7 @@ internal fun SeekeeHistorySection(
 }
 
 /**
- * Seekee-style underline tabs row preserving smart_type_row and smart_type_* tags.
+ * Underline tabs row preserving smart_type_row and smart_type_* tags.
  */
 @Composable
 internal fun SeekeeRankingTabsRow(
@@ -355,7 +477,7 @@ internal fun SeekeeRankingTabsRow(
 ) {
     val showLiveOnly = activeScope == SearchContentScope.LIVE_TV
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
         modifier = modifier
             .fillMaxWidth()
             .testTag("smart_type_row")
@@ -375,7 +497,7 @@ internal fun SeekeeRankingTabsRow(
                     SmartMediaType.MOVIE -> VexoraElectricBlue
                     SmartMediaType.SERIES -> VexoraViolet
                     SmartMediaType.ANIME -> VexoraCyan
-                    SmartMediaType.ALL -> TextPrimary
+                    SmartMediaType.ALL -> VexoraCyan
                 },
                 onClick = {
                     val mappedScope = when (mt) {
@@ -426,7 +548,7 @@ private fun SeekeeUnderlineTab(
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
             ),
             color = textColor,
             maxLines = 1
@@ -434,7 +556,7 @@ private fun SeekeeUnderlineTab(
         Spacer(modifier = Modifier.height(6.dp))
         Box(
             modifier = Modifier
-                .width(if (selected) 28.dp else 0.dp)
+                .width(if (selected) 30.dp else 0.dp)
                 .height(3.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(if (selected) accentColor else Color.Transparent)
@@ -443,7 +565,8 @@ private fun SeekeeUnderlineTab(
 }
 
 /**
- * Large Seekee-style "Ranking popular" card featuring tabs + ranked poster rows (1..5+).
+ * Premium Seekee-inspired "Ranking popular" card featuring glowing gradient border,
+ * clean underline tabs, and sharply framed ranked poster rows.
  */
 @Composable
 internal fun SeekeeRankingPopularCard(
@@ -466,11 +589,25 @@ internal fun SeekeeRankingPopularCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "Ranking popular",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                color = TextPrimary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(
+                            Brush.verticalGradient(listOf(VexoraCyan, VexoraViolet))
+                        )
+                )
+                Text(
+                    text = "Ranking popular",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = TextPrimary
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -482,13 +619,13 @@ internal fun SeekeeRankingPopularCard(
             ) {
                 Text(
                     text = "Ver Todo",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = VexoraCyan
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = TextSecondary,
+                    tint = VexoraCyan,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -496,22 +633,35 @@ internal fun SeekeeRankingPopularCard(
 
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = ObsidianSurfaceElevated,
+            color = Color.Transparent,
             border = BorderStroke(
                 1.dp,
                 Brush.verticalGradient(
-                    listOf(VexoraElectricBlue.copy(alpha = 0.28f), DividerSubtle.copy(alpha = 0.5f))
+                    listOf(
+                        VexoraCyan.copy(alpha = 0.34f),
+                        VexoraViolet.copy(alpha = 0.24f),
+                        DividerSubtle.copy(alpha = 0.45f)
+                    )
                 )
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            ObsidianSurfaceElevated.copy(alpha = 0.96f),
+                            ObsidianSurface.copy(alpha = 0.94f)
+                        )
+                    )
+                )
                 .testTag("seekee_ranking_card")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 SeekeeRankingTabsRow(
                     activeScope = activeScope,
@@ -523,17 +673,23 @@ internal fun SeekeeRankingPopularCard(
 
                 val rankedItems = items.take(8)
                 if (rankedItems.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         rankedItems.forEachIndexed { index, item ->
                             SeekeeRankedItemRow(
                                 rank = index + 1,
                                 item = item,
                                 onClick = { onOpenItem(item) }
                             )
+                            if (index < rankedItems.lastIndex) {
+                                HorizontalDivider(
+                                    color = DividerSubtle.copy(alpha = 0.28f),
+                                    modifier = Modifier.padding(start = 74.dp)
+                                )
+                            }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
         }
     }
@@ -560,17 +716,17 @@ private fun SeekeeRankedItemRow(
             .tvFocusHighlight(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 2.dp)
+            .padding(vertical = 4.dp, horizontal = 2.dp)
             .testTag("seekee_rank_item_$rank"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Poster with colored numbered rank badge in top-left corner
+        // Poster with luminous thin frame & crisp rank badge
         Box(
             modifier = Modifier
-                .width(58.dp)
+                .width(62.dp)
                 .aspectRatio(3f / 4f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(ObsidianSurface)
         ) {
             Image(
@@ -583,7 +739,7 @@ private fun SeekeeRankedItemRow(
                 val req = remember(item.posterUrl, context) {
                     ImageRequest.Builder(context)
                         .data(item.posterUrl)
-                        .size(180, 240)
+                        .size(200, 266)
                         .precision(Precision.INEXACT)
                         .bitmapConfig(Bitmap.Config.RGB_565)
                         .build()
@@ -596,11 +752,20 @@ private fun SeekeeRankedItemRow(
                 )
             }
             Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Transparent, ObsidianBg.copy(alpha = 0.55f))
+                        )
+                    )
+            )
+            Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(bottomEnd = 8.dp))
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(bottomEnd = 10.dp))
                     .background(badgeColor)
             ) {
                 Text(
@@ -609,14 +774,14 @@ private fun SeekeeRankedItemRow(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
                     ),
-                    color = Color.White
+                    color = if (rank == 3) ObsidianBg else Color.White
                 )
             }
         }
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = item.title,
@@ -643,67 +808,97 @@ private fun SeekeeRankedItemRow(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = when (item.mediaType) {
-                        SmartMediaType.MOVIE -> "Película"
-                        SmartMediaType.SERIES -> "TV Serie"
-                        SmartMediaType.ANIME -> "Anime"
-                        SmartMediaType.ALL -> "Título"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
-                )
-                if (item.hasPlayableSource) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(StudioSignalGreen)
-                    )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = when (item.mediaType) {
+                        SmartMediaType.MOVIE -> VexoraElectricBlue.copy(alpha = 0.18f)
+                        SmartMediaType.SERIES -> VexoraViolet.copy(alpha = 0.2f)
+                        SmartMediaType.ANIME -> VexoraCyan.copy(alpha = 0.18f)
+                        SmartMediaType.ALL -> ObsidianSurfaceElevated
+                    }
+                ) {
                     Text(
-                        text = "Disponible",
+                        text = when (item.mediaType) {
+                            SmartMediaType.MOVIE -> "Película"
+                            SmartMediaType.SERIES -> "Serie TV"
+                            SmartMediaType.ANIME -> "Anime"
+                            SmartMediaType.ALL -> "Título"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = StudioSignalGreen
+                        color = when (item.mediaType) {
+                            SmartMediaType.MOVIE -> VexoraElectricBlue
+                            SmartMediaType.SERIES -> VexoraViolet
+                            SmartMediaType.ANIME -> VexoraCyan
+                            SmartMediaType.ALL -> TextSecondary
+                        },
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
+                }
+
+                if (item.hasPlayableSource) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(StudioSignalGreen)
+                        )
+                        Text(
+                            text = "Disponible",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = StudioSignalGreen
+                        )
+                    }
                 } else if (item.seasonsCount > 0 && item.mediaType != SmartMediaType.MOVIE) {
                     Text(
-                        text = "• ${item.seasonsCount} temp.",
+                        text = "${item.seasonsCount} temp.",
                         style = MaterialTheme.typography.labelSmall,
                         color = VexoraCyan
                     )
                 }
             }
         }
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = TextMuted.copy(alpha = 0.7f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
 /**
- * Floating bottom Seekee-style search dock ("Visitar https://www.google.com/?hl=es" +
- * "Buscar o ingresar URL" input + Voice mic + "Buscar" button) pinned above IME/navigation bars.
+ * Clean, modern floating pill search dock with NO ugly raw URL bar:
+ * Input ("Buscar película, serie o URL…") + Clear/Mic + in-app "Web" globe trigger +
+ * gradient "Buscar" / "Ir" button pinned above IME/navigation bars.
  */
 @Composable
 internal fun SeekeeBottomSearchDock(
     query: String,
-    visitUrl: String,
     placeholderText: String,
     voiceAvailable: Boolean,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onVisitUrlClick: () -> Unit,
+    onOpenInAppWebClick: () -> Unit,
     onVoiceClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val directUrl = remember(query) { isDirectWebUrl(query) }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.94f), ObsidianBg)
+                    listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.92f), ObsidianBg)
                 )
             )
             .navigationBarsPadding()
@@ -711,146 +906,139 @@ internal fun SeekeeBottomSearchDock(
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ObsidianSurfaceElevated,
+            shape = RoundedCornerShape(30.dp),
+            color = ObsidianSurfaceElevated.copy(alpha = 0.98f),
             border = BorderStroke(
-                width = if (isFocused) 1.4.dp else 1.dp,
-                brush = if (isFocused) {
-                    Brush.horizontalGradient(listOf(VexoraCyan, VexoraElectricBlue, VexoraViolet))
-                } else {
-                    Brush.horizontalGradient(listOf(DividerSubtle, VexoraElectricBlue.copy(alpha = 0.35f)))
-                }
+                width = if (isFocused || directUrl) 1.5.dp else 1.1.dp,
+                brush = Brush.horizontalGradient(
+                    if (isFocused || directUrl) {
+                        listOf(VexoraCyan, VexoraElectricBlue, VexoraViolet)
+                    } else {
+                        listOf(VexoraElectricBlue.copy(alpha = 0.55f), VexoraViolet.copy(alpha = 0.5f))
+                    }
+                )
             ),
+            shadowElevation = 10.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(start = 6.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // "Visitar https://www.google.com/?hl=es  ↗" bar matching Seekee screenshot
-                Row(
+                // Compact in-app browser globe trigger (opens Google ES INSIDE the app)
+                IconButton(
+                    onClick = onOpenInAppWebClick,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onVisitUrlClick)
-                        .padding(horizontal = 4.dp, vertical = 6.dp)
-                        .testTag("seekee_google_shortcut_tile"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .tvFocusHighlight(CircleShape)
+                        .testTag("seekee_google_shortcut_tile")
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.ContentCopy,
-                        contentDescription = null,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Visitar",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = visitUrl,
-                        style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.None),
-                        color = VexoraCyan,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.NorthEast,
-                        contentDescription = "Abrir enlace",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(VexoraElectricBlue.copy(alpha = 0.18f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = "Abrir buscador web dentro de la app",
+                            tint = VexoraCyan,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = placeholderText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        interactionSource = interactionSource,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                        cursorBrush = SolidColor(VexoraCyan),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("search_input_field")
                     )
                 }
 
-                HorizontalDivider(
-                    color = DividerSubtle.copy(alpha = 0.65f),
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-
-                // "Buscar o ingresar URL" input row + Mic + "Buscar" button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = placeholderText,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            interactionSource = interactionSource,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
-                            cursorBrush = SolidColor(VexoraCyan),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("search_input_field")
-                        )
-                    }
-
-                    if (query.isNotEmpty()) {
-                        IconButton(
-                            onClick = { onQueryChange("") },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("search_clear_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Limpiar búsqueda",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    } else if (voiceAvailable) {
-                        IconButton(
-                            onClick = onVoiceClick,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("seekee_voice_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Mic,
-                                contentDescription = "Buscar por voz",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = onSubmit,
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = VexoraElectricBlue
-                        ),
+                if (query.isNotEmpty()) {
+                    IconButton(
+                        onClick = { onQueryChange("") },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .tvFocusHighlight(RoundedCornerShape(20.dp))
-                            .testTag("seekee_search_submit_button")
+                            .testTag("search_clear_button")
                     ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Limpiar búsqueda",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else if (voiceAvailable) {
+                    IconButton(
+                        onClick = onVoiceClick,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("seekee_voice_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Mic,
+                            contentDescription = "Buscar por voz",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // Gradient Search / Go pill button
+                Surface(
+                    onClick = onSubmit,
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.horizontalGradient(listOf(VexoraElectricBlue, VexoraViolet))
+                        )
+                        .tvFocusHighlight(RoundedCornerShape(24.dp))
+                        .testTag("seekee_search_submit_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (directUrl) Icons.Filled.Public else Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Text(
-                            text = if (isDirectWebUrl(query)) "Ir" else "Buscar",
+                            text = if (directUrl) "Ir" else "Buscar",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )

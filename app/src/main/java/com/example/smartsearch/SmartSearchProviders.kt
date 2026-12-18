@@ -72,7 +72,7 @@ class AuthorizedCatalogSmartProvider(
                 .thenByDescending { it.year }
         )
 
-        val pageSize = 12
+        val pageSize = 24
         val fromIndex = ((page - 1) * pageSize).coerceAtLeast(0)
         val slice = if (fromIndex < matched.size) {
             matched.subList(fromIndex, minOf(fromIndex + pageSize, matched.size))

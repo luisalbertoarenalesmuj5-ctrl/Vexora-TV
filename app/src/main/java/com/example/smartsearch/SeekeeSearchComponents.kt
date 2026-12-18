@@ -655,7 +655,7 @@ internal fun SeekeeInstantAutocompleteCard(
                 )
             }
 
-            // Direct Google Search (ES) action row inside autocomplete dropdown
+            // Direct in-app Web Search (ES) action row inside autocomplete dropdown
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -675,9 +675,9 @@ internal fun SeekeeInstantAutocompleteCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (query.isBlank()) {
-                            "Abrir Google en español"
+                            "Buscar en la web dentro de la app"
                         } else {
-                            "Buscar \"$query\" en Google"
+                            "Buscar \"$query\" aquí en la app"
                         },
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                         color = VexoraCyan,
@@ -686,10 +686,10 @@ internal fun SeekeeInstantAutocompleteCard(
                     )
                     Text(
                         text = when (mediaType) {
-                            SmartMediaType.MOVIE -> "google.com (ES) • filtro película"
-                            SmartMediaType.SERIES -> "google.com (ES) • filtro serie"
-                            SmartMediaType.ANIME -> "google.com (ES) • filtro anime"
-                            SmartMediaType.ALL -> "google.com (ES) • búsqueda web oficial"
+                            SmartMediaType.MOVIE -> "Navegador integrado • filtro película"
+                            SmartMediaType.SERIES -> "Navegador integrado • filtro serie"
+                            SmartMediaType.ANIME -> "Navegador integrado • filtro anime"
+                            SmartMediaType.ALL -> "Navegador integrado • sin salir de VEXORA"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
@@ -697,10 +697,10 @@ internal fun SeekeeInstantAutocompleteCard(
                     )
                 }
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = "Abrir en Google",
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir en navegador integrado",
                     tint = VexoraCyan,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -708,7 +708,7 @@ internal fun SeekeeInstantAutocompleteCard(
 }
 
 /**
- * Compact Seekee-style card to launch the current movie/series query directly in Google (ES).
+ * Compact card to launch the current movie/series query in the integrated in-app browser.
  */
 @Composable
 internal fun SeekeeGoogleSearchBanner(
@@ -751,7 +751,7 @@ internal fun SeekeeGoogleSearchBanner(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (query.isBlank()) "Buscar en Google (ES)" else "Buscar \"$query\" en Google",
+                    text = if (query.isBlank()) "Buscar en la web (ES)" else "Buscar \"$query\" en la web",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = TextPrimary,
                     maxLines = 1,
@@ -759,10 +759,10 @@ internal fun SeekeeGoogleSearchBanner(
                 )
                 Text(
                     text = when (mediaType) {
-                        SmartMediaType.MOVIE -> "Encuentra información oficial de películas en google.com"
-                        SmartMediaType.SERIES -> "Encuentra información oficial de series en google.com"
-                        SmartMediaType.ANIME -> "Encuentra información oficial de anime en google.com"
-                        SmartMediaType.ALL -> "Explora películas, series y sitios oficiales en google.com"
+                        SmartMediaType.MOVIE -> "Se abre aquí mismo sin salir de VEXORA TV"
+                        SmartMediaType.SERIES -> "Explora series oficiales dentro de la app"
+                        SmartMediaType.ANIME -> "Explora anime oficial dentro de la app"
+                        SmartMediaType.ALL -> "Navegador integrado seguro dentro de la app"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
@@ -779,13 +779,13 @@ internal fun SeekeeGoogleSearchBanner(
                     .testTag("seekee_google_banner_button")
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    imageVector = Icons.Filled.Search,
                     contentDescription = null,
                     tint = VexoraCyan,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("Abrir", color = VexoraCyan, fontWeight = FontWeight.Bold)
+                Text("Ver aquí", color = VexoraCyan, fontWeight = FontWeight.Bold)
             }
         }
     }

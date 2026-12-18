@@ -764,7 +764,8 @@ object CatalogDataSource {
         CatalogUltraCollection.extraItems +
         CatalogUltraWave2.extraItems +
         CatalogMegaMovies.extraMovies +
-        CatalogMegaSeries.extraSeries
+        CatalogMegaSeries.extraSeries +
+        CatalogPublicDomainWave.extraItems
     ).map { ser ->
         ser.copy(countryCode = CatalogCountryExtensions.inferSeriesCountryCode(ser))
     }

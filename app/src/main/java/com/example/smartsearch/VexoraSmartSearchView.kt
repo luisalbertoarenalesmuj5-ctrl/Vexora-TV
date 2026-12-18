@@ -81,7 +81,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -145,22 +144,23 @@ fun VexoraSmartSearchScreen(
 ) {
     var showFiltersPanel by remember { mutableStateOf(false) }
     var expandHistory by remember { mutableStateOf(false) }
+    var inAppBrowserUrl by remember { mutableStateOf<String?>(null) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
 
     fun openGoogleSearch(overrideQuery: String = smartState.query) {
-        val url = buildGoogleSearchUrl(overrideQuery, smartState.filters.mediaType)
-        runCatching { uriHandler.openUri(url) }
+        keyboardController?.hide()
+        inAppBrowserUrl = buildGoogleSearchUrl(overrideQuery, smartState.filters.mediaType)
     }
 
     fun handleVisitOrUrl(raw: String) {
+        keyboardController?.hide()
         val target = if (isDirectWebUrl(raw)) {
-            normalizeWebUrl(raw)
+            sanitizeSafeHttpsUrl(raw)
         } else {
             buildGoogleSearchUrl(raw, smartState.filters.mediaType)
         }
-        runCatching { uriHandler.openUri(target) }
+        inAppBrowserUrl = target
     }
 
     val speechIntent = remember {
@@ -210,24 +210,17 @@ fun VexoraSmartSearchScreen(
     }
 
     val showRankingMode = !showLiveChannelsOnly && smartState.query.isBlank()
-    val visitBarUrl = remember(smartState.query, smartState.filters.mediaType) {
-        if (isDirectWebUrl(smartState.query)) {
-            normalizeWebUrl(smartState.query)
-        } else {
-            buildGoogleSearchUrl(smartState.query, smartState.filters.mediaType)
-        }
-    }
 
     val failedProviders = remember(smartState.providerDiagnostics) {
         smartState.providerDiagnostics.filter { !it.succeeded && !it.errorMessage.isNullOrBlank() }
     }
 
     val placeholderText = when {
-        showLiveChannelsOnly -> "Buscar canal en vivo o URL"
-        smartState.filters.mediaType == SmartMediaType.MOVIE -> "Buscar película o ingresar URL"
-        smartState.filters.mediaType == SmartMediaType.SERIES -> "Buscar serie o ingresar URL"
-        smartState.filters.mediaType == SmartMediaType.ANIME -> "Buscar anime o ingresar URL"
-        else -> "Buscar o ingresar URL"
+        showLiveChannelsOnly -> "Buscar canal en vivo o URL…"
+        smartState.filters.mediaType == SmartMediaType.MOVIE -> "Buscar película o URL…"
+        smartState.filters.mediaType == SmartMediaType.SERIES -> "Buscar serie o URL…"
+        smartState.filters.mediaType == SmartMediaType.ANIME -> "Buscar anime o URL…"
+        else -> "Buscar película, serie o URL…"
     }
 
     Box(
@@ -472,6 +465,18 @@ fun VexoraSmartSearchScreen(
                     }
 
                     if (!showLiveChannelsOnly) {
+                        if (showRankingMode) {
+                            item(key = "seekee_quick_explore") {
+                                SeekeeQuickExploreChips(
+                                    onSelectTag = { tag ->
+                                        keyboardController?.hide()
+                                        onQueryChange(tag)
+                                        onSubmitQuery(tag)
+                                    },
+                                    onOpenInAppGoogle = { openGoogleSearch() }
+                                )
+                            }
+                        }
                         if (showRankingMode && smartState.recentQueries.isNotEmpty()) {
                             item(key = "seekee_history_section") {
                                 SeekeeHistorySection(
@@ -683,10 +688,9 @@ fun VexoraSmartSearchScreen(
                 }
             }
 
-            // Floating bottom Seekee-style search dock ("Visitar https://www.google.com/?hl=es" + input + Buscar)
+            // Sleek floating bottom search dock opening Google ES & URLs right inside the app
             SeekeeBottomSearchDock(
                 query = smartState.query,
-                visitUrl = visitBarUrl,
                 placeholderText = placeholderText,
                 voiceAvailable = voiceAvailable,
                 onQueryChange = onQueryChange,
@@ -698,7 +702,7 @@ fun VexoraSmartSearchScreen(
                         onSubmitQuery(smartState.query)
                     }
                 },
-                onVisitUrlClick = { handleVisitOrUrl(smartState.query) },
+                onOpenInAppWebClick = { handleVisitOrUrl(smartState.query) },
                 onVoiceClick = {
                     runCatching { voiceLauncher.launch(speechIntent) }
                 }
@@ -720,6 +724,21 @@ fun VexoraSmartSearchScreen(
                     onRetrySources = onRetryDetailSources,
                     onPlaySource = { src -> onPlayDetailSource(selected, src) },
                     onPlayEpisode = { ep -> onPlayDetailEpisode(selected, ep) }
+                )
+            }
+        }
+
+        // In-app WebView Browser Overlay (Google ES & URLs stay inside VEXORA TV)
+        AnimatedVisibility(
+            visible = inAppBrowserUrl != null,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            val browserUrl = inAppBrowserUrl
+            if (browserUrl != null) {
+                SeekeeInAppBrowserOverlay(
+                    initialUrl = browserUrl,
+                    onClose = { inAppBrowserUrl = null }
                 )
             }
         }
