@@ -478,4 +478,28 @@ class VexoraSmartSearchTest {
         composeRule.waitForIdle()
         assertTrue(loadedMore)
     }
+
+    @Test
+    fun googleSearchUrlBuilder_buildsCleanSpanishSearchUrls() {
+        assertEquals(
+            "https://www.google.com/?hl=es",
+            com.example.smartsearch.buildGoogleSearchUrl("   ", SmartMediaType.ALL)
+        )
+        assertEquals(
+            "https://www.google.com/search?hl=es&q=Dune+pel%C3%ADcula",
+            com.example.smartsearch.buildGoogleSearchUrl("Dune", SmartMediaType.MOVIE)
+        )
+        assertEquals(
+            "https://www.google.com/search?hl=es&q=Dark+serie",
+            com.example.smartsearch.buildGoogleSearchUrl("Dark", SmartMediaType.SERIES)
+        )
+        assertEquals(
+            "https://www.google.com/search?hl=es&q=Naruto+anime",
+            com.example.smartsearch.buildGoogleSearchUrl("Naruto", SmartMediaType.ANIME)
+        )
+        assertEquals(
+            "https://www.google.com/search?hl=es&q=Batman+pelicula",
+            com.example.smartsearch.buildGoogleSearchUrl("Batman pelicula", SmartMediaType.MOVIE)
+        )
+    }
 }

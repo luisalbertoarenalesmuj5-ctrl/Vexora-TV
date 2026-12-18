@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Clear
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
@@ -55,8 +57,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -405,9 +410,32 @@ internal fun SeekeeSearchPillBar(
     }
 }
 
+internal const val GOOGLE_HOME_ES_URL = "https://www.google.com/?hl=es"
+
+/**
+ * Builds a clean official Google Search URL in Spanish (stripping transient session tokens)
+ * tailored to Movies, Series, or Anime when the user searches from VEXORA SEEK.
+ */
+internal fun buildGoogleSearchUrl(
+    query: String,
+    mediaType: SmartMediaType
+): String {
+    val clean = query.trim()
+    if (clean.isEmpty()) return GOOGLE_HOME_ES_URL
+    val lower = clean.lowercase()
+    val suffix = when (mediaType) {
+        SmartMediaType.MOVIE -> if (lower.contains("pelicula") || lower.contains("película")) "" else " película"
+        SmartMediaType.SERIES -> if (lower.contains("serie")) "" else " serie"
+        SmartMediaType.ANIME -> if (lower.contains("anime")) "" else " anime"
+        SmartMediaType.ALL -> ""
+    }
+    val encoded = URLEncoder.encode(clean + suffix, StandardCharsets.UTF_8.name())
+    return "https://www.google.com/search?hl=es&q=$encoded"
+}
+
 /**
  * Seekee-style rounded icon shortcut row for jumping directly into
- * Movies, Series, Anime, or Live TV while preserving all smart_type_* tags.
+ * Movies, Series, Anime, Live TV, or Google Search (ES) while preserving all smart_type_* tags.
  */
 @Composable
 internal fun SeekeeQuickShortcutTiles(
@@ -416,6 +444,7 @@ internal fun SeekeeQuickShortcutTiles(
     liveChannelCount: Int,
     onSelectScope: (SearchContentScope) -> Unit,
     onSelectMediaType: (SmartMediaType) -> Unit,
+    onOpenGoogleSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val showLiveOnly = activeScope == SearchContentScope.LIVE_TV
@@ -465,6 +494,16 @@ internal fun SeekeeQuickShortcutTiles(
                 selected = showLiveOnly,
                 onClick = { onSelectScope(SearchContentScope.LIVE_TV) },
                 testTag = "search_scope_live_tv"
+            )
+        }
+        item(key = "mt_google_web") {
+            SeekeeShortcutTile(
+                label = "Google",
+                icon = Icons.Filled.Public,
+                accentColor = VexoraCyan,
+                selected = false,
+                onClick = onOpenGoogleSearch,
+                testTag = "seekee_google_shortcut_tile"
             )
         }
     }
@@ -531,13 +570,16 @@ private fun SeekeeShortcutTile(
 
 /**
  * Vertical Seekee-style autocomplete card shown while typing a query, allowing
- * one-tap search submission or filling the search box with the suggestion text.
+ * one-tap search submission, filling the suggestion, or searching Google (ES).
  */
 @Composable
 internal fun SeekeeInstantAutocompleteCard(
+    query: String,
+    mediaType: SmartMediaType,
     suggestions: List<SmartSearchSuggestion>,
     onSubmitSuggestion: (String) -> Unit,
     onFillSuggestion: (String) -> Unit,
+    onOpenGoogleSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -607,12 +649,143 @@ internal fun SeekeeInstantAutocompleteCard(
                         )
                     }
                 }
-                if (idx < suggestions.take(5).lastIndex) {
-                    HorizontalDivider(
-                        color = DividerSubtle.copy(alpha = 0.55f),
-                        modifier = Modifier.padding(horizontal = 14.dp)
+                HorizontalDivider(
+                    color = DividerSubtle.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(horizontal = 14.dp)
+                )
+            }
+
+            // Direct Google Search (ES) action row inside autocomplete dropdown
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable(onClick = onOpenGoogleSearch)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("seekee_google_search_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Public,
+                    contentDescription = null,
+                    tint = VexoraCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (query.isBlank()) {
+                            "Abrir Google en español"
+                        } else {
+                            "Buscar \"$query\" en Google"
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = VexoraCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (mediaType) {
+                            SmartMediaType.MOVIE -> "google.com (ES) • filtro película"
+                            SmartMediaType.SERIES -> "google.com (ES) • filtro serie"
+                            SmartMediaType.ANIME -> "google.com (ES) • filtro anime"
+                            SmartMediaType.ALL -> "google.com (ES) • búsqueda web oficial"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                        maxLines = 1
                     )
                 }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = "Abrir en Google",
+                    tint = VexoraCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact Seekee-style card to launch the current movie/series query directly in Google (ES).
+ */
+@Composable
+internal fun SeekeeGoogleSearchBanner(
+    query: String,
+    mediaType: SmartMediaType,
+    onOpenGoogleSearch: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(
+            1.dp,
+            Brush.horizontalGradient(listOf(VexoraElectricBlue.copy(alpha = 0.65f), VexoraCyan.copy(alpha = 0.55f)))
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("seekee_google_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(VexoraElectricBlue.copy(alpha = 0.22f))
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Public,
+                    contentDescription = null,
+                    tint = VexoraCyan,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (query.isBlank()) "Buscar en Google (ES)" else "Buscar \"$query\" en Google",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = when (mediaType) {
+                        SmartMediaType.MOVIE -> "Encuentra información oficial de películas en google.com"
+                        SmartMediaType.SERIES -> "Encuentra información oficial de series en google.com"
+                        SmartMediaType.ANIME -> "Encuentra información oficial de anime en google.com"
+                        SmartMediaType.ALL -> "Explora películas, series y sitios oficiales en google.com"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            OutlinedButton(
+                onClick = onOpenGoogleSearch,
+                border = BorderStroke(1.dp, VexoraCyan),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .tvFocusHighlight(RoundedCornerShape(12.dp))
+                    .testTag("seekee_google_banner_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = null,
+                    tint = VexoraCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Abrir", color = VexoraCyan, fontWeight = FontWeight.Bold)
             }
         }
     }

@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -143,6 +144,12 @@ fun VexoraSmartSearchScreen(
     var showFiltersPanel by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+
+    fun openGoogleSearch(overrideQuery: String = smartState.query) {
+        val url = buildGoogleSearchUrl(overrideQuery, smartState.filters.mediaType)
+        runCatching { uriHandler.openUri(url) }
+    }
 
     val speechIntent = remember {
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -269,7 +276,8 @@ fun VexoraSmartSearchScreen(
                         activeMediaType = smartState.filters.mediaType,
                         liveChannelCount = liveChannels.size,
                         onSelectScope = onSelectScope,
-                        onSelectMediaType = onSelectMediaType
+                        onSelectMediaType = onSelectMediaType,
+                        onOpenGoogleSearch = { openGoogleSearch() }
                     )
                 }
             }
@@ -383,6 +391,8 @@ fun VexoraSmartSearchScreen(
             if (smartState.suggestions.isNotEmpty() && !showLiveChannelsOnly) {
                 if (smartState.query.isNotBlank()) {
                     SeekeeInstantAutocompleteCard(
+                        query = smartState.query,
+                        mediaType = smartState.filters.mediaType,
                         suggestions = smartState.suggestions,
                         onSubmitSuggestion = { q ->
                             keyboardController?.hide()
@@ -390,7 +400,8 @@ fun VexoraSmartSearchScreen(
                         },
                         onFillSuggestion = { q ->
                             onQueryChange(q)
-                        }
+                        },
+                        onOpenGoogleSearch = { openGoogleSearch() }
                     )
                 } else {
                     LazyRow(
@@ -674,8 +685,23 @@ fun VexoraSmartSearchScreen(
                                                 Text("Buscar de nuevo", color = Color.White)
                                             }
                                         }
+                                        SeekeeGoogleSearchBanner(
+                                            query = smartState.query,
+                                            mediaType = smartState.filters.mediaType,
+                                            onOpenGoogleSearch = { openGoogleSearch() }
+                                        )
                                     }
                                 }
+                            }
+                        }
+
+                        if (smartState.query.isNotBlank() && smartState.items.isNotEmpty()) {
+                            item(key = "seekee_google_results_banner") {
+                                SeekeeGoogleSearchBanner(
+                                    query = smartState.query,
+                                    mediaType = smartState.filters.mediaType,
+                                    onOpenGoogleSearch = { openGoogleSearch() }
+                                )
                             }
                         }
                     }
