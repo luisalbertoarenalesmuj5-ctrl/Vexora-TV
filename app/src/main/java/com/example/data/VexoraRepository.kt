@@ -171,7 +171,9 @@ class VexoraRepository(
     }
 
     val allSeries: Flow<List<TvSeries>> = combine(
-        archiveSeriesFlow,
+        combine(archiveSeriesFlow, VexoraSessionCatalogStore.smartSearchSeriesFlow) { archive, smart ->
+            (smart + archive).distinctBy { it.id }
+        },
         resolvedCuratedFlow,
         customMedia,
         adminSeriesFlow,
@@ -667,6 +669,7 @@ class VexoraRepository(
             }
         }
         return archiveSeriesFlow.value.find { it.id == seriesId }
+            ?: VexoraSessionCatalogStore.smartSearchSeriesFlow.value.find { it.id == seriesId }
     }
 
     suspend fun addPersonalMedia(

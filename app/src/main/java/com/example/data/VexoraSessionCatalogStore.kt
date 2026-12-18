@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 object VexoraSessionCatalogStore {
     val stateMutationMutex = Mutex()
     val archiveSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
+    val smartSearchSeriesFlow = MutableStateFlow<List<TvSeries>>(emptyList())
     val resolvedCuratedFlow = MutableStateFlow<Map<String, List<Episode>>>(emptyMap())
     val countryLiveChannelsFlow = MutableStateFlow<Map<String, List<TvChannel>>>(emptyMap())
     val preloadedPublicChannelsFlow = MutableStateFlow<List<TvChannel>>(emptyList())
@@ -32,6 +33,7 @@ object VexoraSessionCatalogStore {
 
     fun reset() {
         archiveSeriesFlow.value = emptyList()
+        smartSearchSeriesFlow.value = emptyList()
         resolvedCuratedFlow.value = emptyMap()
         countryLiveChannelsFlow.value = emptyMap()
         preloadedPublicChannelsFlow.value = emptyList()

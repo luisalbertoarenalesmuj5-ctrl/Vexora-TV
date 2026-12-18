@@ -309,11 +309,18 @@ fun VideoPlayerScreen(
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
-    val maxVolume = remember(audioManager) {
-        audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
+    val volumePrefs = remember(context) {
+        context.getSharedPreferences(PlayerVolumePreferences.PREFS_NAME, Context.MODE_PRIVATE)
+    }
+    val isVolumeFixed = remember(audioManager) {
+        audioManager?.isVolumeFixed == true
     }
     val windowInfo = LocalWindowInfo.current
-    var volumeLevel by remember { mutableFloatStateOf(2.0f) }
+    var volumeLevel by remember {
+        mutableFloatStateOf(
+            PlayerVolumePreferences.readEffectiveVolume(volumePrefs, audioManager)
+        )
+    }
     var brightnessFraction by remember { mutableFloatStateOf(1.0f) }
     var customBrightnessOverride by remember { mutableStateOf(false) }
     var audioSessionId by remember { mutableIntStateOf(0) }
@@ -351,20 +358,22 @@ fun VideoPlayerScreen(
         }
     }
 
+    fun syncVolumeFromSystem() {
+        volumeLevel = PlayerVolumePreferences.readEffectiveVolume(volumePrefs, audioManager)
+    }
+
     fun applyVolume(target: Float) {
-        val clamped = target.coerceIn(0f, 2f)
-        volumeLevel = clamped
-        val systemFraction = clamped.coerceIn(0f, 1f)
-        val streamVol = (systemFraction * maxVolume).toInt().coerceIn(0, maxVolume)
-        runCatching {
-            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, streamVol, 0)
-        }
+        volumeLevel = PlayerVolumePreferences.applyAndPersistVolume(target, volumePrefs, audioManager)
     }
 
     LaunchedEffect(Unit) {
-        // Keep system brightness unlocked (BRIGHTNESS_OVERRIDE_NONE) until the user drags/taps in-player brightness
+        // Keep system brightness unlocked (BRIGHTNESS_OVERRIDE_NONE) until the user drags/taps in-player brightness.
+        // Never overwrite or raise the user's device volume when opening a channel or movie.
         resetSystemBrightness()
-        applyVolume(2.0f)
+    }
+
+    LaunchedEffect(currentItemId) {
+        syncVolumeFromSystem()
     }
 
     var wasWindowFocused by remember { mutableStateOf(windowInfo.isWindowFocused) }
@@ -372,6 +381,8 @@ fun VideoPlayerScreen(
         val focused = windowInfo.isWindowFocused
         if (wasWindowFocused && !focused) {
             resetSystemBrightness()
+        } else if (!wasWindowFocused && focused) {
+            syncVolumeFromSystem()
         }
         wasWindowFocused = focused
     }
@@ -380,6 +391,8 @@ fun VideoPlayerScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 resetSystemBrightness()
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                syncVolumeFromSystem()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -498,6 +511,14 @@ fun VideoPlayerScreen(
 
     LaunchedEffect(Unit) {
         VexoraApplication.trimImageMemoryCache(context)
+    }
+
+    LaunchedEffect(volumeLevel, isVolumeFixed, playerReleased) {
+        if (playerReleased) return@LaunchedEffect
+        val targetPlayerVolume = if (isVolumeFixed) volumeLevel.coerceIn(0f, 1f) else 1f
+        runCatching {
+            exoPlayer.volume = targetPlayerVolume
+        }
     }
 
     fun switchToNextCandidateOrReload() {
@@ -2601,7 +2622,7 @@ fun VideoPlayerScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 val brightPct = (brightnessFraction * 100f).toInt().coerceIn(5, 100)
-                                val volPct = (volumeLevel * 100f).toInt().coerceIn(0, 200)
+                                val volPct = kotlin.math.round(volumeLevel * 100f).toInt().coerceIn(0, 200)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,

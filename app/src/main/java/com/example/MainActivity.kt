@@ -452,6 +452,7 @@ fun VexoraTvApp(
     )
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val smartSearchState by viewModel.smartSearchState.collectAsStateWithLifecycle()
     val requestedMyListTab by viewModel.requestedMyListTab.collectAsStateWithLifecycle()
     val autoInstallRequest by viewModel.autoInstallRequest.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -1251,12 +1252,59 @@ fun VexoraTvApp(
                         composable<SearchRoute> {
                             SearchScreen(
                                 uiState = uiState,
+                                smartState = smartSearchState,
                                 onQueryChange = viewModel::updateSearchQuery,
+                                onSubmitQuery = viewModel::submitSmartSearch,
                                 onSelectScope = viewModel::selectSearchScope,
+                                onSelectSmartMediaType = viewModel::selectSmartMediaType,
                                 onSelectGenre = viewModel::selectSearchGenre,
                                 onSelectYearFilter = viewModel::selectSearchYear,
                                 onSelectSortMode = viewModel::selectSearchSortMode,
+                                onToggleOnlyPlayable = viewModel::toggleSmartOnlyPlayable,
                                 onClearFilters = viewModel::clearSearchFilters,
+                                onLoadNextSmartPage = viewModel::loadNextSmartSearchPage,
+                                onRetrySmartSearch = viewModel::retrySmartSearch,
+                                onOpenSmartItem = viewModel::openSmartSearchItem,
+                                onPlaySmartItemDirect = { item ->
+                                    val prepared = viewModel.prepareSmartPlayback(item)
+                                    if (prepared != null) {
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "EPISODE",
+                                                itemId = prepared.second,
+                                                seriesId = prepared.first
+                                            )
+                                        )
+                                    } else {
+                                        viewModel.openSmartSearchItem(item)
+                                    }
+                                },
+                                onCloseSmartDetail = viewModel::closeSmartSearchDetail,
+                                onRetrySmartDetailSources = viewModel::retrySmartDetailSources,
+                                onPlaySmartDetailSource = { item, src ->
+                                    val prepared = viewModel.prepareSmartPlayback(item, source = src)
+                                    if (prepared != null) {
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "EPISODE",
+                                                itemId = prepared.second,
+                                                seriesId = prepared.first
+                                            )
+                                        )
+                                    }
+                                },
+                                onPlaySmartDetailEpisode = { item, ep ->
+                                    val prepared = viewModel.prepareSmartPlayback(item, episodeId = ep.id, source = ep.playbackSource)
+                                    if (prepared != null) {
+                                        navController.navigate(
+                                            PlayerRoute(
+                                                itemType = "EPISODE",
+                                                itemId = prepared.second,
+                                                seriesId = prepared.first
+                                            )
+                                        )
+                                    }
+                                },
                                 onBackClick = { navController.popBackStack() },
                                 onPlayChannel = { channel ->
                                     viewModel.saveChannelWatch(channel)
@@ -1264,25 +1312,7 @@ fun VexoraTvApp(
                                         PlayerRoute(itemType = "CHANNEL", itemId = channel.id)
                                     )
                                 },
-                                onToggleFavoriteChannel = viewModel::toggleChannelFavorite,
-                                onOpenSeries = { series ->
-                                    navController.navigate(SeriesDetailRoute(seriesId = series.id))
-                                },
-                                onPlayVodDirect = { vod ->
-                                    val ep = vod.episodes.firstOrNull()
-                                    if (ep != null) {
-                                        navController.navigate(
-                                            PlayerRoute(
-                                                itemType = "EPISODE",
-                                                itemId = ep.id,
-                                                seriesId = vod.id
-                                            )
-                                        )
-                                    } else {
-                                        navController.navigate(SeriesDetailRoute(seriesId = vod.id))
-                                    }
-                                },
-                                onTriggerArchiveSearch = viewModel::triggerArchiveSearch
+                                onToggleFavoriteChannel = viewModel::toggleChannelFavorite
                             )
                         }
 

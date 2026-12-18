@@ -45,6 +45,14 @@ import com.example.model.isCompletedVod
 import com.example.model.isMovieCatalogItem
 import com.example.model.isSeriesCatalogItem
 import com.example.model.resumablePositionMs
+import com.example.smartsearch.AuthorizedCatalogSmartProvider
+import com.example.smartsearch.SmartMediaType
+import com.example.smartsearch.SmartPlaybackSource
+import com.example.smartsearch.SmartSearchDeduplicator
+import com.example.smartsearch.SmartSearchFilters
+import com.example.smartsearch.SmartSearchItem
+import com.example.smartsearch.SmartSearchUiState
+import com.example.smartsearch.VexoraSmartSearchRepository
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -360,7 +368,28 @@ class VexoraViewModel(
     private val countryPageMap = ConcurrentHashMap<CountryRegion, Int>()
     private val preloadSemaphore = Semaphore(2)
     private var archiveSearchJob: Job? = null
+    private var smartSearchJob: Job? = null
+    private var smartDetailJob: Job? = null
     private var preloadPublicChannelsJob: Job? = null
+
+    private val smartSearchRepository = VexoraSmartSearchRepository(
+        catalogProvider = AuthorizedCatalogSmartProvider {
+            val prefsState = localPersonalizationFlow.value
+            val locked = prefsState.parentalControlEnabled && !prefsState.parentalSessionUnlocked
+            val pool = (CatalogDataSource.curatedSeries +
+                VexoraSessionCatalogStore.archiveSeriesFlow.value +
+                VexoraSessionCatalogStore.smartSearchSeriesFlow.value)
+                .distinctBy { it.id }
+            if (locked) {
+                pool.filter { it.genre != SeriesGenre.HORROR && !it.ratingLabel.contains("18+", ignoreCase = true) }
+            } else {
+                pool
+            }
+        }
+    )
+
+    private val smartSearchStateFlow = MutableStateFlow(SmartSearchUiState())
+    val smartSearchState: StateFlow<SmartSearchUiState> = smartSearchStateFlow.asStateFlow()
 
     private val bgExceptionHandler = CoroutineExceptionHandler { _, throwable ->
         if (throwable is CancellationException) throw throwable
@@ -377,6 +406,10 @@ class VexoraViewModel(
                     cloudErrorState.value = err.localizedMessage ?: "No se pudo sincronizar el perfil"
                 }
             }
+        }
+        safeLaunch {
+            refreshSmartSuggestions("")
+            executeSmartSearch(query = "", page = 1, append = false, bypassCache = false)
         }
         val alreadyLoadedAllAtStartup = VexoraSessionCatalogStore.allPublicChannelsLoaded.value &&
             VexoraSessionCatalogStore.preloadedPublicChannelsFlow.value.isNotEmpty()
@@ -923,35 +956,262 @@ class VexoraViewModel(
 
     fun updateSearchQuery(query: String) {
         searchQuery.value = query
+        smartSearchStateFlow.update { it.copy(query = query, errorMessage = null) }
+        safeLaunch { refreshSmartSuggestions(query) }
+
         archiveSearchJob?.cancel()
+        smartSearchJob?.cancel()
         val trimmed = query.trim()
-        if (trimmed.length >= 3) {
-            archiveSearchJob = safeLaunch {
-                delay(450L)
-                performArchiveSearch(trimmed)
+        if (trimmed.length >= 2) {
+            smartSearchJob = safeLaunch {
+                delay(350L)
+                executeSmartSearch(query = trimmed, page = 1, append = false, bypassCache = false)
+            }
+            if (trimmed.length >= 3) {
+                archiveSearchJob = safeLaunch {
+                    delay(450L)
+                    performArchiveSearch(trimmed)
+                }
             }
         } else {
             archiveUiState.update { it.copy(isSearchingArchive = false) }
+            smartSearchJob = safeLaunch {
+                executeSmartSearch(query = trimmed, page = 1, append = false, bypassCache = false)
+            }
+        }
+    }
+
+    fun submitSmartSearch(query: String) {
+        val clean = query.trim()
+        searchQuery.value = query
+        smartSearchJob?.cancel()
+        smartSearchStateFlow.update { current ->
+            val updatedRecents = if (clean.length >= 2) {
+                (listOf(clean) + current.recentQueries.filterNot { it.equals(clean, ignoreCase = true) }).take(6)
+            } else {
+                current.recentQueries
+            }
+            current.copy(query = query, recentQueries = updatedRecents, errorMessage = null)
+        }
+        safeLaunch {
+            refreshSmartSuggestions(clean)
+            executeSmartSearch(query = clean, page = 1, append = false, bypassCache = false)
+        }
+    }
+
+    fun selectSmartMediaType(mediaType: SmartMediaType) {
+        smartSearchStateFlow.update { it.copy(filters = it.filters.copy(mediaType = mediaType)) }
+        val q = smartSearchStateFlow.value.query.trim()
+        smartSearchJob?.cancel()
+        smartSearchJob = safeLaunch {
+            refreshSmartSuggestions(q)
+            executeSmartSearch(query = q, page = 1, append = false, bypassCache = false)
+        }
+    }
+
+    fun toggleSmartOnlyPlayable() {
+        smartSearchStateFlow.update {
+            it.copy(filters = it.filters.copy(onlyPlayable = !it.filters.onlyPlayable))
+        }
+        val q = smartSearchStateFlow.value.query.trim()
+        safeLaunch {
+            executeSmartSearch(query = q, page = 1, append = false, bypassCache = false)
+        }
+    }
+
+    fun loadNextSmartSearchPage() {
+        val current = smartSearchStateFlow.value
+        if (current.isLoading || current.isLoadingMore || !current.hasMorePages) return
+        val nextPage = current.currentPage + 1
+        safeLaunch {
+            executeSmartSearch(
+                query = current.query.trim(),
+                page = nextPage,
+                append = true,
+                bypassCache = false
+            )
+        }
+    }
+
+    fun retrySmartSearch() {
+        val q = smartSearchStateFlow.value.query.trim()
+        smartSearchJob?.cancel()
+        smartSearchJob = safeLaunch {
+            executeSmartSearch(query = q, page = 1, append = false, bypassCache = true)
+        }
+    }
+
+    fun openSmartSearchItem(item: SmartSearchItem) {
+        smartSearchStateFlow.update { it.copy(selectedItem = item, isResolvingDetail = true) }
+        smartDetailJob?.cancel()
+        smartDetailJob = safeLaunch {
+            val resolved = smartSearchRepository.resolveDetailsAndSources(item, forceRefresh = false)
+            smartSearchStateFlow.update { state ->
+                val updatedItems = state.items.map { existing ->
+                    if (existing.canonicalKey == resolved.canonicalKey || existing.id == resolved.id) {
+                        resolved
+                    } else {
+                        existing
+                    }
+                }
+                state.copy(
+                    items = updatedItems,
+                    selectedItem = if (state.selectedItem?.id == item.id) resolved else state.selectedItem,
+                    isResolvingDetail = false
+                )
+            }
+        }
+    }
+
+    fun retrySmartDetailSources() {
+        val target = smartSearchStateFlow.value.selectedItem ?: return
+        smartSearchStateFlow.update { it.copy(isResolvingDetail = true) }
+        smartDetailJob?.cancel()
+        smartDetailJob = safeLaunch {
+            val resolved = smartSearchRepository.resolveDetailsAndSources(target, forceRefresh = true)
+            smartSearchStateFlow.update { state ->
+                val updatedItems = state.items.map { existing ->
+                    if (existing.canonicalKey == resolved.canonicalKey || existing.id == resolved.id) {
+                        resolved
+                    } else {
+                        existing
+                    }
+                }
+                state.copy(
+                    items = updatedItems,
+                    selectedItem = resolved,
+                    isResolvingDetail = false
+                )
+            }
+        }
+    }
+
+    fun closeSmartSearchDetail() {
+        smartDetailJob?.cancel()
+        smartSearchStateFlow.update { it.copy(selectedItem = null, isResolvingDetail = false) }
+    }
+
+    fun prepareSmartPlayback(
+        item: SmartSearchItem,
+        episodeId: String? = null,
+        source: SmartPlaybackSource? = null
+    ): Pair<String, String>? {
+        val prepared = smartSearchRepository.registerForPlayback(
+            item = item,
+            preferredEpisodeId = episodeId,
+            preferredSource = source
+        )
+        if (prepared == null) {
+            smartSearchStateFlow.update { state ->
+                val updated = item.copy(
+                    sourceErrorMessage = "No hay fuentes de reproducción autorizadas disponibles para \"${item.title}\"."
+                )
+                state.copy(selectedItem = updated, isResolvingDetail = false)
+            }
+        }
+        return prepared
+    }
+
+    private suspend fun refreshSmartSuggestions(query: String) {
+        val state = smartSearchStateFlow.value
+        val suggestions = smartSearchRepository.getSuggestions(
+            query = query,
+            mediaType = state.filters.mediaType,
+            recentQueries = state.recentQueries
+        )
+        smartSearchStateFlow.update { it.copy(suggestions = suggestions) }
+    }
+
+    private suspend fun executeSmartSearch(
+        query: String,
+        page: Int,
+        append: Boolean,
+        bypassCache: Boolean
+    ) {
+        smartSearchStateFlow.update {
+            if (append) {
+                it.copy(isLoadingMore = true, errorMessage = null)
+            } else {
+                it.copy(isLoading = true, errorMessage = null)
+            }
+        }
+        try {
+            val activeFilters = smartSearchStateFlow.value.filters
+            val pageData = smartSearchRepository.search(
+                query = query,
+                filters = activeFilters,
+                page = page,
+                bypassCache = bypassCache
+            )
+            smartSearchStateFlow.update { state ->
+                val combinedItems = if (append) {
+                    SmartSearchDeduplicator.mergeItems(state.items + pageData.items)
+                } else {
+                    pageData.items
+                }
+                state.copy(
+                    items = combinedItems,
+                    isLoading = false,
+                    isLoadingMore = false,
+                    currentPage = pageData.page,
+                    hasMorePages = pageData.hasMorePages,
+                    fromCache = pageData.fromCache,
+                    lastLatencyMs = pageData.responseTimeMs,
+                    providerDiagnostics = pageData.providerDiagnostics
+                )
+            }
+        } catch (err: Exception) {
+            if (err is CancellationException) throw err
+            Log.w("VexoraVM", "Smart Search failed for $query", err)
+            smartSearchStateFlow.update {
+                it.copy(
+                    isLoading = false,
+                    isLoadingMore = false,
+                    errorMessage = err.localizedMessage ?: "Error ejecutando la búsqueda inteligente"
+                )
+            }
         }
     }
 
     fun selectSearchScope(scope: SearchContentScope) {
         searchScopeFlow.value = scope
+        val targetType = when (scope) {
+            SearchContentScope.ALL -> SmartMediaType.ALL
+            SearchContentScope.MOVIES -> SmartMediaType.MOVIE
+            SearchContentScope.SERIES -> if (smartSearchStateFlow.value.filters.mediaType == SmartMediaType.ANIME) {
+                SmartMediaType.ANIME
+            } else {
+                SmartMediaType.SERIES
+            }
+            SearchContentScope.LIVE_TV -> return
+        }
+        if (smartSearchStateFlow.value.filters.mediaType != targetType) {
+            selectSmartMediaType(targetType)
+        }
     }
 
     fun selectSearchGenre(genre: SeriesGenre) {
         searchGenreFlow.value = genre
+        smartSearchStateFlow.update { it.copy(filters = it.filters.copy(genre = genre)) }
         if (genre != SeriesGenre.ALL && (genrePageMap[genre] ?: 0) == 0) {
             loadMoreArchiveSeries(genre = genre, silentOnFailure = true)
         }
+        val q = smartSearchStateFlow.value.query.trim()
+        safeLaunch { executeSmartSearch(query = q, page = 1, append = false, bypassCache = false) }
     }
 
     fun selectSearchYear(yearFilter: CatalogYearFilter) {
         searchYearFlow.value = yearFilter
+        smartSearchStateFlow.update { it.copy(filters = it.filters.copy(yearFilter = yearFilter)) }
+        val q = smartSearchStateFlow.value.query.trim()
+        safeLaunch { executeSmartSearch(query = q, page = 1, append = false, bypassCache = false) }
     }
 
     fun selectSearchSortMode(sortMode: CatalogSortMode) {
         searchSortFlow.value = sortMode
+        smartSearchStateFlow.update { it.copy(filters = it.filters.copy(sortMode = sortMode)) }
+        val q = smartSearchStateFlow.value.query.trim()
+        safeLaunch { executeSmartSearch(query = q, page = 1, append = false, bypassCache = false) }
     }
 
     fun clearSearchFilters() {
@@ -959,10 +1219,16 @@ class VexoraViewModel(
         searchGenreFlow.value = SeriesGenre.ALL
         searchYearFlow.value = CatalogYearFilter.ALL
         searchSortFlow.value = CatalogSortMode.FEATURED
+        smartSearchStateFlow.update { it.copy(filters = SmartSearchFilters()) }
+        val q = smartSearchStateFlow.value.query.trim()
+        safeLaunch {
+            refreshSmartSuggestions(q)
+            executeSmartSearch(query = q, page = 1, append = false, bypassCache = false)
+        }
     }
 
     fun openSearchScoped(scope: SearchContentScope) {
-        searchScopeFlow.value = scope
+        selectSearchScope(scope)
     }
 
     fun selectMyListTab(tabIndex: Int) {

@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.media.AudioManager
 import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -132,7 +133,13 @@ class VexoraHorizontalLayoutTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("sports_screen").assertIsDisplayed()
 
-        // Verify landscape player opens with 100% brightness and 200% volume on-screen gesture rails
+        // Verify landscape player preserves the device's lowered volume instead of forcing 200%
+        val audioManager = composeRule.activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val loweredVol = (maxVol * 0.4f).toInt().coerceIn(1, maxVol)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, loweredVol, 0)
+        val expectedInitialPct = ((loweredVol.toFloat() / maxVol.toFloat()) * 100f).toInt()
+
         composeRule.onNodeWithTag("nav_home").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_feed_list")
@@ -145,10 +152,11 @@ class VexoraHorizontalLayoutTest {
             WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
             composeRule.activity.window.attributes.screenBrightness
         )
+        assertEquals(loweredVol, audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
         composeRule.onNodeWithTag("player_onscreen_brightness_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("player_onscreen_volume_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("player_brightness_max_button").assertTextContains("100%")
-        composeRule.onNodeWithTag("player_volume_max_button").assertTextContains("200%")
+        composeRule.onNodeWithTag("player_volume_max_button").assertTextContains("${expectedInitialPct}%")
         composeRule.onNodeWithTag("player_volume_minus_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("player_volume_max_button").performClick()
