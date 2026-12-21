@@ -53,6 +53,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
@@ -104,6 +105,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -154,9 +156,16 @@ import com.example.R
 import com.example.VexoraApplication
 import com.example.data.ChannelDeduplicator
 import com.example.data.ChannelLogoResolver
+import com.example.data.HostHealthTracker
+import com.example.data.MirrorProbeResult
+import com.example.data.ParallelMirrorProber
 import com.example.data.SignalCandidate
+import com.example.data.SignalStabilityMode
+import com.example.data.SignalTelemetrySnapshot
 import com.example.data.SignalTier
 import com.example.data.StreamResilienceEngine
+import com.example.data.detectNetworkTypeLabel
+import com.example.data.formatCodecLabel
 import com.example.model.AudioLanguageOption
 import com.example.model.AudioTrackOption
 import com.example.model.Episode
@@ -169,6 +178,9 @@ import com.example.model.seasonNumbers
 import com.example.ui.components.ChannelLogoBadge
 import com.example.ui.components.LivePulseBadge
 import com.example.ui.components.OnScreenVerticalControlRail
+import com.example.ui.components.SignalLiveBadgePill
+import com.example.ui.components.SignalTelemetryPanel
+import com.example.ui.components.StabilityModeSelectorRow
 import com.example.ui.components.VerticalGestureMeterPill
 import com.example.ui.components.VoiceLanguageSheet
 import com.example.ui.components.tvFocusHighlight
@@ -176,6 +188,7 @@ import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceElevated
+import com.example.ui.theme.StudioSignalGreen
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VexoraAmber
@@ -185,6 +198,7 @@ import com.example.ui.theme.VexoraViolet
 import com.example.util.DeviceFormFactor
 import com.example.util.rememberDeviceAnalysisReport
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class StreamQualityPreset(
     val labelEs: String,
@@ -198,6 +212,13 @@ private enum class StreamQualityPreset(
     HD_720("720p Estable", "Fluido ideal para deportes en vivo", 1280, 720, 3_500_000),
     DATA_480("480p Ligero", "Anti-cortes para datos móviles", 854, 480, 1_500_000)
 }
+
+@OptIn(UnstableApi::class)
+private data class UltraProPlayerBundle(
+    val exoPlayer: ExoPlayer,
+    val bandwidthMeter: DefaultBandwidthMeter,
+    val hlsMediaSourceFactory: androidx.media3.exoplayer.hls.HlsMediaSource.Factory
+)
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @OptIn(UnstableApi::class)
@@ -299,6 +320,35 @@ fun VideoPlayerScreen(
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showSignalProSheet by remember { mutableStateOf(false) }
     var selectedQuality by remember { mutableStateOf(StreamQualityPreset.AUTO_PRO) }
+    val coroutineScope = rememberCoroutineScope()
+    val signalProPrefs = remember(context) {
+        context.getSharedPreferences(SignalStabilityMode.PREFS_NAME, Context.MODE_PRIVATE)
+    }
+    var stabilityMode by remember {
+        mutableStateOf(SignalStabilityMode.readFromPrefs(signalProPrefs))
+    }
+    var mediaLoadStartMs by remember(activeCandidate, reloadNonce) {
+        mutableLongStateOf(android.os.SystemClock.elapsedRealtime())
+    }
+    var startupLatencyMs by remember(activeCandidate, reloadNonce) {
+        mutableLongStateOf(-1L)
+    }
+    var rebufferCount by remember(streamUrl, currentItemId, candidateIndex) {
+        mutableIntStateOf(0)
+    }
+    var telemetrySnapshot by remember(streamUrl, currentItemId) {
+        mutableStateOf(
+            SignalTelemetrySnapshot(
+                totalMirrors = signalCandidates.size,
+                networkTypeLabel = detectNetworkTypeLabel(context)
+            )
+        )
+    }
+    var isProbingMirrors by remember(streamUrl, currentItemId) { mutableStateOf(false) }
+    var probeResultsByIndex by remember(streamUrl, currentItemId) {
+        mutableStateOf<Map<Int, MirrorProbeResult>>(emptyMap())
+    }
+    var probeStatusMessage by remember(streamUrl, currentItemId) { mutableStateOf<String?>(null) }
     var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
     var subtitleTracks by remember { mutableStateOf<List<SubtitleTrackOption>>(emptyList()) }
     var subtitlesEnabled by remember { mutableStateOf(true) }
@@ -456,15 +506,15 @@ fun VideoPlayerScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var currentPositionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
-    var playerReleased by remember { mutableStateOf(false) }
 
-    val exoPlayer = remember {
+    val playerBundle = remember(stabilityMode, isChannel) {
         val httpDataSourceFactory = StreamResilienceEngine.createResilientHttpDataSourceFactory {
             latestActiveCandidate.headers
         }
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
             .setLoadErrorHandlingPolicy(StreamResilienceEngine.createLoadErrorHandlingPolicy())
+        val hlsMediaSourceFactory = StreamResilienceEngine.createUltraProHlsMediaSourceFactory(dataSourceFactory)
 
         val isLowRam = StreamResilienceEngine.isLowRamDevice(context)
         val renderersFactory = DefaultRenderersFactory(context)
@@ -473,10 +523,10 @@ fun VideoPlayerScreen(
             .setInitialBitrateEstimate(4_500_000L)
             .build()
         val trackSelectionFactory = AdaptiveTrackSelection.Factory(
-            1_200,
-            8_000,
+            stabilityMode.minDurationForQualityIncreaseMs,
             10_000,
-            0.85f
+            stabilityMode.minDurationToRetainAfterDiscardMs,
+            stabilityMode.bandwidthFraction
         )
         val trackSelector = DefaultTrackSelector(context, trackSelectionFactory).apply {
             parameters = buildUponParameters()
@@ -497,23 +547,38 @@ fun VideoPlayerScreen(
                 .build()
         }
 
-        ExoPlayer.Builder(context, renderersFactory)
+        val player = ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
             .setBandwidthMeter(bandwidthMeter)
-            .setLoadControl(StreamResilienceEngine.createLiveTvLoadControl(isChannel, isLowRam))
+            .setLoadControl(
+                StreamResilienceEngine.createUltraProLoadControl(
+                    isChannel = isChannel,
+                    isLowRamDevice = isLowRam,
+                    stabilityMode = stabilityMode
+                )
+            )
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(StreamResilienceEngine.createPlayerAudioAttributes(), true)
             .build()
             .apply {
                 playWhenReady = true
             }
+        UltraProPlayerBundle(
+            exoPlayer = player,
+            bandwidthMeter = bandwidthMeter,
+            hlsMediaSourceFactory = hlsMediaSourceFactory
+        )
     }
+    val exoPlayer = playerBundle.exoPlayer
+    val bandwidthMeter = playerBundle.bandwidthMeter
+    val hlsMediaSourceFactory = playerBundle.hlsMediaSourceFactory
+    var playerReleased by remember(exoPlayer) { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         VexoraApplication.trimImageMemoryCache(context)
     }
 
-    LaunchedEffect(volumeLevel, isVolumeFixed, playerReleased) {
+    LaunchedEffect(exoPlayer, volumeLevel, isVolumeFixed, playerReleased) {
         if (playerReleased) return@LaunchedEffect
         val targetPlayerVolume = if (isVolumeFixed) volumeLevel.coerceIn(0f, 1f) else 1f
         runCatching {
@@ -553,25 +618,30 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Load media when activeCandidate (URL or headers), reloadNonce, or HLS mime-type override changes
-    LaunchedEffect(activeCandidate, reloadNonce, forceHlsMime) {
+    // Load media when player engine, activeCandidate (URL or headers), reloadNonce, or HLS override changes
+    LaunchedEffect(exoPlayer, activeCandidate, reloadNonce, forceHlsMime) {
         if (playerReleased) return@LaunchedEffect
         if (activeUrl.isBlank()) {
             isBuffering = false
             errorMessage = "La señal seleccionada no tiene una URL válida."
             return@LaunchedEffect
         }
+        mediaLoadStartMs = android.os.SystemClock.elapsedRealtime()
+        startupLatencyMs = -1L
         errorMessage = null
         isBuffering = true
         userPaused = false
         runCatching {
-            exoPlayer.setMediaItem(
-                StreamResilienceEngine.buildResilientMediaItem(
-                    url = activeUrl,
-                    isChannel = isChannel,
-                    forceHlsMime = forceHlsMime
-                )
+            val mediaItem = StreamResilienceEngine.buildResilientMediaItem(
+                url = activeUrl,
+                isChannel = isChannel,
+                forceHlsMime = forceHlsMime
             )
+            if (forceHlsMime || StreamResilienceEngine.isLikelyHlsUrl(activeUrl)) {
+                exoPlayer.setMediaSource(hlsMediaSourceFactory.createMediaSource(mediaItem))
+            } else {
+                exoPlayer.setMediaItem(mediaItem)
+            }
             val targetResumeMs = maxOf(initialPositionMs, pendingSeekPositionMs)
             if (!isChannel && targetResumeMs > 3_000L) {
                 exoPlayer.seekTo(targetResumeMs)
@@ -579,6 +649,7 @@ fun VideoPlayerScreen(
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
         }.onFailure {
+            HostHealthTracker.recordFailure(activeUrl)
             switchToNextCandidateOrReload()
         }
     }
@@ -590,7 +661,7 @@ fun VideoPlayerScreen(
     val currentSpeedValue by rememberUpdatedState(if (isChannel) 1.0f else playbackSpeed.coerceIn(0.5f, 2.0f))
     val currentTargetLanguage by rememberUpdatedState(voiceSettings.selectedLanguage.code)
 
-    LaunchedEffect(playbackSpeed, isChannel, safePitch, activeUrl, reloadNonce) {
+    LaunchedEffect(exoPlayer, playbackSpeed, isChannel, safePitch, activeUrl, reloadNonce) {
         if (playerReleased) return@LaunchedEffect
         val speed = if (isChannel) 1.0f else playbackSpeed.coerceIn(0.5f, 2.0f)
         runCatching {
@@ -599,7 +670,7 @@ fun VideoPlayerScreen(
     }
 
     // Apply preferred audio & subtitle language across multi-audio / captioned streams
-    LaunchedEffect(voiceSettings.selectedLanguage, activeUrl, subtitlesEnabled) {
+    LaunchedEffect(exoPlayer, voiceSettings.selectedLanguage, activeUrl, subtitlesEnabled) {
         if (playerReleased) return@LaunchedEffect
         runCatching {
             exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
@@ -614,7 +685,7 @@ fun VideoPlayerScreen(
     }
 
     // Apply PRO video quality / bitrate cap dynamically
-    LaunchedEffect(selectedQuality, activeUrl) {
+    LaunchedEffect(exoPlayer, selectedQuality, activeUrl) {
         if (playerReleased) return@LaunchedEffect
         runCatching {
             val builder = exoPlayer.trackSelectionParameters.buildUpon()
@@ -679,6 +750,11 @@ fun VideoPlayerScreen(
                 hasRenderableVideoTrack = true
                 isBuffering = false
                 isRecoveringSignal = false
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - mediaLoadStartMs).coerceAtLeast(1L)
+                if (startupLatencyMs <= 0L) {
+                    startupLatencyMs = elapsed
+                }
+                HostHealthTracker.recordSuccess(latestActiveCandidate.url, elapsed)
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -735,6 +811,9 @@ fun VideoPlayerScreen(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_BUFFERING && hasRenderedFirstFrame && !userPaused) {
+                    rebufferCount += 1
+                }
                 if (playbackState == Player.STATE_READY) {
                     if (exoPlayer.audioSessionId > 0) {
                         audioSessionId = exoPlayer.audioSessionId
@@ -797,6 +876,7 @@ fun VideoPlayerScreen(
                     exoPlayer.playWhenReady = true
                     return
                 }
+                HostHealthTracker.recordFailure(latestActiveCandidate.url)
 
                 // 2. Extensionless/tokenized IPTV URLs: retry with explicit HLS MIME type before switching mirrors
                 if (isChannel && !forceHlsMime && (
@@ -847,7 +927,11 @@ fun VideoPlayerScreen(
         onDispose {
             playerReleased = true
             runCatching {
-                onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+                val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                if (!isChannel && pos > 0L) {
+                    pendingSeekPositionMs = maxOf(pendingSeekPositionMs, pos)
+                }
+                onSaveProgress(pos, exoPlayer.duration.coerceAtLeast(0L))
             }
             runCatching { exoPlayer.removeListener(listener) }
             runCatching { exoPlayer.clearVideoSurface() }
@@ -973,6 +1057,24 @@ fun VideoPlayerScreen(
                         }
                     }
                 }
+
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    if (disposed) return
+                    val validated = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    if (!validated) return
+                    hostView.post {
+                        if (disposed || !hostView.isAttachedToWindow) return@post
+                        if (errorMessage != null || (isRecoveringSignal && isBuffering)) {
+                            errorMessage = null
+                            recoveryHint = "Señal de red validada • Estabilizando…"
+                            runCatching {
+                                if (isChannel) exoPlayer.seekToDefaultPosition()
+                                exoPlayer.prepare()
+                                exoPlayer.playWhenReady = true
+                            }
+                        }
+                    }
+                }
             }
             val request = NetworkRequest.Builder()
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -985,7 +1087,7 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Poll position while playing & periodically persist VOD progress
+    // Poll position, live Ultra PRO telemetry snapshot & periodically persist VOD progress
     LaunchedEffect(exoPlayer, currentItemId) {
         var tick = 0
         while (true) {
@@ -997,6 +1099,35 @@ fun VideoPlayerScreen(
             }
             val dur = runCatching { exoPlayer.duration }.getOrDefault(-1L)
             if (dur > 0L) durationMs = dur
+            runCatching {
+                val videoSize = exoPlayer.videoSize
+                val videoFormat = exoPlayer.videoFormat
+                val bufferedPos = exoPlayer.bufferedPosition.coerceAtLeast(0L)
+                val posNow = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val bufferAhead = (bufferedPos - posNow).coerceAtLeast(0L)
+                val dropped = exoPlayer.videoDecoderCounters?.droppedBufferCount ?: 0
+                val liveOffset = if (isChannel) exoPlayer.currentLiveOffset.takeIf { it >= 0L } ?: -1L else -1L
+                val estBps = runCatching { bandwidthMeter.bitrateEstimate }.getOrDefault(0L)
+                telemetrySnapshot = SignalTelemetrySnapshot(
+                    videoWidth = if (videoSize.width > 0) videoSize.width else (videoFormat?.width?.coerceAtLeast(0) ?: 0),
+                    videoHeight = if (videoSize.height > 0) videoSize.height else (videoFormat?.height?.coerceAtLeast(0) ?: 0),
+                    videoBitrateBps = videoFormat?.bitrate?.coerceAtLeast(0) ?: 0,
+                    estimatedBandwidthBps = estBps.coerceAtLeast(0L),
+                    frameRate = videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f,
+                    videoCodecLabel = formatCodecLabel(videoFormat?.sampleMimeType ?: videoFormat?.codecs),
+                    bufferAheadMs = bufferAhead,
+                    droppedFrames = dropped,
+                    rebufferCount = rebufferCount,
+                    liveOffsetMs = liveOffset,
+                    startupLatencyMs = startupLatencyMs,
+                    networkTypeLabel = detectNetworkTypeLabel(context),
+                    isPlaying = exoPlayer.isPlaying,
+                    isBuffering = isBuffering,
+                    isRecovering = isRecoveringSignal,
+                    activeMirrorIndex = candidateIndex,
+                    totalMirrors = latestCandidates.size.coerceAtLeast(1)
+                )
+            }
             tick++
             if (tick % 5 == 0 && !isChannel && currentPositionMs > 0L) {
                 onSaveProgress(currentPositionMs, durationMs)
@@ -1426,6 +1557,11 @@ fun VideoPlayerScreen(
                                 .weight(1.15f)
                                 .horizontalScroll(rememberScrollState())
                         ) {
+                            SignalLiveBadgePill(
+                                telemetry = telemetrySnapshot,
+                                onClick = { showSignalProSheet = true },
+                                modifier = Modifier.padding(end = 4.dp)
+                            )
                             IconButton(
                                 onClick = { showSignalProSheet = true },
                                 modifier = Modifier
@@ -2557,16 +2693,123 @@ fun VideoPlayerScreen(
                         )
                     }
                 }
-                Text(
-                    text = "Calidad de video adaptativa",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = VexoraCyan
-                )
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
-                    modifier = Modifier.fillMaxHeight(0.62f)
+                    modifier = Modifier.fillMaxHeight(0.68f)
                 ) {
+                    item(key = "ultra_pro_telemetry_panel") {
+                        SignalTelemetryPanel(
+                            telemetry = telemetrySnapshot,
+                            isChannel = isChannel,
+                            stabilityMode = stabilityMode
+                        )
+                    }
+                    item(key = "ultra_pro_stability_modes") {
+                        StabilityModeSelectorRow(
+                            selectedMode = stabilityMode,
+                            onSelectMode = { chosen ->
+                                if (chosen != stabilityMode) {
+                                    if (!isChannel) {
+                                        val livePos = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+                                        pendingSeekPositionMs = maxOf(pendingSeekPositionMs, livePos)
+                                    }
+                                    SignalStabilityMode.saveToPrefs(signalProPrefs, chosen)
+                                    stabilityMode = chosen
+                                    isRecoveringSignal = true
+                                    recoveryHint = "Aplicando modo ${chosen.shortLabelEs}…"
+                                    reloadNonce++
+                                }
+                            }
+                        )
+                    }
+                    if (isChannel && signalCandidates.size > 1) {
+                        item(key = "ultra_pro_cdn_probe_action") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (!isProbingMirrors) {
+                                            isProbingMirrors = true
+                                            probeStatusMessage = "Analizando ${minOf(signalCandidates.size, 6)} servidores CDN en paralelo…"
+                                            coroutineScope.launch {
+                                                val results = ParallelMirrorProber.probeCandidates(signalCandidates)
+                                                probeResultsByIndex = results.associateBy { it.candidateIndex }
+                                                val fastestIdx = ParallelMirrorProber.pickFastestReachableIndex(results)
+                                                val reachableCount = results.count { it.reachable }
+                                                if (fastestIdx != null) {
+                                                    val fastest = results.first { it.candidateIndex == fastestIdx }
+                                                    val currentRes = probeResultsByIndex[candidateIndex]
+                                                    val shouldSwitch = fastestIdx != candidateIndex && (
+                                                        currentRes == null ||
+                                                            !currentRes.reachable ||
+                                                            fastest.latencyMs + 120L < currentRes.latencyMs
+                                                        )
+                                                    if (shouldSwitch) {
+                                                        candidateIndex = fastestIdx
+                                                        sameCandidateRetries = 0
+                                                        forceHlsMime = false
+                                                        userPaused = false
+                                                        errorMessage = null
+                                                        isRecoveringSignal = true
+                                                        recoveryHint = "Mejor CDN • ${fastest.latencyMs} ms"
+                                                        reloadNonce++
+                                                        probeStatusMessage = "Cambiado a espejo #${fastestIdx + 1} (${fastest.latencyMs} ms • $reachableCount/${results.size} activos)"
+                                                    } else {
+                                                        probeStatusMessage = "Señal actual óptima (${fastest.latencyMs} ms • $reachableCount/${results.size} activos)"
+                                                    }
+                                                } else {
+                                                    probeStatusMessage = "Ningún espejo respondió al test. Reintenta en unos segundos."
+                                                }
+                                                isProbingMirrors = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !isProbingMirrors,
+                                    border = BorderStroke(1.dp, StudioSignalGreen.copy(alpha = 0.7f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("player_probe_signals_button")
+                                ) {
+                                    if (isProbingMirrors) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            color = StudioSignalGreen,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.Bolt,
+                                            contentDescription = null,
+                                            tint = StudioSignalGreen,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isProbingMirrors) "Probando servidores CDN…" else "Optimizar mejor señal (Test CDN)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = StudioSignalGreen
+                                    )
+                                }
+                                probeStatusMessage?.let { status ->
+                                    Text(
+                                        text = status,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item(key = "adaptive_quality_header") {
+                        Text(
+                            text = "Calidad de video adaptativa",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = VexoraCyan,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                     items(StreamQualityPreset.entries, key = { "q_${it.name}" }) { preset ->
                         val active = selectedQuality == preset
                         Surface(
@@ -2865,8 +3108,29 @@ fun VideoPlayerScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    if (isCurrentCandidate) {
-                                        LivePulseBadge(label = "ACTIVA")
+                                    val probeResult = probeResultsByIndex[idx]
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (probeResult != null) {
+                                            val badgeColor = if (probeResult.reachable) StudioSignalGreen else VexoraLiveRed
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = badgeColor.copy(alpha = 0.16f),
+                                                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.55f))
+                                            ) {
+                                                Text(
+                                                    text = if (probeResult.reachable) "${probeResult.latencyMs} ms • OK" else "Sin resp.",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = badgeColor,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                        if (isCurrentCandidate) {
+                                            LivePulseBadge(label = "ACTIVA")
+                                        }
                                     }
                                 }
                             }

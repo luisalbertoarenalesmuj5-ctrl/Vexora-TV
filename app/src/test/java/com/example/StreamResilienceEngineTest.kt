@@ -1,11 +1,20 @@
 package com.example
 
 import com.example.data.ChannelDeduplicator
+import com.example.data.HostHealthTracker
+import com.example.data.MirrorProbeResult
+import com.example.data.ParallelMirrorProber
+import com.example.data.SignalStabilityMode
+import com.example.data.SignalTelemetrySnapshot
 import com.example.data.SignalTier
+import com.example.data.SignalTierGrade
 import com.example.data.StreamResilienceEngine
+import com.example.data.computeSignalQualityScore
+import com.example.data.formatCodecLabel
 import com.example.model.ChannelCategory
 import com.example.model.TvChannel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -364,5 +373,138 @@ class StreamResilienceEngineTest {
                 backups.none { StreamResilienceEngine.isLikelyFastAdSlateUrl(it.url) }
             )
         }
+    }
+
+    @Test
+    fun signalStabilityMode_persistsSelectionAndBuildsLoadControl() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = context.getSharedPreferences("test_signal_pro_prefs", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        assertEquals(SignalStabilityMode.BALANCED, SignalStabilityMode.readFromPrefs(prefs))
+        SignalStabilityMode.saveToPrefs(prefs, SignalStabilityMode.ANTI_CUT_PRO)
+        assertEquals(SignalStabilityMode.ANTI_CUT_PRO, SignalStabilityMode.readFromPrefs(prefs))
+        SignalStabilityMode.saveToPrefs(prefs, SignalStabilityMode.LOW_LATENCY)
+        assertEquals(SignalStabilityMode.LOW_LATENCY, SignalStabilityMode.readFromPrefs(prefs))
+
+        SignalStabilityMode.entries.forEach { mode ->
+            org.junit.Assert.assertNotNull(
+                StreamResilienceEngine.createUltraProLoadControl(
+                    isChannel = true,
+                    isLowRamDevice = false,
+                    stabilityMode = mode
+                )
+            )
+            org.junit.Assert.assertNotNull(
+                StreamResilienceEngine.createUltraProLoadControl(
+                    isChannel = false,
+                    isLowRamDevice = true,
+                    stabilityMode = mode
+                )
+            )
+        }
+        assertTrue(
+            SignalStabilityMode.ANTI_CUT_PRO.maxBufferChannelMs >
+                SignalStabilityMode.BALANCED.maxBufferChannelMs
+        )
+        assertTrue(
+            SignalStabilityMode.BALANCED.maxBufferChannelMs >
+                SignalStabilityMode.LOW_LATENCY.maxBufferChannelMs
+        )
+    }
+
+    @Test
+    fun computeSignalQualityScore_andCodecFormattingReflectLiveHealth() {
+        val ultra = SignalTelemetrySnapshot(
+            videoWidth = 1920,
+            videoHeight = 1080,
+            estimatedBandwidthBps = 6_500_000L,
+            bufferAheadMs = 10_000L,
+            droppedFrames = 0,
+            rebufferCount = 0,
+            networkTypeLabel = "Wi-Fi",
+            isPlaying = true,
+            isBuffering = false,
+            isRecovering = false
+        )
+        assertTrue(ultra.qualityScore >= 90)
+        assertEquals(SignalTierGrade.ULTRA_PRO, ultra.grade)
+        assertEquals("1080p", ultra.resolutionLabel)
+
+        val recovering = ultra.copy(isRecovering = true)
+        assertEquals(SignalTierGrade.RECOVERING, recovering.grade)
+        assertEquals(22, computeSignalQualityScore(recovering))
+
+        val offline = ultra.copy(networkTypeLabel = "Sin red")
+        assertEquals(0, computeSignalQualityScore(offline))
+
+        val degraded = ultra.copy(rebufferCount = 3, droppedFrames = 65, isBuffering = true)
+        assertTrue(degraded.qualityScore < ultra.qualityScore - 40)
+
+        assertEquals("H.264", formatCodecLabel("video/avc"))
+        assertEquals("H.265", formatCodecLabel("video/hevc"))
+        assertEquals("AV1", formatCodecLabel("video/av01"))
+        assertEquals("VP9", formatCodecLabel("video/x-vnd.on2.vp9"))
+    }
+
+    @Test
+    fun hostHealthTracker_reordersMirrorsByReliabilityAndPreservesUntestedDefault() {
+        HostHealthTracker.clear()
+        try {
+            val now = 1_000_000L
+            val slowBad = "https://bad-cdn.example.com/live.m3u8"
+            val fastGood = "https://fast-cdn.example.com/live.m3u8"
+            val untested = "https://new-cdn.example.com/live.m3u8"
+
+            assertEquals(50, HostHealthTracker.reliabilityScore(untested, now))
+
+            HostHealthTracker.recordFailure(slowBad, now)
+            HostHealthTracker.recordFailure(slowBad, now + 100L)
+            HostHealthTracker.recordSuccess(fastGood, latencyMs = 140L, nowMs = now)
+            HostHealthTracker.recordSuccess(fastGood, latencyMs = 180L, nowMs = now + 100L)
+
+            assertTrue(
+                HostHealthTracker.reliabilityScore(fastGood, now + 200L) >
+                    HostHealthTracker.reliabilityScore(slowBad, now + 200L)
+            )
+            assertEquals(150L, HostHealthTracker.measuredLatencyMs(fastGood))
+
+            val ch = TvChannel(
+                id = "ch_health_order",
+                number = "301",
+                name = "Canal Salud Test",
+                category = ChannelCategory.NEWS,
+                country = "Global",
+                language = "Español",
+                streamUrl = "https://primary.example.com/live.m3u8",
+                fallbackStreamUrl = "$slowBad||$fastGood",
+                currentProgram = "Noticias"
+            )
+            val candidates = StreamResilienceEngine.buildCandidateSignalList(
+                primaryStreamUrl = ch.streamUrl,
+                fallbackStreamUrl = ch.fallbackStreamUrl,
+                allChannels = listOf(ch),
+                currentItemId = ch.id,
+                isChannel = true
+            )
+            assertEquals(fastGood, candidates[1].url)
+            assertEquals(slowBad, candidates[2].url)
+        } finally {
+            HostHealthTracker.clear()
+        }
+    }
+
+    @Test
+    fun parallelMirrorProber_picksFastestReachableCandidateOrNull() {
+        val mixed = listOf(
+            MirrorProbeResult(0, "https://a.example.com", reachable = false, latencyMs = 50L, httpCode = 503),
+            MirrorProbeResult(1, "https://b.example.com", reachable = true, latencyMs = 420L, httpCode = 200),
+            MirrorProbeResult(2, "https://c.example.com", reachable = true, latencyMs = 145L, httpCode = 200),
+            MirrorProbeResult(3, "https://d.example.com", reachable = true, latencyMs = 260L, httpCode = 206)
+        )
+        assertEquals(2, ParallelMirrorProber.pickFastestReachableIndex(mixed))
+
+        val allDown = mixed.map { it.copy(reachable = false, httpCode = -1) }
+        assertNull(ParallelMirrorProber.pickFastestReachableIndex(allDown))
     }
 }

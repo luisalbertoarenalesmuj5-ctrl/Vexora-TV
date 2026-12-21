@@ -114,13 +114,14 @@ private val RankOrange = Color(0xFFF97316)
 
 private val QuickExploreTags = listOf(
     "Hitchcock",
+    "Kurosawa",
+    "Cine Japonés",
     "Ciencia ficción",
     "Terror",
-    "Aventura",
     "Noir",
+    "Aventura",
     "Comedia",
-    "Sherlock",
-    "Animación"
+    "Cine Mudo"
 )
 
 /**
@@ -257,6 +258,7 @@ internal fun SeekeeMinimalTopBar(
 internal fun SeekeeQuickExploreChips(
     onSelectTag: (String) -> Unit,
     onOpenInAppGoogle: () -> Unit,
+    onOpenInAppNetflix: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     LazyRow(
@@ -265,6 +267,49 @@ internal fun SeekeeQuickExploreChips(
             .fillMaxWidth()
             .testTag("seekee_quick_explore_row")
     ) {
+        if (onOpenInAppNetflix != null) {
+            item(key = "quick_netflix_official") {
+                Surface(
+                    onClick = onOpenInAppNetflix,
+                    shape = RoundedCornerShape(20.dp),
+                    color = VexoraLiveRed.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, VexoraLiveRed.copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .tvFocusHighlight(RoundedCornerShape(20.dp))
+                        .testTag("seekee_quick_netflix_chip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(VexoraLiveRed)
+                        ) {
+                            Text(
+                                text = "N",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp
+                                ),
+                                color = Color.White
+                            )
+                        }
+                        Text(
+                            text = "Netflix",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
         item(key = "quick_web_es") {
             Surface(
                 onClick = onOpenInAppGoogle,

@@ -530,4 +530,70 @@ class VexoraSmartSearchTest {
             com.example.smartsearch.formatCleanHostLabel("https://www.google.com/?hl=es&zx=123456")
         )
     }
+
+    @Test
+    fun cinemaIndexProvider_isDeduplicatedAndSearchableWithoutFabricatingStreams() = runBlocking {
+        val entries = com.example.smartsearch.VexoraCinemaIndexCatalog.entries
+        assertTrue("Expected large deduplicated cinema index", entries.size >= 150)
+        val keys = entries.map {
+            SmartSearchDeduplicator.buildCanonicalKey(SmartMediaType.MOVIE, it.title, it.year)
+        }
+        assertEquals("Cinema index must not contain duplicates", keys.size, keys.distinct().size)
+
+        val provider = com.example.smartsearch.VexoraCinemaIndexProvider()
+        val godfather = provider.search("El Padrino", SmartMediaType.MOVIE, page = 1)
+        assertTrue(godfather.succeeded)
+        assertTrue(godfather.items.any { it.title == "El Padrino" && it.year == 1972 })
+        assertTrue(godfather.items.all { !it.hasPlayableSource && !it.officialInfoUrl.isNullOrBlank() })
+
+        val kurosawa = provider.search("Kurosawa", SmartMediaType.MOVIE, page = 1)
+        assertTrue(kurosawa.items.size >= 8)
+        assertTrue(kurosawa.items.any { it.title == "Rashomon" })
+
+        val seriesFiltered = provider.search("El Padrino", SmartMediaType.SERIES, page = 1)
+        assertTrue(seriesFiltered.items.isEmpty())
+    }
+
+    @Test
+    fun netflixAndWhereToWatchBuilders_returnSafeOfficialHttpsUrls() {
+        assertEquals(
+            "https://www.netflix.com/",
+            com.example.smartsearch.buildNetflixSearchUrl("   ")
+        )
+        assertEquals(
+            "https://www.netflix.com/search?q=Avengers+Doomsday",
+            com.example.smartsearch.buildNetflixSearchUrl("Avengers Doomsday")
+        )
+        assertEquals(
+            "https://www.google.com/search?hl=es&q=Interstellar+2014+d%C3%B3nde+ver+streaming",
+            com.example.smartsearch.buildWhereToWatchSearchUrl("Interstellar", 2014)
+        )
+        assertTrue(com.example.smartsearch.isAllowedInAppScheme(com.example.smartsearch.buildNetflixSearchUrl("Matrix")))
+    }
+
+    @Test
+    fun officialFreePlatforms_returnSafeHttpsUrlsAndPublicDomainWaveIsUnique() {
+        val pluto = com.example.smartsearch.buildPlutoTvUrl()
+        val plex = com.example.smartsearch.buildPlexFreeSearchUrl("Sherlock Holmes")
+        val yt = com.example.smartsearch.buildYouTubeFreeMoviesSearchUrl("Nosferatu")
+        val crunchy = com.example.smartsearch.buildCrunchyrollSearchUrl("Naruto")
+
+        assertEquals("https://pluto.tv/es", pluto)
+        assertEquals("https://watch.plex.tv/search?query=Sherlock+Holmes", plex)
+        assertTrue(yt.startsWith("https://www.youtube.com/results?search_query=Nosferatu"))
+        assertEquals("https://www.crunchyroll.com/es/search?q=Naruto", crunchy)
+
+        listOf(pluto, plex, yt, crunchy).forEach { url ->
+            assertTrue("Expected safe HTTPS scheme for $url", com.example.smartsearch.isAllowedInAppScheme(url))
+        }
+
+        val extra = com.example.data.CatalogPublicDomainWave.extraItems
+        assertTrue("Expected expanded public domain catalog", extra.size >= 30)
+        assertEquals("Duplicate IDs found", extra.size, extra.map { it.id }.distinct().size)
+        assertEquals(
+            "Duplicate archive identifiers found",
+            extra.size,
+            extra.mapNotNull { it.archiveIdentifier }.distinct().size
+        )
+    }
 }

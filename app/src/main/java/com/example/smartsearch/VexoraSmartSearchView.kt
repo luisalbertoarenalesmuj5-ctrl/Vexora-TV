@@ -153,6 +153,16 @@ fun VexoraSmartSearchScreen(
         inAppBrowserUrl = buildGoogleSearchUrl(overrideQuery, smartState.filters.mediaType)
     }
 
+    fun openWhereToWatchSearch(title: String = smartState.query, year: Int = 0) {
+        keyboardController?.hide()
+        inAppBrowserUrl = buildWhereToWatchSearchUrl(title, year)
+    }
+
+    fun openNetflixSearch(overrideQuery: String = smartState.query) {
+        keyboardController?.hide()
+        inAppBrowserUrl = buildNetflixSearchUrl(overrideQuery)
+    }
+
     fun handleVisitOrUrl(raw: String) {
         keyboardController?.hide()
         val target = if (isDirectWebUrl(raw)) {
@@ -384,7 +394,8 @@ fun VexoraSmartSearchScreen(
                     onFillSuggestion = { q ->
                         onQueryChange(q)
                     },
-                    onOpenGoogleSearch = { openGoogleSearch() }
+                    onOpenGoogleSearch = { openGoogleSearch() },
+                    onOpenNetflixSearch = { openNetflixSearch() }
                 )
             }
 
@@ -473,7 +484,17 @@ fun VexoraSmartSearchScreen(
                                         onQueryChange(tag)
                                         onSubmitQuery(tag)
                                     },
-                                    onOpenInAppGoogle = { openGoogleSearch() }
+                                    onOpenInAppGoogle = { openGoogleSearch() },
+                                    onOpenInAppNetflix = { openNetflixSearch() }
+                                )
+                            }
+                            item(key = "seekee_free_platforms_section") {
+                                SeekeeFreePlatformsSection(
+                                    query = smartState.query,
+                                    onOpenPlatformUrl = { url ->
+                                        keyboardController?.hide()
+                                        inAppBrowserUrl = sanitizeSafeHttpsUrl(url)
+                                    }
                                 )
                             }
                         }
@@ -649,7 +670,9 @@ fun VexoraSmartSearchScreen(
                                         SeekeeGoogleSearchBanner(
                                             query = smartState.query,
                                             mediaType = smartState.filters.mediaType,
-                                            onOpenGoogleSearch = { openGoogleSearch() }
+                                            onOpenGoogleSearch = { openWhereToWatchSearch(smartState.query) },
+                                            onOpenNetflixSearch = { openNetflixSearch() },
+                                            onOpenInAppUrl = { url -> inAppBrowserUrl = sanitizeSafeHttpsUrl(url) }
                                         )
                                     }
                                 }
@@ -661,7 +684,9 @@ fun VexoraSmartSearchScreen(
                                 SeekeeGoogleSearchBanner(
                                     query = smartState.query,
                                     mediaType = smartState.filters.mediaType,
-                                    onOpenGoogleSearch = { openGoogleSearch() }
+                                    onOpenGoogleSearch = { openWhereToWatchSearch(smartState.query) },
+                                    onOpenNetflixSearch = { openNetflixSearch() },
+                                    onOpenInAppUrl = { url -> inAppBrowserUrl = sanitizeSafeHttpsUrl(url) }
                                 )
                             }
                         }
@@ -723,7 +748,9 @@ fun VexoraSmartSearchScreen(
                     onClose = onCloseDetail,
                     onRetrySources = onRetryDetailSources,
                     onPlaySource = { src -> onPlayDetailSource(selected, src) },
-                    onPlayEpisode = { ep -> onPlayDetailEpisode(selected, ep) }
+                    onPlayEpisode = { ep -> onPlayDetailEpisode(selected, ep) },
+                    onOpenInAppUrl = { url -> inAppBrowserUrl = sanitizeSafeHttpsUrl(url) },
+                    onOpenNetflixSearch = { openNetflixSearch(selected.title) }
                 )
             }
         }

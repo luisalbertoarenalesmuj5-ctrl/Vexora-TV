@@ -411,6 +411,7 @@ internal fun SeekeeSearchPillBar(
 }
 
 internal const val GOOGLE_HOME_ES_URL = "https://www.google.com/?hl=es"
+internal const val NETFLIX_HOME_URL = "https://www.netflix.com/"
 
 /**
  * Builds a clean official Google Search URL in Spanish (stripping transient session tokens)
@@ -430,6 +431,35 @@ internal fun buildGoogleSearchUrl(
         SmartMediaType.ALL -> ""
     }
     val encoded = URLEncoder.encode(clean + suffix, StandardCharsets.UTF_8.name())
+    return "https://www.google.com/search?hl=es&q=$encoded"
+}
+
+/**
+ * Builds an official Netflix web search URL so users can look up movies/series
+ * inside VEXORA TV's built-in HTTPS browser.
+ */
+internal fun buildNetflixSearchUrl(query: String): String {
+    val clean = query.trim()
+    if (clean.isEmpty()) return NETFLIX_HOME_URL
+    val encoded = URLEncoder.encode(clean, StandardCharsets.UTF_8.name())
+    return "https://www.netflix.com/search?q=$encoded"
+}
+
+/**
+ * Builds a clean Spanish Google "dónde ver" streaming availability query.
+ */
+internal fun buildWhereToWatchSearchUrl(
+    query: String,
+    year: Int = 0
+): String {
+    val clean = query.trim()
+    if (clean.isEmpty()) return GOOGLE_HOME_ES_URL
+    val terms = buildString {
+        append(clean)
+        if (year in 1900..2100) append(" $year")
+        append(" dónde ver streaming")
+    }
+    val encoded = URLEncoder.encode(terms, StandardCharsets.UTF_8.name())
     return "https://www.google.com/search?hl=es&q=$encoded"
 }
 
@@ -580,6 +610,7 @@ internal fun SeekeeInstantAutocompleteCard(
     onSubmitSuggestion: (String) -> Unit,
     onFillSuggestion: (String) -> Unit,
     onOpenGoogleSearch: () -> Unit,
+    onOpenNetflixSearch: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -703,18 +734,69 @@ internal fun SeekeeInstantAutocompleteCard(
                     modifier = Modifier.size(18.dp)
                 )
             }
+            if (onOpenNetflixSearch != null) {
+                HorizontalDivider(
+                    color = DividerSubtle.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(horizontal = 14.dp)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onOpenNetflixSearch)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("seekee_netflix_search_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = com.example.ui.theme.VexoraLiveRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (query.isBlank()) {
+                                "Abrir Netflix oficial en la app"
+                            } else {
+                                "Buscar \"$query\" en Netflix"
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "netflix.com • navegador integrado seguro",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            maxLines = 1
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Buscar en Netflix",
+                        tint = com.example.ui.theme.VexoraLiveRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 }
 
 /**
- * Compact card to launch the current movie/series query in the integrated in-app browser.
+ * Compact card to launch the current movie/series query in the integrated in-app browser
+ * (official Netflix search or Google ES "dónde ver").
  */
 @Composable
 internal fun SeekeeGoogleSearchBanner(
     query: String,
     mediaType: SmartMediaType,
     onOpenGoogleSearch: () -> Unit,
+    onOpenNetflixSearch: (() -> Unit)? = null,
+    onOpenInAppUrl: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -728,64 +810,101 @@ internal fun SeekeeGoogleSearchBanner(
             .fillMaxWidth()
             .testTag("seekee_google_banner")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(VexoraElectricBlue.copy(alpha = 0.22f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Public,
-                    contentDescription = null,
-                    tint = VexoraCyan,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(VexoraElectricBlue.copy(alpha = 0.22f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Public,
+                        contentDescription = null,
+                        tint = VexoraCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (query.isBlank()) "Buscar dónde ver (ES)" else "Buscar \"$query\" en la web",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (mediaType) {
+                            SmartMediaType.MOVIE -> "Encuentra dónde verla en plataformas oficiales dentro de la app"
+                            SmartMediaType.SERIES -> "Explora series oficiales dentro de la app"
+                            SmartMediaType.ANIME -> "Explora anime oficial en Crunchyroll o la web"
+                            SmartMediaType.ALL -> "Navegador integrado seguro dentro de la app"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (query.isBlank()) "Buscar en la web (ES)" else "Buscar \"$query\" en la web",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = when (mediaType) {
-                        SmartMediaType.MOVIE -> "Se abre aquí mismo sin salir de VEXORA TV"
-                        SmartMediaType.SERIES -> "Explora series oficiales dentro de la app"
-                        SmartMediaType.ANIME -> "Explora anime oficial dentro de la app"
-                        SmartMediaType.ALL -> "Navegador integrado seguro dentro de la app"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            OutlinedButton(
-                onClick = onOpenGoogleSearch,
-                border = BorderStroke(1.dp, VexoraCyan),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .tvFocusHighlight(RoundedCornerShape(12.dp))
-                    .testTag("seekee_google_banner_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = VexoraCyan,
-                    modifier = Modifier.size(16.dp)
+                OutlinedButton(
+                    onClick = onOpenGoogleSearch,
+                    border = BorderStroke(1.dp, VexoraCyan),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .tvFocusHighlight(RoundedCornerShape(12.dp))
+                        .testTag("seekee_google_banner_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = VexoraCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Dónde ver", color = VexoraCyan, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                if (onOpenNetflixSearch != null) {
+                    OutlinedButton(
+                        onClick = onOpenNetflixSearch,
+                        border = BorderStroke(1.dp, com.example.ui.theme.VexoraLiveRed.copy(alpha = 0.85f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .tvFocusHighlight(RoundedCornerShape(12.dp))
+                            .testTag("seekee_netflix_banner_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = com.example.ui.theme.VexoraLiveRed,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Netflix", color = TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            }
+            if (onOpenInAppUrl != null) {
+                SeekeeFreePlatformChipsRow(
+                    query = query,
+                    onOpenPlatformUrl = onOpenInAppUrl
                 )
-                Spacer(Modifier.width(4.dp))
-                Text("Ver aquí", color = VexoraCyan, fontWeight = FontWeight.Bold)
             }
         }
     }

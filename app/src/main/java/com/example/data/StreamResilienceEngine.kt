@@ -13,6 +13,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.BehindLiveWindowException
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -397,9 +398,12 @@ object StreamResilienceEngine {
         // 1. Primary stream (carrying extracted M3U headers when provided)
         addCandidate(cleanPrimary, SignalTier.PRIMARY, "Señal principal", primaryHeaders)
 
-        // 2. Real explicit CDN mirrors & merged mirrors (HTTPS promoted first)
+        // 2. Real explicit CDN mirrors & merged mirrors (health-ranked, HTTPS promoted first)
         val orderedExplicitMirrors = parseMirrorUrls(fallbackStreamUrl)
-            .sortedByDescending { it.startsWith("https://", ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<String> { HostHealthTracker.reliabilityScore(it) }
+                    .thenByDescending { it.startsWith("https://", ignoreCase = true) }
+            )
         orderedExplicitMirrors.forEachIndexed { idx, mirrorUrl ->
             addCandidate(
                 mirrorUrl,
@@ -517,15 +521,16 @@ object StreamResilienceEngine {
             }
         }
 
-        // 7. Category-matched continuous open broadcast fallbacks
+        // 7. Category-matched continuous open broadcast fallbacks (health-ranked)
         if (isChannel) {
             val backupCategory = when {
                 currentChannel != null && isEspnFamilyChannel(currentChannel) -> ChannelCategory.ESPN_PRO
                 currentChannel != null -> currentChannel.category
                 else -> ChannelCategory.ALL
             }
-            val catBackups = categoryReliableBackups[backupCategory]
-                ?: categoryReliableBackups[ChannelCategory.ALL].orEmpty()
+            val catBackups = (categoryReliableBackups[backupCategory]
+                ?: categoryReliableBackups[ChannelCategory.ALL].orEmpty())
+                .sortedByDescending { HostHealthTracker.reliabilityScore(it) }
             catBackups.forEachIndexed { idx, backupUrl ->
                 addCandidate(
                     backupUrl,
@@ -548,16 +553,29 @@ object StreamResilienceEngine {
     fun createLiveTvLoadControl(
         isChannel: Boolean,
         isLowRamDevice: Boolean = false
+    ): DefaultLoadControl = createUltraProLoadControl(
+        isChannel = isChannel,
+        isLowRamDevice = isLowRamDevice,
+        stabilityMode = SignalStabilityMode.BALANCED
+    )
+
+    @OptIn(UnstableApi::class)
+    fun createUltraProLoadControl(
+        isChannel: Boolean,
+        isLowRamDevice: Boolean = false,
+        stabilityMode: SignalStabilityMode = SignalStabilityMode.BALANCED
     ): DefaultLoadControl {
-        val minBufferMs = if (isLowRamDevice) {
-            if (isChannel) 3_500 else 5_500
+        val rawMin = if (isChannel) stabilityMode.minBufferChannelMs else stabilityMode.minBufferVodMs
+        val rawMax = if (isChannel) stabilityMode.maxBufferChannelMs else stabilityMode.maxBufferVodMs
+        val rawStart = if (isChannel) stabilityMode.startBufferChannelMs else stabilityMode.startBufferVodMs
+        val rawRebuffer = if (isChannel) stabilityMode.rebufferChannelMs else stabilityMode.rebufferVodMs
+
+        val minBufferMs = if (isLowRamDevice) (rawMin * 0.7).toInt().coerceAtLeast(3_000) else rawMin
+        val maxBufferMs = if (isLowRamDevice) (rawMax * 0.6).toInt().coerceAtLeast(minBufferMs + 2_000) else rawMax
+        val targetBytes = if (isLowRamDevice) {
+            (stabilityMode.targetBufferBytes / 2).coerceAtLeast(4 * 1024 * 1024)
         } else {
-            if (isChannel) 5_000 else 7_500
-        }
-        val maxBufferMs = if (isLowRamDevice) {
-            if (isChannel) 7_500 else 10_000
-        } else {
-            if (isChannel) 11_000 else 15_000
+            stabilityMode.targetBufferBytes
         }
         val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
         return DefaultLoadControl.Builder()
@@ -565,14 +583,22 @@ object StreamResilienceEngine {
             .setBufferDurationsMs(
                 minBufferMs,
                 maxBufferMs,
-                if (isChannel) 420 else 750,
-                if (isChannel) 900 else 1_400
+                rawStart,
+                rawRebuffer
             )
-            .setTargetBufferBytes(if (isLowRamDevice) 4 * 1024 * 1024 else 8 * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .setBackBuffer(if (isLowRamDevice) 750 else 1_200, false)
+            .setTargetBufferBytes(targetBytes)
+            .setPrioritizeTimeOverSizeThresholds(if (isLowRamDevice) false else stabilityMode.prioritizeTimeOverSize)
+            .setBackBuffer(if (isLowRamDevice) 750 else if (stabilityMode == SignalStabilityMode.ANTI_CUT_PRO) 3_000 else 1_500, false)
             .build()
     }
+
+    @OptIn(UnstableApi::class)
+    fun createUltraProHlsMediaSourceFactory(
+        dataSourceFactory: DataSource.Factory
+    ): HlsMediaSource.Factory =
+        HlsMediaSource.Factory(dataSourceFactory)
+            .setAllowChunklessPreparation(true)
+            .setLoadErrorHandlingPolicy(createLoadErrorHandlingPolicy())
 
     @OptIn(UnstableApi::class)
     fun createResilientHttpDataSourceFactory(

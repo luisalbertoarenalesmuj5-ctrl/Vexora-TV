@@ -96,6 +96,8 @@ fun SmartSearchDetailOverlay(
     onRetrySources: () -> Unit,
     onPlaySource: (SmartPlaybackSource) -> Unit,
     onPlayEpisode: (SmartSearchEpisode) -> Unit,
+    onOpenInAppUrl: ((String) -> Unit)? = null,
+    onOpenNetflixSearch: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onClose)
@@ -479,18 +481,44 @@ fun SmartSearchDetailOverlay(
                                                 Spacer(Modifier.width(6.dp))
                                                 Text("Buscar fuentes autorizadas", color = VexoraCyan)
                                             }
+                                            if (onOpenNetflixSearch != null) {
+                                                OutlinedButton(
+                                                    onClick = onOpenNetflixSearch,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    border = BorderStroke(1.dp, VexoraLiveRed.copy(alpha = 0.85f)),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("smart_detail_netflix_button")
+                                                ) {
+                                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = VexoraLiveRed, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("Buscar en Netflix", color = TextPrimary, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
                                             if (!item.officialInfoUrl.isNullOrBlank()) {
                                                 OutlinedButton(
-                                                    onClick = { runCatching { uriHandler.openUri(item.officialInfoUrl) } },
+                                                    onClick = {
+                                                        val target = item.officialInfoUrl
+                                                        if (onOpenInAppUrl != null) {
+                                                            onOpenInAppUrl(target)
+                                                        } else {
+                                                            runCatching { uriHandler.openUri(target) }
+                                                        }
+                                                    },
                                                     shape = RoundedCornerShape(12.dp),
                                                     border = BorderStroke(1.dp, VexoraViolet),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .minimumInteractiveComponentSize()
+                                                        .testTag("smart_detail_official_link_button")
                                                 ) {
                                                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = VexoraViolet, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(6.dp))
-                                                    Text("Ver ficha oficial", color = TextPrimary)
+                                                    Text(
+                                                        text = if (onOpenInAppUrl != null) "Buscar aquí en la web" else "Ver ficha oficial",
+                                                        color = TextPrimary
+                                                    )
                                                 }
                                             }
                                         }
@@ -508,20 +536,57 @@ fun SmartSearchDetailOverlay(
                                                 Spacer(Modifier.width(6.dp))
                                                 Text("Buscar fuentes autorizadas", color = VexoraCyan)
                                             }
+                                            if (onOpenNetflixSearch != null) {
+                                                OutlinedButton(
+                                                    onClick = onOpenNetflixSearch,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    border = BorderStroke(1.dp, VexoraLiveRed.copy(alpha = 0.85f)),
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("smart_detail_netflix_button")
+                                                ) {
+                                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = VexoraLiveRed, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("Netflix", color = TextPrimary, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
                                             if (!item.officialInfoUrl.isNullOrBlank()) {
                                                 OutlinedButton(
-                                                    onClick = { runCatching { uriHandler.openUri(item.officialInfoUrl) } },
+                                                    onClick = {
+                                                        val target = item.officialInfoUrl
+                                                        if (onOpenInAppUrl != null) {
+                                                            onOpenInAppUrl(target)
+                                                        } else {
+                                                            runCatching { uriHandler.openUri(target) }
+                                                        }
+                                                    },
                                                     shape = RoundedCornerShape(12.dp),
                                                     border = BorderStroke(1.dp, VexoraViolet),
-                                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("smart_detail_official_link_button")
                                                 ) {
                                                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = VexoraViolet, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(6.dp))
-                                                    Text("Ver ficha oficial", color = TextPrimary)
+                                                    Text(
+                                                        text = if (onOpenInAppUrl != null) "Buscar aquí en la web" else "Ver ficha oficial",
+                                                        color = TextPrimary
+                                                    )
                                                 }
                                             }
                                         }
                                     }
+                                }
+                                if (onOpenInAppUrl != null) {
+                                    Text(
+                                        text = "Opciones gratuitas y oficiales en la app:",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = TextMuted
+                                    )
+                                    SeekeeFreePlatformChipsRow(
+                                        query = item.title,
+                                        onOpenPlatformUrl = onOpenInAppUrl
+                                    )
                                 }
                             }
                         }

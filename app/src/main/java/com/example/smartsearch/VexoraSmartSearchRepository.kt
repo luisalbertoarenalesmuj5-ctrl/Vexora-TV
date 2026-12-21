@@ -23,6 +23,7 @@ class VexoraSmartSearchRepository(
     private val archiveProvider: SmartContentProvider = ArchiveOrgSmartProvider(),
     private val tvMazeProvider: SmartContentProvider = TvMazeSmartProvider(),
     private val jikanProvider: SmartContentProvider = JikanAnimeSmartProvider(),
+    private val cinemaIndexProvider: SmartContentProvider = VexoraCinemaIndexProvider(),
     val cache: SmartSearchCache = SmartSearchCache(),
     private val timeProvider: () -> Long = { System.currentTimeMillis() }
 ) {
@@ -63,7 +64,12 @@ class VexoraSmartSearchRepository(
         }
 
         val localResult = catalogProvider.search(clean, mediaType, page = 1)
-        val localSuggestions = localResult.items.take(6).map { item ->
+        val indexResult = if (mediaType == SmartMediaType.ALL || mediaType == SmartMediaType.MOVIE) {
+            cinemaIndexProvider.search(clean, mediaType, page = 1)
+        } else {
+            null
+        }
+        val localSuggestions = localResult.items.take(5).map { item ->
             SmartSearchSuggestion(
                 query = item.title,
                 title = item.title,
@@ -75,6 +81,18 @@ class VexoraSmartSearchRepository(
                 mediaType = item.mediaType
             )
         }
+        val indexSuggestions = indexResult?.items?.take(4)?.map { item ->
+            SmartSearchSuggestion(
+                query = item.title,
+                title = item.title,
+                subtitle = buildString {
+                    append("Índice")
+                    if (item.year > 0) append(" • ${item.year}")
+                    item.genres.lastOrNull()?.let { append(" • $it") }
+                },
+                mediaType = item.mediaType
+            )
+        }.orEmpty()
         val cachedPageSuggestions = cache.getSearchPage(clean, mediaType, page = 1)
             ?.items
             ?.take(4)
@@ -88,7 +106,7 @@ class VexoraSmartSearchRepository(
             }
             .orEmpty()
 
-        val combined = (localSuggestions + cachedPageSuggestions)
+        val combined = (localSuggestions + indexSuggestions + cachedPageSuggestions)
             .distinctBy { it.title.lowercase() }
             .take(8)
 
@@ -120,7 +138,7 @@ class VexoraSmartSearchRepository(
         val providerResults = supervisorScope {
             providers.map { provider ->
                 async {
-                    val timeoutMs = if (provider === catalogProvider) 3_000L else 9_000L
+                    val timeoutMs = if (provider === catalogProvider || provider === cinemaIndexProvider) 3_000L else 9_000L
                     withTimeoutOrNull(timeoutMs) {
                         provider.search(cleanQuery, filters.mediaType, page)
                     } ?: SmartProviderSearchResult(
@@ -363,10 +381,15 @@ class VexoraSmartSearchRepository(
         query: String,
         mediaType: SmartMediaType
     ): List<SmartContentProvider> {
-        if (query.length < 2) return listOf(catalogProvider)
+        if (query.length < 2) {
+            return when (mediaType) {
+                SmartMediaType.ALL, SmartMediaType.MOVIE -> listOf(catalogProvider, cinemaIndexProvider)
+                else -> listOf(catalogProvider)
+            }
+        }
         return when (mediaType) {
-            SmartMediaType.ALL -> listOf(catalogProvider, archiveProvider, tvMazeProvider, jikanProvider)
-            SmartMediaType.MOVIE -> listOf(catalogProvider, archiveProvider, jikanProvider)
+            SmartMediaType.ALL -> listOf(catalogProvider, cinemaIndexProvider, archiveProvider, tvMazeProvider, jikanProvider)
+            SmartMediaType.MOVIE -> listOf(catalogProvider, cinemaIndexProvider, archiveProvider, jikanProvider)
             SmartMediaType.SERIES -> listOf(catalogProvider, archiveProvider, tvMazeProvider)
             SmartMediaType.ANIME -> listOf(catalogProvider, jikanProvider, archiveProvider)
         }
