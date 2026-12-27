@@ -873,18 +873,23 @@ fun VexoraBrandMark(modifier: Modifier = Modifier) {
 @Composable
 fun LivePulseBadge(
     label: String = "EN VIVO",
+    animatePulse: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "live_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.28f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
+    val pulseAlphaState = if (animatePulse) {
+        val infiniteTransition = rememberInfiniteTransition(label = "live_pulse")
+        infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.28f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulse_alpha"
+        )
+    } else {
+        null
+    }
 
     Surface(
         modifier = modifier,
@@ -900,7 +905,13 @@ fun LivePulseBadge(
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .alpha(pulseAlpha)
+                    .then(
+                        if (pulseAlphaState != null) {
+                            Modifier.graphicsLayer { alpha = pulseAlphaState.value }
+                        } else {
+                            Modifier
+                        }
+                    )
                     .clip(CircleShape)
                     .background(VexoraLiveRed)
             )
@@ -925,6 +936,26 @@ fun ChannelCard(
         targetValue = if (isFavorite) VexoraLiveRed else TextSecondary,
         label = "fav_tint"
     )
+    val cardBorderBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                VexoraCyan.copy(alpha = 0.46f),
+                DividerSubtle,
+                VexoraAmber.copy(alpha = 0.34f)
+            )
+        )
+    }
+    val cardBgBrush = remember {
+        Brush.horizontalGradient(
+            colors = listOf(
+                ObsidianSurfaceElevated,
+                ObsidianSurface
+            )
+        )
+    }
+    val displayName = remember(channel.name) {
+        ChannelLogoResolver.cleanDisplayName(channel.name)
+    }
 
     Surface(
         modifier = modifier
@@ -937,26 +968,13 @@ fun ChannelCard(
         color = ObsidianSurfaceElevated,
         border = BorderStroke(
             width = 1.15.dp,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    VexoraCyan.copy(alpha = 0.46f),
-                    DividerSubtle,
-                    VexoraAmber.copy(alpha = 0.34f)
-                )
-            )
+            brush = cardBorderBrush
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            ObsidianSurfaceElevated,
-                            ObsidianSurface
-                        )
-                    )
-                )
+                .background(cardBgBrush)
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -975,7 +993,7 @@ fun ChannelCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = ChannelLogoResolver.cleanDisplayName(channel.name),
+                        text = displayName,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
                         maxLines = 1,

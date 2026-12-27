@@ -336,11 +336,12 @@ fun VideoPlayerScreen(
     var rebufferCount by remember(streamUrl, currentItemId, candidateIndex) {
         mutableIntStateOf(0)
     }
+    var cachedNetworkTypeLabel by remember { mutableStateOf(detectNetworkTypeLabel(context)) }
     var telemetrySnapshot by remember(streamUrl, currentItemId) {
         mutableStateOf(
             SignalTelemetrySnapshot(
                 totalMirrors = signalCandidates.size,
-                networkTypeLabel = detectNetworkTypeLabel(context)
+                networkTypeLabel = cachedNetworkTypeLabel
             )
         )
     }
@@ -573,10 +574,6 @@ fun VideoPlayerScreen(
     val bandwidthMeter = playerBundle.bandwidthMeter
     val hlsMediaSourceFactory = playerBundle.hlsMediaSourceFactory
     var playerReleased by remember(exoPlayer) { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        VexoraApplication.trimImageMemoryCache(context)
-    }
 
     LaunchedEffect(exoPlayer, volumeLevel, isVolumeFixed, playerReleased) {
         if (playerReleased) return@LaunchedEffect
@@ -862,6 +859,12 @@ fun VideoPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                com.example.studio.StudioDiagnosticsLog.record(
+                    category = com.example.studio.DiagnosticCategory.PLAYBACK,
+                    severity = com.example.studio.DiagnosticSeverity.ERROR,
+                    source = if (isChannel) "IPTV" else "VOD",
+                    message = "${error.errorCodeName}: ${error.localizedMessage ?: "Error de reproducción"}"
+                )
                 if (!isChannel) {
                     val livePos = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
                     pendingSeekPositionMs = maxOf(pendingSeekPositionMs, livePos)
@@ -952,7 +955,6 @@ fun VideoPlayerScreen(
             val playerPlaying = runCatching { exoPlayer.isPlaying }.getOrDefault(false)
             val playbackState = runCatching { exoPlayer.playbackState }.getOrDefault(Player.STATE_IDLE)
             if (!userPaused && errorMessage == null && !isScrubbing && playbackState != Player.STATE_ENDED) {
-                val hasNetwork = StreamResilienceEngine.hasNetworkConnection(context)
                 val hasActiveVideoOutput = runCatching {
                     (exoPlayer.videoSize.width > 0 && exoPlayer.videoSize.height > 0) ||
                         exoPlayer.videoFormat != null
@@ -969,6 +971,13 @@ fun VideoPlayerScreen(
                     !hasRenderedFirstFrame &&
                     !hasActiveVideoOutput &&
                     playbackState == Player.STATE_READY
+                val frameFrozen = isBuffering || !playerPlaying || (lastObservedPosMs >= 0L && posMs == lastObservedPosMs)
+                // Only query ConnectivityManager IPC when actually encountering playback trouble
+                val hasNetwork = if (blackScreenNoVideo || frameFrozen) {
+                    StreamResilienceEngine.hasNetworkConnection(context)
+                } else {
+                    true
+                }
                 if (blackScreenNoVideo) {
                     blackScreenSeconds++
                     if (hasNetwork && ((!hasRenderableVideoTrack && blackScreenSeconds >= 4) || blackScreenSeconds >= 8)) {
@@ -983,7 +992,6 @@ fun VideoPlayerScreen(
                     blackScreenSeconds = 0
                 }
 
-                val frameFrozen = isBuffering || !playerPlaying || (lastObservedPosMs >= 0L && posMs == lastObservedPosMs)
                 if (frameFrozen) {
                     stalledSeconds++
                     if (isChannel) {
@@ -1046,8 +1054,10 @@ fun VideoPlayerScreen(
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     if (disposed) return
+                    val label = detectNetworkTypeLabel(context)
                     hostView.post {
                         if (disposed || !hostView.isAttachedToWindow) return@post
+                        cachedNetworkTypeLabel = label
                         val idle = runCatching { exoPlayer.playbackState == Player.STATE_IDLE }.getOrDefault(false)
                         if (errorMessage != null || idle) {
                             errorMessage = null
@@ -1058,13 +1068,30 @@ fun VideoPlayerScreen(
                     }
                 }
 
+                override fun onLost(network: Network) {
+                    if (disposed) return
+                    val label = detectNetworkTypeLabel(context)
+                    hostView.post {
+                        if (disposed || !hostView.isAttachedToWindow) return@post
+                        cachedNetworkTypeLabel = label
+                    }
+                }
+
                 override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
                     if (disposed) return
                     val validated = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                    if (!validated) return
+                    val label = when {
+                        !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> "Sin red"
+                        networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                        networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                        networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Móvil"
+                        networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+                        else -> "Red"
+                    }
                     hostView.post {
                         if (disposed || !hostView.isAttachedToWindow) return@post
-                        if (errorMessage != null || (isRecoveringSignal && isBuffering)) {
+                        if (cachedNetworkTypeLabel != label) cachedNetworkTypeLabel = label
+                        if (validated && (errorMessage != null || (isRecoveringSignal && isBuffering))) {
                             errorMessage = null
                             recoveryHint = "Señal de red validada • Estabilizando…"
                             runCatching {
@@ -1087,52 +1114,58 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Poll position, live Ultra PRO telemetry snapshot & periodically persist VOD progress
-    LaunchedEffect(exoPlayer, currentItemId) {
+    // Poll position & telemetry only while HUD/sheet is visible (zero hidden-HUD recompositions on Android 15)
+    LaunchedEffect(exoPlayer, currentItemId, controlsVisible, showSignalProSheet) {
         var tick = 0
         while (true) {
-            if (!isScrubbing) {
-                currentPositionMs = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(currentPositionMs)
-                if (!isChannel && currentPositionMs > 0L) {
-                    pendingSeekPositionMs = maxOf(pendingSeekPositionMs, currentPositionMs)
+            val posNow = runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(currentPositionMs)
+            val dur = runCatching { exoPlayer.duration }.getOrDefault(-1L)
+            if (!isChannel && posNow > 0L) {
+                pendingSeekPositionMs = maxOf(pendingSeekPositionMs, posNow)
+            }
+            val hudVisible = controlsVisible || showSignalProSheet
+            if (hudVisible) {
+                if (!isScrubbing && currentPositionMs != posNow) {
+                    currentPositionMs = posNow
+                }
+                if (dur > 0L && durationMs != dur) durationMs = dur
+                runCatching {
+                    val videoSize = exoPlayer.videoSize
+                    val videoFormat = exoPlayer.videoFormat
+                    val bufferedPos = exoPlayer.bufferedPosition.coerceAtLeast(0L)
+                    val bufferAhead = (bufferedPos - posNow).coerceAtLeast(0L)
+                    val dropped = exoPlayer.videoDecoderCounters?.droppedBufferCount ?: 0
+                    val liveOffset = if (isChannel) exoPlayer.currentLiveOffset.takeIf { it >= 0L } ?: -1L else -1L
+                    val estBps = runCatching { bandwidthMeter.bitrateEstimate }.getOrDefault(0L)
+                    val updated = SignalTelemetrySnapshot(
+                        videoWidth = if (videoSize.width > 0) videoSize.width else (videoFormat?.width?.coerceAtLeast(0) ?: 0),
+                        videoHeight = if (videoSize.height > 0) videoSize.height else (videoFormat?.height?.coerceAtLeast(0) ?: 0),
+                        videoBitrateBps = videoFormat?.bitrate?.coerceAtLeast(0) ?: 0,
+                        estimatedBandwidthBps = estBps.coerceAtLeast(0L),
+                        frameRate = videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f,
+                        videoCodecLabel = formatCodecLabel(videoFormat?.sampleMimeType ?: videoFormat?.codecs),
+                        bufferAheadMs = bufferAhead,
+                        droppedFrames = dropped,
+                        rebufferCount = rebufferCount,
+                        liveOffsetMs = liveOffset,
+                        startupLatencyMs = startupLatencyMs,
+                        networkTypeLabel = cachedNetworkTypeLabel,
+                        isPlaying = exoPlayer.isPlaying,
+                        isBuffering = isBuffering,
+                        isRecovering = isRecoveringSignal,
+                        activeMirrorIndex = candidateIndex,
+                        totalMirrors = latestCandidates.size.coerceAtLeast(1)
+                    )
+                    if (updated != telemetrySnapshot) {
+                        telemetrySnapshot = updated
+                    }
                 }
             }
-            val dur = runCatching { exoPlayer.duration }.getOrDefault(-1L)
-            if (dur > 0L) durationMs = dur
-            runCatching {
-                val videoSize = exoPlayer.videoSize
-                val videoFormat = exoPlayer.videoFormat
-                val bufferedPos = exoPlayer.bufferedPosition.coerceAtLeast(0L)
-                val posNow = exoPlayer.currentPosition.coerceAtLeast(0L)
-                val bufferAhead = (bufferedPos - posNow).coerceAtLeast(0L)
-                val dropped = exoPlayer.videoDecoderCounters?.droppedBufferCount ?: 0
-                val liveOffset = if (isChannel) exoPlayer.currentLiveOffset.takeIf { it >= 0L } ?: -1L else -1L
-                val estBps = runCatching { bandwidthMeter.bitrateEstimate }.getOrDefault(0L)
-                telemetrySnapshot = SignalTelemetrySnapshot(
-                    videoWidth = if (videoSize.width > 0) videoSize.width else (videoFormat?.width?.coerceAtLeast(0) ?: 0),
-                    videoHeight = if (videoSize.height > 0) videoSize.height else (videoFormat?.height?.coerceAtLeast(0) ?: 0),
-                    videoBitrateBps = videoFormat?.bitrate?.coerceAtLeast(0) ?: 0,
-                    estimatedBandwidthBps = estBps.coerceAtLeast(0L),
-                    frameRate = videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f,
-                    videoCodecLabel = formatCodecLabel(videoFormat?.sampleMimeType ?: videoFormat?.codecs),
-                    bufferAheadMs = bufferAhead,
-                    droppedFrames = dropped,
-                    rebufferCount = rebufferCount,
-                    liveOffsetMs = liveOffset,
-                    startupLatencyMs = startupLatencyMs,
-                    networkTypeLabel = detectNetworkTypeLabel(context),
-                    isPlaying = exoPlayer.isPlaying,
-                    isBuffering = isBuffering,
-                    isRecovering = isRecoveringSignal,
-                    activeMirrorIndex = candidateIndex,
-                    totalMirrors = latestCandidates.size.coerceAtLeast(1)
-                )
-            }
             tick++
-            if (tick % 5 == 0 && !isChannel && currentPositionMs > 0L) {
-                onSaveProgress(currentPositionMs, durationMs)
+            if (tick % 5 == 0 && !isChannel && posNow > 0L) {
+                onSaveProgress(posNow, if (dur > 0L) dur else durationMs)
             }
-            delay(1000L)
+            delay(if (hudVisible) 1_000L else 2_500L)
         }
     }
 

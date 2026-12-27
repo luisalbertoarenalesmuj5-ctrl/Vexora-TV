@@ -198,6 +198,108 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["createdBy", "title", "body", "category", "pinned", "createdAt", "updatedAt"]
+    },
+    "StudioConfig": {
+      "title": "StudioConfig",
+      "description": "Live VEXORA TV visual editor configuration published by either official admin.",
+      "type": "object",
+      "properties": {
+        "updatedByUid": { "type": "string" },
+        "updatedByEmail": { "type": "string" },
+        "themePresetId": { "type": "string", "enum": ["OBSIDIAN_PRO", "ELECTRIC_VIOLET", "CYBER_BLUE", "CRIMSON_CINEMA", "EMERALD_ULTRA"] },
+        "heroTitle": { "type": "string" },
+        "heroSubtitle": { "type": "string" },
+        "heroBadgeText": { "type": "string" },
+        "heroCtaLabel": { "type": "string" },
+        "showSportsRail": { "type": "boolean" },
+        "showMoviesRail": { "type": "boolean" },
+        "showSeriesRail": { "type": "boolean" },
+        "showLiveTvRail": { "type": "boolean" },
+        "maintenanceNoticeEnabled": { "type": "boolean" },
+        "maintenanceNoticeText": { "type": "string" },
+        "revision": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedByUid", "updatedByEmail", "themePresetId", "heroTitle", "heroSubtitle", "heroBadgeText", "heroCtaLabel", "showSportsRail", "showMoviesRail", "showSeriesRail", "showLiveTvRail", "maintenanceNoticeEnabled", "maintenanceNoticeText", "revision", "createdAt", "updatedAt"]
+    },
+    "StudioBackup": {
+      "title": "StudioBackup",
+      "description": "Snapshot created before editor changes allowing comparison and rollback.",
+      "type": "object",
+      "properties": {
+        "createdByUid": { "type": "string" },
+        "createdByEmail": { "type": "string" },
+        "label": { "type": "string" },
+        "themePresetId": { "type": "string" },
+        "heroTitle": { "type": "string" },
+        "heroSubtitle": { "type": "string" },
+        "heroBadgeText": { "type": "string" },
+        "heroCtaLabel": { "type": "string" },
+        "showSportsRail": { "type": "boolean" },
+        "showMoviesRail": { "type": "boolean" },
+        "showSeriesRail": { "type": "boolean" },
+        "showLiveTvRail": { "type": "boolean" },
+        "revision": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdByUid", "createdByEmail", "label", "themePresetId", "heroTitle", "heroSubtitle", "heroBadgeText", "heroCtaLabel", "showSportsRail", "showMoviesRail", "showSeriesRail", "showLiveTvRail", "revision", "createdAt"]
+    },
+    "StudioAuditLog": {
+      "title": "StudioAuditLog",
+      "description": "Immutable activity log recording every administrative Studio action.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "actionType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "actionType", "targetId", "summary", "createdAt"]
+    },
+    "StudioAiRepair": {
+      "title": "StudioAiRepair",
+      "description": "AI-generated error diagnosis and proposed code patch pending admin approval.",
+      "type": "object",
+      "properties": {
+        "createdByUid": { "type": "string" },
+        "createdByEmail": { "type": "string" },
+        "issueSummary": { "type": "string" },
+        "diagnosis": { "type": "string" },
+        "proposedSolution": { "type": "string" },
+        "proposedCodePatch": { "type": "string" },
+        "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "APPLIED"] },
+        "reviewedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdByUid", "createdByEmail", "issueSummary", "diagnosis", "proposedSolution", "proposedCodePatch", "severity", "status", "createdAt", "updatedAt"]
+    },
+    "AppRelease": {
+      "title": "AppRelease",
+      "description": "Official VEXORA TV release entry for the in-app Update Server.",
+      "type": "object",
+      "properties": {
+        "publishedByUid": { "type": "string" },
+        "publishedByEmail": { "type": "string" },
+        "versionName": { "type": "string" },
+        "versionCode": { "type": "integer" },
+        "releaseName": { "type": "string" },
+        "changelog": { "type": "string" },
+        "apkUrl": { "type": "string" },
+        "sha256Hash": { "type": "string" },
+        "minSdk": { "type": "integer" },
+        "targetSdk": { "type": "integer" },
+        "compatibilityNote": { "type": "string" },
+        "fileSizeLabel": { "type": "string" },
+        "isLatest": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["publishedByUid", "publishedByEmail", "versionName", "versionCode", "releaseName", "changelog", "apkUrl", "minSdk", "targetSdk", "compatibilityNote", "fileSizeLabel", "isLatest", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -240,6 +342,26 @@
     "/admin_announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/Announcement" },
       "description": "Admin-managed news and announcements."
+    },
+    "/studio_config/{configId}": {
+      "schema": { "$ref": "#/entities/StudioConfig" },
+      "description": "Live VEXORA TV Studio editor configuration."
+    },
+    "/studio_backups/{backupId}": {
+      "schema": { "$ref": "#/entities/StudioBackup" },
+      "description": "Pre-edit Studio backup snapshots."
+    },
+    "/studio_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/StudioAuditLog" },
+      "description": "Immutable administrative activity audit logs."
+    },
+    "/studio_ai_repairs/{repairId}": {
+      "schema": { "$ref": "#/entities/StudioAiRepair" },
+      "description": "AI diagnostics and proposed code patches."
+    },
+    "/app_releases/{releaseId}": {
+      "schema": { "$ref": "#/entities/AppRelease" },
+      "description": "Official VEXORA TV Update Server releases."
     }
   }
 }

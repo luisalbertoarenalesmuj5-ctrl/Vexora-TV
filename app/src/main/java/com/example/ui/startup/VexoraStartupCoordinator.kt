@@ -408,8 +408,9 @@ private object RealStartupCatalogBackend : StartupCatalogBackend {
             if (allAlreadyDone && VexoraSessionCatalogStore.preloadedPublicChannelsFlow.value.isNotEmpty()) {
                 success = true
             } else {
+                val preloadCap = if (StreamResilienceEngine.isLowRamDevice(context)) 3_500 else 8_000
                 val added = runCatching {
-                    repo.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = 60_000)
+                    repo.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = preloadCap)
                 }.getOrDefault(-1)
                 success = added >= 0 && VexoraSessionCatalogStore.preloadedPublicChannelsFlow.value.isNotEmpty()
             }

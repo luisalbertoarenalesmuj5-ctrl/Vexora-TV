@@ -561,15 +561,15 @@ fun ProfileScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Panel de Administrador",
+                                        text = "VEXORA TV STUDIO",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = TextPrimary
                                     )
                                     Text(
                                         text = if (uiState.isAdmin) {
-                                            "Acceso autorizado • Gestionar catálogo, deportes, banners y usuarios"
+                                            "Acceso total igualitario • Editor, IA, Versiones, Catálogo y Seguridad"
                                         } else {
-                                            "Protegido • Solo administradores autorizados"
+                                            "Protegido • Exclusivo para los 2 administradores oficiales"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (uiState.isAdmin) VexoraAmber else TextSecondary

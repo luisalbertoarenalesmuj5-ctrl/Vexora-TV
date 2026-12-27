@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -364,6 +365,7 @@ class VexoraRepository(
         }
     }
         .distinctUntilChanged()
+        .conflate()
         .flowOn(Dispatchers.Default)
 
     val userProfile: Flow<CloudUserProfile?> =
@@ -736,7 +738,7 @@ class VexoraRepository(
 
     suspend fun loadPublicChannelFeedsBatch(
         specs: List<PublicFeedBatchItem>,
-        maxPreloadedTotal: Int = 60_000,
+        maxPreloadedTotal: Int = 8_000,
         skipAlreadyLoaded: Boolean = true
     ): Int {
         val effectiveSpecs = if (skipAlreadyLoaded) {

@@ -158,6 +158,8 @@ fun HomeScreen(
     onOpenProfile: () -> Unit = {},
     onOpenAdminPanel: () -> Unit = {},
     onOpenFavorites: () -> Unit = {},
+    studioConfig: com.example.studio.CloudStudioConfig? = null,
+    onCheckForUpdates: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isChristmas = LocalChristmasMode.current
@@ -446,22 +448,37 @@ fun HomeScreen(
                                                 }
                                             }
 
-                                            Text(
-                                                text = buildAnnotatedString {
-                                                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Black)) {
-                                                        append("VEXORA ")
-                                                    }
-                                                    withStyle(SpanStyle(color = VexoraViolet, fontWeight = FontWeight.Black)) {
-                                                        append("TV")
-                                                    }
-                                                },
-                                                fontSize = if (isCompactLandscape) 26.sp else 34.sp,
-                                                letterSpacing = 1.4.sp,
-                                                textAlign = TextAlign.Center
-                                            )
+                                            val liveTitle = studioConfig?.heroTitle?.trim().takeUnless { it.isNullOrBlank() }
+                                            if (liveTitle != null && !liveTitle.equals("VEXORA TV", ignoreCase = true)) {
+                                                Text(
+                                                    text = liveTitle,
+                                                    fontSize = if (isCompactLandscape) 26.sp else 34.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = Color.White,
+                                                    letterSpacing = 1.2.sp,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = buildAnnotatedString {
+                                                        withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Black)) {
+                                                            append("VEXORA ")
+                                                        }
+                                                        withStyle(SpanStyle(color = VexoraViolet, fontWeight = FontWeight.Black)) {
+                                                            append("TV")
+                                                        }
+                                                    },
+                                                    fontSize = if (isCompactLandscape) 26.sp else 34.sp,
+                                                    letterSpacing = 1.4.sp,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
 
                                             Text(
-                                                text = "TU PLATAFORMA DE STREAMING PREMIUM",
+                                                text = studioConfig?.heroBadgeText?.takeIf { it.isNotBlank() }
+                                                    ?: "TU PLATAFORMA DE STREAMING PREMIUM",
                                                 style = MaterialTheme.typography.titleSmall.copy(
                                                     fontWeight = FontWeight.ExtraBold,
                                                     letterSpacing = 0.6.sp
@@ -473,7 +490,8 @@ fun HomeScreen(
                                             )
 
                                             Text(
-                                                text = "Películas • Series • Deportes • TV en Vivo y Mucho Más...",
+                                                text = studioConfig?.heroSubtitle?.takeIf { it.isNotBlank() }
+                                                    ?: "Películas • Series • Deportes • TV en Vivo y Mucho Más...",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = TextSecondary,
                                                 textAlign = TextAlign.Center,
@@ -511,7 +529,7 @@ fun HomeScreen(
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                         Text(
-                                                            text = "Ver Ahora",
+                                                            text = studioConfig?.heroCtaLabel?.takeIf { it.isNotBlank() } ?: "Ver Ahora",
                                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                                             color = Color.White
                                                         )
@@ -670,8 +688,53 @@ fun HomeScreen(
                 }
             }
 
-        // Update Available Alert Banner ("¡Actualización ya!")
+        // Maintenance Notice configured live in VEXORA TV STUDIO
+        if (studioConfig?.maintenanceNoticeEnabled == true && studioConfig.maintenanceNoticeText.isNotBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = VexoraAmber.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("home_maintenance_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Campaign,
+                            contentDescription = null,
+                            tint = VexoraAmber,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = studioConfig.maintenanceNoticeText,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Official ACTUALIZAR VEXORA TV button (Location 1 of 2: Home Screen)
         val updateState = uiState.appUpdateState
+        item {
+            HomeOfficialUpdateButtonCard(
+                updateState = updateState,
+                downloadState = uiState.appUpdateDownloadState,
+                onCheckForUpdates = onCheckForUpdates,
+                onOpenUpdates = onOpenUpdates,
+                onDownloadClick = onDownloadUpdate,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        // Update Available Alert Banner ("¡Actualización ya!")
         if (updateState is AppUpdateUiState.UpdateAvailable) {
             item {
                 HomeUpdateAlertBanner(
@@ -685,7 +748,7 @@ fun HomeScreen(
         }
 
         // 1. Películas Recomendadas (just like reference dashboard)
-        if (uiState.moviesCatalog.isNotEmpty()) {
+        if ((studioConfig?.showMoviesRail ?: true) && uiState.moviesCatalog.isNotEmpty()) {
             item {
                 SeriesRailSection(
                     title = "Películas Recomendadas",
@@ -700,7 +763,7 @@ fun HomeScreen(
         }
 
         // 2. Series Populares
-        if (uiState.seriesOnlyCatalog.isNotEmpty()) {
+        if ((studioConfig?.showSeriesRail ?: true) && uiState.seriesOnlyCatalog.isNotEmpty()) {
             item {
                 SeriesRailSection(
                     title = "Series Populares",
@@ -715,17 +778,19 @@ fun HomeScreen(
         }
 
         // 3. Signature 3-Card Bento Showcase: Deportes Destacados | TV en Vivo (EN VIVO) | Últimos Estrenos
-        item {
-            VexoraBottomBentoShowcase(
-                channels = activeChannels,
-                recentReleases = uiState.recentCatalog,
-                onOpenSportsHub = onOpenSportsHub,
-                onOpenFootballLeague = onOpenFootballLeague,
-                onOpenLiveTv = onSeeAllChannels,
-                onPlayChannel = onPlayChannel,
-                onOpenMoviesHub = onOpenMoviesHub,
-                onOpenSeries = onOpenSeries
-            )
+        if ((studioConfig?.showSportsRail ?: true) || (studioConfig?.showLiveTvRail ?: true)) {
+            item {
+                VexoraBottomBentoShowcase(
+                    channels = activeChannels,
+                    recentReleases = uiState.recentCatalog,
+                    onOpenSportsHub = onOpenSportsHub,
+                    onOpenFootballLeague = onOpenFootballLeague,
+                    onOpenLiveTv = onSeeAllChannels,
+                    onPlayChannel = onPlayChannel,
+                    onOpenMoviesHub = onOpenMoviesHub,
+                    onOpenSeries = onOpenSeries
+                )
+            }
         }
 
         // Pinned Announcement / News Strip (Admin & System)
@@ -869,7 +934,7 @@ fun HomeScreen(
                             leadingIcon = {
                                 Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = VexoraAmber, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text("Panel Admin") },
+                            label = { Text("VEXORA TV STUDIO") },
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = VexoraViolet.copy(alpha = 0.25f),
                                 labelColor = TextPrimary
@@ -1788,6 +1853,171 @@ fun HomeScreen(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun HomeOfficialUpdateButtonCard(
+    updateState: AppUpdateUiState,
+    downloadState: AppUpdateDownloadState,
+    onCheckForUpdates: () -> Unit,
+    onOpenUpdates: () -> Unit,
+    onDownloadClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isChecking = updateState is AppUpdateUiState.Checking
+    val isAvailable = updateState is AppUpdateUiState.UpdateAvailable
+    val isDownloaded = downloadState is AppUpdateDownloadState.Downloaded
+    val accentColor = when {
+        isDownloaded -> Color(0xFF22C55E)
+        isAvailable -> VexoraAmber
+        else -> Color(0xFF2979FF)
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_official_update_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = ObsidianSurfaceElevated,
+        border = BorderStroke(
+            width = 1.15.dp,
+            brush = Brush.horizontalGradient(listOf(VexoraViolet, accentColor, VexoraCyan))
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            VexoraViolet.copy(alpha = 0.16f),
+                            ObsidianSurfaceElevated,
+                            accentColor.copy(alpha = 0.14f)
+                        )
+                    )
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = when {
+                        isDownloaded -> Icons.Filled.DownloadDone
+                        isAvailable -> Icons.Filled.NotificationsActive
+                        else -> Icons.Filled.SystemUpdate
+                    },
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            isDownloaded -> "Vexora TV v${downloadState.versionName} lista"
+                            downloadState is AppUpdateDownloadState.Downloading -> {
+                                val pct = downloadState.progressFraction?.let { " ${(it * 100).toInt()}%" }.orEmpty()
+                                "Descargando v${downloadState.versionName}$pct"
+                            }
+                            isAvailable -> "Actualización v${updateState.info.remoteVersionName} disponible"
+                            updateState is AppUpdateUiState.UpToDate -> "Vexora TV al día (v${updateState.info.localVersionName})"
+                            isChecking -> "Consultando servidor oficial…"
+                            else -> "Centro Oficial de Actualizaciones"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when {
+                            isAvailable -> updateState.info.changelog
+                            else -> "Verifica novedades, integridad SHA-256 y versión oficial"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (downloadState is AppUpdateDownloadState.Downloading) {
+                val frac = downloadState.progressFraction
+                if (frac != null) {
+                    LinearProgressIndicator(
+                        progress = { frac },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(999.dp)),
+                        color = VexoraCyan,
+                        trackColor = ObsidianSurface
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(999.dp)),
+                        color = VexoraCyan,
+                        trackColor = ObsidianSurface
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    enabled = !isChecking && downloadState !is AppUpdateDownloadState.Downloading,
+                    onClick = {
+                        when {
+                            isDownloaded -> onDownloadClick()
+                            isAvailable -> onOpenUpdates()
+                            else -> onCheckForUpdates()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_official_update_button")
+                ) {
+                    if (isChecking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    } else {
+                        Icon(
+                            imageVector = if (isDownloaded) Icons.Filled.DownloadDone else Icons.Filled.SystemUpdate,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = when {
+                            isDownloaded -> "INSTALAR AHORA"
+                            isAvailable -> "ACTUALIZAR VEXORA TV"
+                            else -> "ACTUALIZAR VEXORA TV"
+                        },
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 

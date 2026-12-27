@@ -12,7 +12,21 @@ import java.util.Calendar
 import java.util.Locale
 
 object AdminBootstrapConfig {
-    const val PRIMARY_ADMIN_EMAIL = "arenalesmujluisalberto071@gmail.com"
+    val OFFICIAL_ADMIN_EMAILS: Set<String> = setOf(
+        "mguate764@gmail.com",
+        "luisalbertoarenalesmuj5@gmail.com"
+    )
+
+    // Exact display casing for UI badges (equal privileges, no primary/secondary)
+    val OFFICIAL_ADMIN_DISPLAY_LIST: List<String> = listOf(
+        "mguate764@gmail.com",
+        "Luisalbertoarenalesmuj5@gmail.com"
+    )
+
+    fun isOfficialStudioAdminEmail(email: String?): Boolean {
+        val normalized = email?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return normalized.isNotEmpty() && normalized in OFFICIAL_ADMIN_EMAILS
+    }
 }
 
 object ParentalPinHasher {

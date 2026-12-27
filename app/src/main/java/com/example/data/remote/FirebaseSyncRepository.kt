@@ -451,25 +451,14 @@ class FirebaseSyncRepository(
     fun isBootstrapAdminEmail(user: FirebaseUser?): Boolean {
         if (user == null) return false
         return user.isEmailVerified &&
-            user.email.equals(AdminBootstrapConfig.PRIMARY_ADMIN_EMAIL, ignoreCase = true)
+            AdminBootstrapConfig.isOfficialStudioAdminEmail(user.email)
     }
 
     fun observeIsAdmin(userId: String, currentUser: FirebaseUser?): Flow<Boolean> = flow {
         val uid = requireUserId()
         check(uid == userId) { "El usuario autenticado cambió." }
-        val bootstrapAdmin = isBootstrapAdminEmail(currentUser)
-        val path = "admins/$uid"
-        emitAll(
-            db.collection("admins").document(uid)
-                .snapshots()
-                .map { snapshot ->
-                    snapshot.exists() || bootstrapAdmin
-                }
-                .catch { error ->
-                    unwrapAndLog(error, OperationType.GET, path, uid)
-                    emit(bootstrapAdmin)
-                }
-        )
+        val isOfficialAdmin = isBootstrapAdminEmail(currentUser)
+        emit(isOfficialAdmin)
     }
 
     suspend fun ensureBootstrapAdminRecord(user: FirebaseUser): Result<Unit> {
@@ -479,11 +468,12 @@ class FirebaseSyncRepository(
             val uid = requireUserId()
             check(uid == user.uid)
             val docRef = db.collection("admins").document(uid)
+            val normalizedEmail = user.email?.trim()?.lowercase().orEmpty()
             if (!docRef.get().await().exists()) {
                 docRef.set(
                     mapOf(
                         "userId" to uid,
-                        "email" to (user.email ?: AdminBootstrapConfig.PRIMARY_ADMIN_EMAIL),
+                        "email" to normalizedEmail,
                         "role" to "ADMIN",
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()

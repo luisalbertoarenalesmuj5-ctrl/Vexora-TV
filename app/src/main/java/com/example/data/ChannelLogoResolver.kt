@@ -16,17 +16,22 @@ object ChannelLogoResolver {
 
     private const val NO_LOGO_SENTINEL = ""
     private val keywordLookupCache = ConcurrentHashMap<String, String>()
+    private val displayNameCache = ConcurrentHashMap<String, String>()
     private val parenCleanupRegex = Regex("\\([^)]*\\)")
     private val badgeWordSplitRegex = Regex("[\\s•:/\\-]+")
     private val streamTagNoiseRegex = Regex("\\[(?:geo[-\\s]?blocked|hd|fhd|uhd|4k|sd|not\\s*24/7)\\]|\\((?:1080p|720p|480p|360p|hd|fhd|4k|geo[-\\s]?blocked|not\\s*24/7)\\)", RegexOption.IGNORE_CASE)
     private val multiSpaceRegex = Regex("\\s{2,}")
 
     fun cleanDisplayName(rawName: String): String {
+        displayNameCache[rawName]?.let { return it }
+        if (displayNameCache.size > 4_000) displayNameCache.clear()
         val stripped = rawName
             .replace(streamTagNoiseRegex, " ")
             .replace(multiSpaceRegex, " ")
             .trim()
-        return stripped.ifBlank { rawName.trim() }
+        val result = stripped.ifBlank { rawName.trim() }
+        displayNameCache[rawName] = result
+        return result
     }
 
     fun shouldUseDarkLogoPlate(channel: TvChannel, resolvedLogoUrl: String?, spec: ChannelBrandBadgeSpec): Boolean {
@@ -303,6 +308,7 @@ object ChannelLogoResolver {
 
     fun trimCaches() {
         keywordLookupCache.clear()
+        displayNameCache.clear()
     }
 
     fun enrichChannel(channel: TvChannel): TvChannel {

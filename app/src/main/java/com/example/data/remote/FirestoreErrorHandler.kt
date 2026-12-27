@@ -52,5 +52,11 @@ fun handleFirestoreError(
 
     val jsonString = errorInfoJson.toString()
     Log.e("FirestoreError", "Firestore Error: $jsonString")
+    com.example.studio.StudioDiagnosticsLog.record(
+        category = com.example.studio.DiagnosticCategory.FIRESTORE,
+        severity = com.example.studio.DiagnosticSeverity.ERROR,
+        source = "${operationType.value}:$path",
+        message = rootError.message ?: rootError.toString()
+    )
     return jsonString
 }

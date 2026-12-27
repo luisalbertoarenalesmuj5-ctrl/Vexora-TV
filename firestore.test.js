@@ -229,9 +229,11 @@ test("User preferences subcollection allows owner CRUD and blocks cross-user acc
   );
 });
 
-test("Admin RBAC prevents self-escalation and unverified email spoofing while allowing verified primary admin", async () => {
-  const ADMIN_UID = "admin_luis_071";
+test("Admin RBAC prevents self-escalation, unverified spoofing, and unauthorized emails while granting equal permissions to both official admins", async () => {
+  const ADMIN1_UID = "admin_mguate";
+  const ADMIN2_UID = "admin_luisalberto";
   const SPOOF_UID = "spoof_999";
+  const OLD_EMAIL_UID = "old_email_071";
   const ts = new Date(Date.now() - 5000);
 
   const regularDb = testEnv.authenticatedContext(ALICE_UID, {
@@ -240,16 +242,26 @@ test("Admin RBAC prevents self-escalation and unverified email spoofing while al
   }).firestore();
 
   const unverifiedSpoofDb = testEnv.authenticatedContext(SPOOF_UID, {
-    email: "arenalesmujluisalberto071@gmail.com",
+    email: "mguate764@gmail.com",
     email_verified: false,
   }).firestore();
 
-  const verifiedAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+  const oldEmailDb = testEnv.authenticatedContext(OLD_EMAIL_UID, {
     email: "arenalesmujluisalberto071@gmail.com",
     email_verified: true,
   }).firestore();
 
-  // Regular user cannot self-escalate to /admins or write admin collections
+  const admin1Db = testEnv.authenticatedContext(ADMIN1_UID, {
+    email: "mguate764@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  const admin2Db = testEnv.authenticatedContext(ADMIN2_UID, {
+    email: "Luisalbertoarenalesmuj5@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // Regular user, unverified spoof, and old email cannot self-escalate or write admin collections
   await assertFails(
     regularDb.collection("admins").doc(ALICE_UID).set({
       userId: ALICE_UID,
@@ -262,6 +274,15 @@ test("Admin RBAC prevents self-escalation and unverified email spoofing while al
   await assertFails(
     unverifiedSpoofDb.collection("admins").doc(SPOOF_UID).set({
       userId: SPOOF_UID,
+      email: "mguate764@gmail.com",
+      role: "ADMIN",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    oldEmailDb.collection("admins").doc(OLD_EMAIL_UID).set({
+      userId: OLD_EMAIL_UID,
       email: "arenalesmujluisalberto071@gmail.com",
       role: "ADMIN",
       createdAt: ts,
@@ -281,25 +302,21 @@ test("Admin RBAC prevents self-escalation and unverified email spoofing while al
       updatedAt: ts,
     })
   );
-  await assertFails(
-    unverifiedSpoofDb.collection("admin_banners").doc("b_spoof").set({
-      createdBy: SPOOF_UID,
-      title: "Spoof",
-      subtitle: "Spoof",
-      badgeText: "VIP",
-      ctaLabel: "Ver",
-      targetType: "MOVIES",
-      priority: 1,
+
+  // Admin 1 and Admin 2 both have identical full permissions
+  await assertSucceeds(
+    admin1Db.collection("admins").doc(ADMIN1_UID).set({
+      userId: ADMIN1_UID,
+      email: "mguate764@gmail.com",
+      role: "ADMIN",
       createdAt: ts,
       updatedAt: ts,
     })
   );
-
-  // Verified bootstrap admin can create admin record, catalog item, banner, announcement, and user_roles
   await assertSucceeds(
-    verifiedAdminDb.collection("admins").doc(ADMIN_UID).set({
-      userId: ADMIN_UID,
-      email: "arenalesmujluisalberto071@gmail.com",
+    admin2Db.collection("admins").doc(ADMIN2_UID).set({
+      userId: ADMIN2_UID,
+      email: "luisalbertoarenalesmuj5@gmail.com",
       role: "ADMIN",
       createdAt: ts,
       updatedAt: ts,
@@ -307,8 +324,8 @@ test("Admin RBAC prevents self-escalation and unverified email spoofing while al
   );
 
   await assertSucceeds(
-    verifiedAdminDb.collection("admin_catalog").doc("ch_vexora_sports").set({
-      createdBy: ADMIN_UID,
+    admin1Db.collection("admin_catalog").doc("ch_vexora_sports").set({
+      createdBy: ADMIN1_UID,
       itemType: "CHANNEL",
       title: "Vexora Sports 4K",
       subtitle: "Señal oficial HD",
@@ -328,9 +345,10 @@ test("Admin RBAC prevents self-escalation and unverified email spoofing while al
     })
   );
 
+  // Admin 2 can update/publish banners, announcements, and user_roles equally
   await assertSucceeds(
-    verifiedAdminDb.collection("admin_banners").doc("banner_main").set({
-      createdBy: ADMIN_UID,
+    admin2Db.collection("admin_banners").doc("banner_main").set({
+      createdBy: ADMIN2_UID,
       title: "Estreno Estelar",
       subtitle: "Disfruta cine 4K",
       badgeText: "ESTRENO",
@@ -345,8 +363,8 @@ test("Admin RBAC prevents self-escalation and unverified email spoofing while al
   );
 
   await assertSucceeds(
-    verifiedAdminDb.collection("admin_announcements").doc("ann_1").set({
-      createdBy: ADMIN_UID,
+    admin2Db.collection("admin_announcements").doc("ann_1").set({
+      createdBy: ADMIN2_UID,
       title: "Novedad Vexora",
       body: "Nuevo calendario deportivo activo.",
       category: "NOVEDAD",
@@ -357,7 +375,7 @@ test("Admin RBAC prevents self-escalation and unverified email spoofing while al
   );
 
   await assertSucceeds(
-    verifiedAdminDb.collection("user_roles").doc(ALICE_UID).set({
+    admin1Db.collection("user_roles").doc(ALICE_UID).set({
       userId: ALICE_UID,
       email: "alice@example.com",
       displayName: "Alice",
@@ -370,7 +388,6 @@ test("Admin RBAC prevents self-escalation and unverified email spoofing while al
     })
   );
 
-  // Regular signed-in user can read admin catalog/banners/announcements and own user_roles doc, but NOT list user_roles or unauth read
   await assertSucceeds(regularDb.collection("admin_catalog").get());
   await assertSucceeds(regularDb.collection("admin_banners").get());
   await assertSucceeds(regularDb.collection("admin_announcements").get());
@@ -378,4 +395,221 @@ test("Admin RBAC prevents self-escalation and unverified email spoofing while al
   await assertFails(regularDb.collection("user_roles").get());
   await assertFails(testEnv.unauthenticatedContext().firestore().collection("admin_catalog").get());
 });
+
+test("VEXORA TV STUDIO enforces equal admin access, immutable audit logs, backups, AI repairs, and HTTPS/SHA-256 app_releases", async () => {
+  const ADMIN1_UID = "admin_mguate";
+  const ADMIN2_UID = "admin_luisalberto";
+  const ts = new Date(Date.now() - 5000);
+  const validSha = "a".repeat(64);
+
+  const regularDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const unverifiedAdminDb = testEnv.authenticatedContext("spoof_u", {
+    email: "Luisalbertoarenalesmuj5@gmail.com",
+    email_verified: false,
+  }).firestore();
+  const admin1Db = testEnv.authenticatedContext(ADMIN1_UID, {
+    email: "mguate764@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const admin2Db = testEnv.authenticatedContext(ADMIN2_UID, {
+    email: "Luisalbertoarenalesmuj5@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // 1. studio_config: Admin 1 creates, Admin 2 updates, regular user reads only
+  await assertSucceeds(
+    admin1Db.collection("studio_config").doc("global_config").set({
+      updatedByUid: ADMIN1_UID,
+      updatedByEmail: "mguate764@gmail.com",
+      themePresetId: "OBSIDIAN_PRO",
+      heroTitle: "VEXORA TV",
+      heroSubtitle: "Streaming Pro",
+      heroBadgeText: "ULTRA PRO",
+      heroCtaLabel: "Ver Ahora",
+      showSportsRail: true,
+      showMoviesRail: true,
+      showSeriesRail: true,
+      showLiveTvRail: true,
+      maintenanceNoticeEnabled: false,
+      maintenanceNoticeText: "",
+      revision: 1,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    admin2Db.collection("studio_config").doc("global_config").update({
+      updatedByUid: ADMIN2_UID,
+      updatedByEmail: "luisalbertoarenalesmuj5@gmail.com",
+      themePresetId: "ELECTRIC_VIOLET",
+      revision: 2,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(regularDb.collection("studio_config").doc("global_config").get());
+  await assertFails(unauthDb.collection("studio_config").doc("global_config").get());
+  await assertFails(
+    regularDb.collection("studio_config").doc("global_config").update({
+      updatedByUid: ALICE_UID,
+      updatedByEmail: "alice@example.com",
+      themePresetId: "CYBER_BLUE",
+      revision: 3,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(admin1Db.collection("studio_config").doc("global_config").delete());
+
+  // 2. studio_backups: admin-only read/create/delete, no updates
+  await assertSucceeds(
+    admin1Db.collection("studio_backups").doc("bkp_1").set({
+      createdByUid: ADMIN1_UID,
+      createdByEmail: "mguate764@gmail.com",
+      label: "Backup inicial",
+      themePresetId: "OBSIDIAN_PRO",
+      heroTitle: "VEXORA TV",
+      heroSubtitle: "Streaming Pro",
+      heroBadgeText: "ULTRA PRO",
+      heroCtaLabel: "Ver Ahora",
+      showSportsRail: true,
+      showMoviesRail: true,
+      showSeriesRail: true,
+      showLiveTvRail: true,
+      revision: 1,
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(admin2Db.collection("studio_backups").get());
+  await assertFails(regularDb.collection("studio_backups").get());
+  await assertFails(admin2Db.collection("studio_backups").doc("bkp_1").update({ label: "Tampered" }));
+
+  // 3. studio_audit_logs: admin create/read, strictly immutable (no update/delete by anyone)
+  await assertSucceeds(
+    admin1Db.collection("studio_audit_logs").doc("log_1").set({
+      actorUid: ADMIN1_UID,
+      actorEmail: "mguate764@gmail.com",
+      actionType: "SECURITY_CHECK",
+      targetId: "studio_security",
+      summary: "Chequeo de seguridad ejecutado",
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(admin2Db.collection("studio_audit_logs").get());
+  await assertFails(regularDb.collection("studio_audit_logs").get());
+  await assertFails(admin1Db.collection("studio_audit_logs").doc("log_1").update({ summary: "Edit" }));
+  await assertFails(admin2Db.collection("studio_audit_logs").doc("log_1").delete());
+
+  // 4. studio_ai_repairs: admin 1 creates proposal, admin 2 approves it; non-admin blocked
+  await assertSucceeds(
+    admin1Db.collection("studio_ai_repairs").doc("rep_1").set({
+      createdByUid: ADMIN1_UID,
+      createdByEmail: "mguate764@gmail.com",
+      issueSummary: "Buffer lento en canal HD",
+      diagnosis: "Timeout corto",
+      proposedSolution: "Ajustar retry",
+      proposedCodePatch: "// patch",
+      severity: "MEDIUM",
+      status: "PENDING",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    admin2Db.collection("studio_ai_repairs").doc("rep_1").update({
+      status: "APPROVED",
+      reviewedByEmail: "luisalbertoarenalesmuj5@gmail.com",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(regularDb.collection("studio_ai_repairs").get());
+
+  // 5. app_releases: reject HTTP and bad SHA-256; allow HTTPS + valid SHA-256; Admin 2 can mark old release not latest
+  await assertFails(
+    admin1Db.collection("app_releases").doc("rel_http").set({
+      publishedByUid: ADMIN1_UID,
+      publishedByEmail: "mguate764@gmail.com",
+      versionName: "2.1.0",
+      versionCode: 20,
+      releaseName: "Insecure HTTP",
+      changelog: "Test",
+      apkUrl: "http://example.com/vexora.apk",
+      minSdk: 24,
+      targetSdk: 36,
+      compatibilityNote: "Android 7+",
+      fileSizeLabel: "45 MB",
+      isLatest: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    admin1Db.collection("app_releases").doc("rel_bad_sha").set({
+      publishedByUid: ADMIN1_UID,
+      publishedByEmail: "mguate764@gmail.com",
+      versionName: "2.1.0",
+      versionCode: 20,
+      releaseName: "Bad SHA",
+      changelog: "Test",
+      apkUrl: "https://example.com/vexora.apk",
+      sha256Hash: "not-a-valid-sha",
+      minSdk: 24,
+      targetSdk: 36,
+      compatibilityNote: "Android 7+",
+      fileSizeLabel: "45 MB",
+      isLatest: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    unverifiedAdminDb.collection("app_releases").doc("rel_spoof").set({
+      publishedByUid: "spoof_u",
+      publishedByEmail: "luisalbertoarenalesmuj5@gmail.com",
+      versionName: "2.1.0",
+      versionCode: 20,
+      releaseName: "Spoof",
+      changelog: "Test",
+      apkUrl: "https://example.com/vexora.apk",
+      minSdk: 24,
+      targetSdk: 36,
+      compatibilityNote: "Android 7+",
+      fileSizeLabel: "45 MB",
+      isLatest: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    admin1Db.collection("app_releases").doc("rel_2_1_0_20").set({
+      publishedByUid: ADMIN1_UID,
+      publishedByEmail: "mguate764@gmail.com",
+      versionName: "2.1.0",
+      versionCode: 20,
+      releaseName: "Vexora Studio Launch",
+      changelog: "Nuevo Studio y servidor oficial",
+      apkUrl: "https://github.com/luisalbertoarenalesmuj5-ctrl/Vexora-TV/releases/download/v2.1.0/app-debug.apk",
+      sha256Hash: validSha,
+      minSdk: 24,
+      targetSdk: 36,
+      compatibilityNote: "Android 7.0+",
+      fileSizeLabel: "48 MB",
+      isLatest: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    admin2Db.collection("app_releases").doc("rel_2_1_0_20").update({
+      isLatest: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(regularDb.collection("app_releases").get());
+  await assertFails(unauthDb.collection("app_releases").get());
+  await assertFails(regularDb.collection("app_releases").doc("rel_2_1_0_20").delete());
+});
+
 

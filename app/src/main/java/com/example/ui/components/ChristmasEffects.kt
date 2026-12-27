@@ -76,16 +76,16 @@ fun ChristmasSnowfallOverlay(
     modifier: Modifier = Modifier
 ) {
     val particles = remember {
-        List(28) { idx ->
+        List(18) { idx ->
             val seed = (idx * 37 + 13) % 100
             SnowflakeParticle(
                 xFraction = ((idx * 29 + 7) % 97) / 97f,
                 yOffset = ((idx * 43 + 19) % 100) / 100f,
                 speedFactor = 0.7f + (seed % 5) * 0.16f,
-                radiusDp = 1.4f + (idx % 4) * 0.65f,
-                alpha = 0.14f + (idx % 5) * 0.06f,
+                radiusDp = 1.6f + (idx % 4) * 0.6f,
+                alpha = 0.18f + (idx % 5) * 0.06f,
                 driftPhase = idx * 0.65f,
-                isGoldSparkle = idx % 6 == 0
+                isGoldSparkle = idx % 5 == 0
             )
         }
     }
@@ -118,11 +118,6 @@ fun ChristmasSnowfallOverlay(
             val baseColor = if (p.isGoldSparkle) ChristmasGold else Color.White
             val r = p.radiusDp.dp.toPx()
 
-            drawCircle(
-                color = baseColor.copy(alpha = p.alpha * 0.35f),
-                radius = r * 2.2f,
-                center = Offset(cx, cy)
-            )
             drawCircle(
                 color = baseColor.copy(alpha = p.alpha),
                 radius = r,

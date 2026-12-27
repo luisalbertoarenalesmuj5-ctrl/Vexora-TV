@@ -58,7 +58,8 @@ data class AppUpdateCheckResult(
     val rawRepoApkDownloadUrl: String = "",
     val repoApkSha256: String? = null,
     val latestCommitSha: String = "",
-    val targetBranch: String = "main"
+    val targetBranch: String = "main",
+    val isDirectStudioRelease: Boolean = false
 )
 
 sealed interface AppUpdateUiState {
@@ -230,6 +231,11 @@ class AppUpdateChecker(
         updateInfo: AppUpdateCheckResult,
         cacheBuster: Long = System.currentTimeMillis()
     ): List<String> {
+        if (updateInfo.isDirectStudioRelease) {
+            return listOf(updateInfo.apkDownloadUrl.trim())
+                .filter { it.startsWith("https://", ignoreCase = true) && !it.contains(" ") }
+                .distinct()
+        }
         val branch = updateInfo.targetBranch.ifBlank { "main" }
         val commitSha = updateInfo.latestCommitSha.trim()
         val rawRepoUrl = updateInfo.rawRepoApkDownloadUrl.ifBlank {
@@ -332,6 +338,7 @@ class AppUpdateChecker(
                 val isRawRepoFile = url.contains("raw.githubusercontent.com") || url.contains("/raw/")
                 val isLatestReleaseAlias = url.contains("/releases/latest/download/")
                 val expectedShaForThisUrl = when {
+                    updateInfo.isDirectStudioRelease -> updateInfo.remoteFullSha256?.takeIf { it.isNotBlank() }
                     isRawRepoFile -> updateInfo.repoApkSha256?.takeIf { it.isNotBlank() }
                     isLatestReleaseAlias -> null
                     updateInfo.expectedShaAppliesToReleaseAsset -> updateInfo.remoteFullSha256?.takeIf { it.isNotBlank() }
@@ -1096,6 +1103,72 @@ class AppUpdateChecker(
 
         private fun contentsRawUrlFor(branch: String, path: String): String =
             "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/contents/$path?ref=$branch"
+
+        fun fromCloudRelease(
+            context: Context,
+            release: com.example.studio.CloudAppRelease
+        ): AppUpdateCheckResult {
+            val localVersionName = BuildConfig.VERSION_NAME
+            val localVersionCode = BuildConfig.VERSION_CODE
+            val localSha256 = runCatching {
+                val src = context.applicationInfo?.sourceDir ?: return@runCatching null
+                val file = File(src)
+                if (!file.exists()) return@runCatching null
+                val digest = MessageDigest.getInstance("SHA-256")
+                FileInputStream(file).use { input ->
+                    val buf = ByteArray(16 * 1024)
+                    var read = input.read(buf)
+                    while (read != -1) {
+                        digest.update(buf, 0, read)
+                        read = input.read(buf)
+                    }
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }.getOrNull()
+
+            val remoteCode = release.versionCode.toInt().coerceAtLeast(1)
+            val remoteVersion = release.versionName.trim().removePrefix("v").removePrefix("V")
+            val newerByCode = remoteCode > localVersionCode
+            val newerByName = com.example.studio.StudioValidators.isSemanticVersionNewer(remoteVersion, localVersionName)
+            val localNewer = localVersionCode > remoteCode &&
+                !com.example.studio.StudioValidators.isSemanticVersionNewer(remoteVersion, localVersionName)
+            val cleanRemoteSha = release.sha256Hash.trim().lowercase().takeIf { it.length == 64 }
+            val integrityMatched = !cleanRemoteSha.isNullOrBlank() &&
+                !localSha256.isNullOrBlank() &&
+                cleanRemoteSha.equals(localSha256, ignoreCase = true)
+            val dateLabel = release.createdAt?.toDate()?.let {
+                SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(it)
+            } ?: "Publicada en Studio"
+            val nowLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+            return AppUpdateCheckResult(
+                isUpdateAvailable = newerByCode || newerByName,
+                localVersionName = localVersionName,
+                localVersionCode = localVersionCode,
+                localSha256Short = localSha256?.take(12) ?: "local",
+                remoteVersionName = remoteVersion,
+                remoteVersionCode = remoteCode,
+                remoteTag = "studio-v$remoteVersion",
+                releaseTitle = release.releaseName.ifBlank { "Vexora TV v$remoteVersion" },
+                releaseSizeLabel = release.fileSizeLabel.ifBlank { "APK oficial" },
+                publishedAtLabel = dateLabel,
+                changelog = release.changelog.ifBlank { "Actualización oficial de Vexora TV Studio" },
+                remoteSha256Short = cleanRemoteSha?.take(12) ?: "oficial",
+                integrityMatched = integrityMatched,
+                checkedAtLabel = nowLabel,
+                localIsNewerThanRemote = localNewer,
+                checksumVerifiedInRepo = !cleanRemoteSha.isNullOrBlank(),
+                apkDownloadUrl = release.apkUrl.trim(),
+                fallbackApkDownloadUrl = "",
+                remoteFullSha256 = cleanRemoteSha,
+                expectedShaAppliesToReleaseAsset = !cleanRemoteSha.isNullOrBlank(),
+                rawRepoApkDownloadUrl = "",
+                repoApkSha256 = null,
+                latestCommitSha = "",
+                targetBranch = "studio",
+                isDirectStudioRelease = true
+            )
+        }
     }
 
     private fun JsonObject?.str(key: String): String =

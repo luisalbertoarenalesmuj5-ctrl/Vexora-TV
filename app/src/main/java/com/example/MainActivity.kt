@@ -205,6 +205,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ensureFirebaseInitialized(this)
+        com.example.studio.configureAppCheck(this, intent)
         val prefs = getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE)
         val initialChristmas = prefs.getBoolean("christmas_mode_enabled", false)
         VexoraThemeState.christmasMode = initialChristmas
@@ -451,7 +452,28 @@ fun VexoraTvApp(
         }
     )
 
+    val studioViewModel: com.example.studio.StudioViewModel = viewModel(
+        key = "studio_$sessionKey",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                val studioRepo = if (currentUser != null) {
+                    runCatching {
+                        val db = FirebaseFirestore.getInstance(
+                            app.getString(R.string.firestore_database_id)
+                        )
+                        com.example.data.remote.StudioRepository(db)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                com.example.studio.StudioViewModel(studioRepo)
+            }
+        }
+    )
+
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val studioState by studioViewModel.uiState.collectAsStateWithLifecycle()
     val smartSearchState by viewModel.smartSearchState.collectAsStateWithLifecycle()
     val requestedMyListTab by viewModel.requestedMyListTab.collectAsStateWithLifecycle()
     val autoInstallRequest by viewModel.autoInstallRequest.collectAsStateWithLifecycle()
@@ -461,6 +483,12 @@ fun VexoraTvApp(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(uiState.isAdmin, currentUser?.uid) {
+        studioViewModel.setAdminAccess(uiState.isAdmin)
+    }
+    LaunchedEffect(studioState.latestRelease?.id, studioState.latestRelease?.versionCode) {
+        viewModel.syncLatestCloudRelease(context, studioState.latestRelease)
+    }
     val uiScope = rememberCoroutineScope()
     val hostView = LocalView.current
     val prefs = remember(context) { context.getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE) }
@@ -666,7 +694,7 @@ fun VexoraTvApp(
             add(TopLevelDestination("Configuración", Icons.Filled.Settings, Icons.Outlined.Settings, SettingsRoute, "nav_settings"))
             add(TopLevelDestination("Perfil", Icons.Filled.Person, Icons.Outlined.Person, ProfileRoute, "nav_profile"))
             if (uiState.isAdmin) {
-                add(TopLevelDestination("Panel Admin", Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, AdminRoute, "nav_admin"))
+                add(TopLevelDestination("VEXORA TV STUDIO", Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, AdminRoute, "nav_admin"))
             }
         }
     }
@@ -994,7 +1022,12 @@ fun VexoraTvApp(
                                 onOpenSportsHub = { navigateTopLevel(SportsRoute) },
                                 onOpenProfile = { navigateTopLevel(ProfileRoute) },
                                 onOpenAdminPanel = { navController.navigate(AdminRoute) },
-                                onOpenFavorites = { navigateTopLevel(MyListRoute) }
+                                onOpenFavorites = { navigateTopLevel(MyListRoute) },
+                                studioConfig = studioState.config,
+                                onCheckForUpdates = {
+                                    requestNotificationPermissionIfNeeded(forceAsk = true)
+                                    viewModel.checkForAppUpdates(context)
+                                }
                             )
                         }
 
@@ -1219,6 +1252,7 @@ fun VexoraTvApp(
                                 uiState = uiState,
                                 userEmail = userEmail,
                                 isGuestMode = currentUser == null,
+                                studioState = studioState,
                                 onBackClick = { navController.popBackStack() },
                                 onConnectGoogle = onConnectGoogle,
                                 onSaveCatalogItem = { id, type, title, subtitle, cat, url, img, s, e, pId, comp, sched ->
@@ -1245,7 +1279,18 @@ fun VexoraTvApp(
                                 onSaveAnnouncement = viewModel::saveAdminAnnouncement,
                                 onDeleteAnnouncement = viewModel::deleteAdminAnnouncement,
                                 onSaveUserRole = viewModel::saveUserPermission,
-                                onDeleteUserRole = viewModel::deleteUserPermission
+                                onDeleteUserRole = viewModel::deleteUserPermission,
+                                onSaveStudioConfig = studioViewModel::saveConfigWithBackup,
+                                onCreateStudioBackup = studioViewModel::createManualBackup,
+                                onRestoreStudioBackup = studioViewModel::restoreBackup,
+                                onDeleteStudioBackup = studioViewModel::deleteBackup,
+                                onAnalyzeWithAi = studioViewModel::analyzeWithAi,
+                                onClearDiagnostics = studioViewModel::clearDiagnostics,
+                                onUpdateAiRepairStatus = studioViewModel::updateAiRepairStatus,
+                                onPublishRelease = studioViewModel::publishRelease,
+                                onDeleteRelease = studioViewModel::deleteRelease,
+                                onRunSecurityAuditLog = studioViewModel::logSecurityCheck,
+                                onDismissStudioStatus = studioViewModel::dismissStatus
                             )
                         }
 

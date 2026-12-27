@@ -754,10 +754,10 @@ private fun AppUpdateSectionCard(
     }
 
     val statusBadgeText = when (updateState) {
-        AppUpdateUiState.Idle -> "GITHUB ACTIVO"
+        AppUpdateUiState.Idle -> "OFICIAL"
         AppUpdateUiState.Checking -> "VERIFICANDO"
         is AppUpdateUiState.UpToDate -> "AL DÍA ✓"
-        is AppUpdateUiState.UpdateAvailable -> "NUEVA VERSIÓN"
+        is AppUpdateUiState.UpdateAvailable -> if (updateState.info.isDirectStudioRelease) "STUDIO PRO" else "NUEVA VERSIÓN"
         is AppUpdateUiState.Error -> "SIN CONEXIÓN"
     }
 
@@ -814,12 +814,12 @@ private fun AppUpdateSectionCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Actualizaciones • GitHub",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        text = "ACTUALIZAR VEXORA TV",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = TextPrimary
                     )
                     Text(
-                        text = "Validación oficial por versión y firma SHA-256",
+                        text = "Servidor oficial Studio & GitHub • Verificación SHA-256",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         maxLines = 1,
@@ -891,7 +891,11 @@ private fun AppUpdateSectionCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "GITHUB RELEASE",
+                            text = if (updateState is AppUpdateUiState.UpdateAvailable && updateState.info.isDirectStudioRelease) {
+                                "VEXORA STUDIO"
+                            } else {
+                                "SERVIDOR / GITHUB"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
                         )
@@ -1307,11 +1311,11 @@ private fun AppUpdateSectionCard(
                 else -> VexoraAmber
             }
             val buttonTitle = when (updateState) {
-                is AppUpdateUiState.Checking -> "Verificando lanzamiento en GitHub…"
-                is AppUpdateUiState.UpToDate -> "Verificar actualizaciones de nuevo"
-                is AppUpdateUiState.UpdateAvailable -> "Volver a verificar en GitHub"
-                is AppUpdateUiState.Error -> "Reintentar conexión con GitHub"
-                AppUpdateUiState.Idle -> "Buscar actualización en GitHub"
+                is AppUpdateUiState.Checking -> "Verificando versión oficial…"
+                is AppUpdateUiState.UpToDate -> "ACTUALIZAR VEXORA TV"
+                is AppUpdateUiState.UpdateAvailable -> "ACTUALIZAR VEXORA TV"
+                is AppUpdateUiState.Error -> "Reintentar ACTUALIZAR VEXORA TV"
+                AppUpdateUiState.Idle -> "ACTUALIZAR VEXORA TV"
             }
             val buttonSubtitle = when (updateState) {
                 is AppUpdateUiState.Checking -> "Validando tag oficial y firma SHA-256"

@@ -41,13 +41,13 @@ class VexoraApplication : Application(), ImageLoaderFactory {
             .okHttpClient(imageHttpClient)
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(if (isLowRam) 0.025 else 0.04)
+                    .maxSizePercent(if (isLowRam) 0.08 else 0.15)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("vexora_image_cache"))
-                    .maxSizeBytes(24L * 1024L * 1024L)
+                    .maxSizeBytes(if (isLowRam) 24L * 1024L * 1024L else 48L * 1024L * 1024L)
                     .build()
             }
             .bitmapConfig(Bitmap.Config.RGB_565)
@@ -61,12 +61,15 @@ class VexoraApplication : Application(), ImageLoaderFactory {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE
-        ) {
-            runCatching { sharedImageLoader.memoryCache?.clear() }
-            runCatching { imageHttpClient.connectionPool.evictAll() }
-            com.example.data.ChannelLogoResolver.trimCaches()
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> {
+                runCatching { sharedImageLoader.memoryCache?.clear() }
+                runCatching { imageHttpClient.connectionPool.evictAll() }
+                com.example.data.ChannelLogoResolver.trimCaches()
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
+                runCatching { sharedImageLoader.memoryCache?.trimMemory(level) }
+            }
         }
     }
 
@@ -81,11 +84,12 @@ class VexoraApplication : Application(), ImageLoaderFactory {
         fun trimImageMemoryCache(context: Context) {
             runCatching {
                 val app = context.applicationContext
-                app.imageLoader.memoryCache?.clear()
-                if (app is VexoraApplication) {
-                    app.imageHttpClient.connectionPool.evictAll()
+                val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                val isLowRam = am?.isLowRamDevice == true || (am?.memoryClass ?: 256) <= 128
+                if (isLowRam) {
+                    app.imageLoader.memoryCache?.clear()
+                    com.example.data.ChannelLogoResolver.trimCaches()
                 }
-                com.example.data.ChannelLogoResolver.trimCaches()
             }
         }
     }

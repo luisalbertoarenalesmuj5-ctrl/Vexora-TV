@@ -176,7 +176,9 @@ class VexoraPlatformUpgradeTest {
         assertTrue(EpgAndSportsCatalog.curatedSportsEvents.any { it.isLiveNow })
         assertTrue(EpgAndSportsCatalog.defaultAnnouncements.isNotEmpty())
         assertTrue(EpgAndSportsCatalog.defaultBanners.isNotEmpty())
-        assertEquals("arenalesmujluisalberto071@gmail.com", AdminBootstrapConfig.PRIMARY_ADMIN_EMAIL)
+        assertTrue(AdminBootstrapConfig.isOfficialStudioAdminEmail("mguate764@gmail.com"))
+        assertTrue(AdminBootstrapConfig.isOfficialStudioAdminEmail("Luisalbertoarenalesmuj5@gmail.com"))
+        assertEquals(2, AdminBootstrapConfig.OFFICIAL_ADMIN_EMAILS.size)
     }
 
     @Test

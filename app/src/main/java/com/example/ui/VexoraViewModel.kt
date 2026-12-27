@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -453,7 +454,7 @@ class VexoraViewModel(
         val backgroundBatches = allFeeds.drop(12).chunked(12)
         preloadPublicChannelsJob = safeLaunch {
             priorityBatches.forEachIndexed { index, batch ->
-                repository.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = 60_000)
+                repository.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = 8_000)
                 if (index < priorityBatches.lastIndex) {
                     delay(120L)
                 }
@@ -464,7 +465,7 @@ class VexoraViewModel(
             if (backgroundBatches.isNotEmpty()) {
                 delay(if (skipTier1) 250L else 650L)
                 backgroundBatches.forEachIndexed { index, batch ->
-                    repository.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = 60_000)
+                    repository.loadPublicChannelFeedsBatch(batch, maxPreloadedTotal = 8_000)
                     if (index < backgroundBatches.lastIndex) {
                         delay(420L)
                     }
@@ -596,6 +597,7 @@ class VexoraViewModel(
             }
             channels to rails
         }
+        .conflate()
         .flowOn(Dispatchers.Default)
 
     private val initialPrecomputedRails = VexoraSessionCatalogStore.precomputedChannelRailsFlow.value
@@ -778,6 +780,34 @@ class VexoraViewModel(
                         err.localizedMessage ?: "No se pudo consultar las actualizaciones"
                     )
                 }
+        }
+    }
+
+    fun syncLatestCloudRelease(
+        context: Context,
+        release: com.example.studio.CloudAppRelease?
+    ) {
+        if (release == null) return
+        val appContext = context.applicationContext
+        safeLaunch {
+            val cloudResult = AppUpdateChecker.fromCloudRelease(appContext, release)
+            val current = appUpdateStateFlow.value
+            val currentRemoteCode = when (current) {
+                is AppUpdateUiState.UpdateAvailable -> current.info.remoteVersionCode
+                is AppUpdateUiState.UpToDate -> current.info.remoteVersionCode
+                else -> 0
+            }
+            if (cloudResult.isUpdateAvailable && cloudResult.remoteVersionCode >= currentRemoteCode) {
+                val existingDownload = AppUpdatePreferences.loadValidDownloadedUpdate(appContext, cloudResult)
+                appUpdateDownloadStateFlow.value = existingDownload ?: AppUpdateDownloadState.Idle
+                if (existingDownload != null) {
+                    AppUpdatePreferences.markAvailableNotified(appContext, cloudResult)
+                    UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
+                }
+                appUpdateStateFlow.value = AppUpdateUiState.UpdateAvailable(cloudResult)
+            } else if (current is AppUpdateUiState.Idle) {
+                appUpdateStateFlow.value = AppUpdateUiState.UpToDate(cloudResult)
+            }
         }
     }
 
@@ -1421,7 +1451,7 @@ class VexoraViewModel(
             batches.forEachIndexed { index, batch ->
                 addedTotal += repository.loadPublicChannelFeedsBatch(
                     specs = batch,
-                    maxPreloadedTotal = 60_000,
+                    maxPreloadedTotal = 8_000,
                     skipAlreadyLoaded = false
                 )
                 if (index < batches.lastIndex) {
