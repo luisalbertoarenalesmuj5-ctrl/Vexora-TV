@@ -69,6 +69,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
@@ -208,7 +209,11 @@ class MainActivity : ComponentActivity() {
         com.example.studio.configureAppCheck(this, intent)
         val prefs = getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE)
         val initialChristmas = prefs.getBoolean("christmas_mode_enabled", false)
+        val initialStudioPreset = com.example.studio.StudioThemePreset.fromId(
+            prefs.getString("studio_theme_preset_id", null)
+        )
         VexoraThemeState.christmasMode = initialChristmas
+        VexoraThemeState.studioPreset = initialStudioPreset
         openUpdatesFromNotification =
             intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATES, false) == true
         autoInstallUpdatesFromNotification =
@@ -333,7 +338,10 @@ private fun VexoraRoot(
         }
     }
 
-    VexoraTvTheme(christmasMode = christmasModeEnabled) {
+    VexoraTvTheme(
+        christmasMode = christmasModeEnabled,
+        studioPreset = VexoraThemeState.studioPreset
+    ) {
         val user = currentUser
         if (user == null && !guestModeEnabled) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -492,6 +500,14 @@ fun VexoraTvApp(
     val uiScope = rememberCoroutineScope()
     val hostView = LocalView.current
     val prefs = remember(context) { context.getSharedPreferences("vexora_prefs", Context.MODE_PRIVATE) }
+    LaunchedEffect(studioState.config?.themePresetId) {
+        val remoteId = studioState.config?.themePresetId ?: return@LaunchedEffect
+        val resolved = com.example.studio.StudioThemePreset.fromId(remoteId)
+        if (VexoraThemeState.studioPreset != resolved) {
+            VexoraThemeState.studioPreset = resolved
+        }
+        prefs.edit().putString("studio_theme_preset_id", resolved.id).apply()
+    }
     var keepScreenOn by rememberSaveable {
         mutableStateOf(prefs.getBoolean("keep_screen_on", true))
     }
@@ -836,7 +852,7 @@ fun VexoraTvApp(
                 drawerContent = {
                     if (!useRail) {
                         ModalDrawerSheet(
-                            drawerContainerColor = Color(0xFF0A071A),
+                            drawerContainerColor = ObsidianBg,
                             modifier = Modifier.width(268.dp)
                         ) {
                             VexoraCinematicSideMenu(
@@ -885,8 +901,10 @@ fun VexoraTvApp(
                                     )
                                 }
                                 NavigationBar(
-                                    containerColor = ObsidianSurface,
-                                    contentColor = TextPrimary
+                                    containerColor = ObsidianSurface.copy(alpha = 0.98f),
+                                    contentColor = TextPrimary,
+                                    tonalElevation = 0.dp,
+                                    windowInsets = NavigationBarDefaults.windowInsets
                                 ) {
                                     destinations.forEach { dest ->
                                         val selected = when (dest.route) {
@@ -906,11 +924,20 @@ fun VexoraTvApp(
                                                     contentDescription = dest.label
                                                 )
                                             },
-                                            label = { Text(text = dest.label, maxLines = 1, softWrap = false) },
+                                            label = {
+                                                Text(
+                                                    text = dest.label,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                    ),
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            },
                                             colors = NavigationBarItemDefaults.colors(
                                                 selectedIconColor = VexoraCyan,
                                                 selectedTextColor = VexoraCyan,
-                                                indicatorColor = VexoraCyanContainer,
+                                                indicatorColor = VexoraCyan.copy(alpha = 0.16f),
                                                 unselectedIconColor = TextMuted,
                                                 unselectedTextColor = TextMuted
                                             ),
@@ -1614,7 +1641,7 @@ private fun VexoraCinematicSideMenu(
             .fillMaxHeight()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF0A071A), ObsidianSurface, Color(0xFF070814))
+                    colors = listOf(ObsidianSurfaceElevated, ObsidianSurface, ObsidianBg)
                 )
             )
             .statusBarsPadding()

@@ -84,4 +84,35 @@ class StudioUnitTest {
         StudioDiagnosticsLog.clear()
         assertEquals(0, StudioDiagnosticsLog.events.value.size)
     }
+
+    @Test
+    fun updatePromptGeneratorIncludesVersionConfigDiagnosticsAndNotes() {
+        assertEquals("2.1.1", com.example.studio.StudioPromptGenerator.suggestNextVersionName("2.1.0"))
+        assertEquals("2.2.0", com.example.studio.StudioPromptGenerator.suggestNextVersionName("v2.1"))
+        val diag = com.example.studio.StudioDiagnosticEvent(
+            id = "d1",
+            timestampMs = 1L,
+            category = DiagnosticCategory.PLAYBACK,
+            severity = DiagnosticSeverity.ERROR,
+            source = "Player",
+            message = "HTTP 403 en canal prueba"
+        )
+        val repair = com.example.studio.CloudStudioAiRepair(
+            issueSummary = "Botón deportes lento",
+            status = "APPROVED"
+        )
+        val prompt = com.example.studio.StudioPromptGenerator.buildUpdateBuildPrompt(
+            currentVersionName = "2.1.0",
+            currentVersionCode = 34,
+            config = CloudStudioConfig(themePresetId = "CYBER_BLUE", heroTitle = "VEXORA ULTRA"),
+            diagnostics = listOf(diag),
+            repairs = listOf(repair),
+            customChangesNote = "Agregar botón de deportes en inicio"
+        )
+        assertTrue(prompt.contains("v2.1.1 (Comp. 35)"))
+        assertTrue(prompt.contains("Agregar botón de deportes en inicio"))
+        assertTrue(prompt.contains("CYBER_BLUE"))
+        assertTrue(prompt.contains("HTTP 403 en canal prueba"))
+        assertTrue(prompt.contains("Botón deportes lento"))
+    }
 }

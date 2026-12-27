@@ -431,6 +431,9 @@ fun AdminPanelScreen(
                             )
                             StudioTab.RELEASES -> studioReleasesItems(
                                 releases = studioState.appReleases,
+                                studioConfig = studioState.config,
+                                diagnosticEvents = studioState.diagnosticEvents,
+                                aiRepairs = studioState.aiRepairs,
                                 onOpenPublishDialog = { showPublishReleaseDialog = true },
                                 onDeleteRelease = onDeleteRelease
                             )

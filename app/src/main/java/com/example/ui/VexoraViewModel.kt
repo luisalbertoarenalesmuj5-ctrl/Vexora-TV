@@ -817,11 +817,19 @@ class VexoraViewModel(
         }
     }
 
+    private fun activeUpdateInfoOrNull(): com.example.data.remote.AppUpdateCheckResult? {
+        return when (val s = appUpdateStateFlow.value) {
+            is AppUpdateUiState.UpdateAvailable -> s.info
+            is AppUpdateUiState.UpToDate -> s.info
+            else -> null
+        }
+    }
+
     fun installDownloadedUpdate(context: Context) {
-        val currentState = appUpdateStateFlow.value as? AppUpdateUiState.UpdateAvailable ?: return
+        val currentInfo = activeUpdateInfoOrNull() ?: return
         val appContext = context.applicationContext
         val currentDownload = (appUpdateDownloadStateFlow.value as? AppUpdateDownloadState.Downloaded)
-            ?: AppUpdatePreferences.loadValidDownloadedUpdate(appContext, currentState.info)
+            ?: AppUpdatePreferences.loadValidDownloadedUpdate(appContext, currentInfo)
         val localPath = currentDownload?.localFilePath
         if (!localPath.isNullOrBlank() &&
             !localPath.startsWith("content://") &&
@@ -842,21 +850,23 @@ class VexoraViewModel(
     }
 
     fun downloadAvailableUpdate(context: Context) {
-        val currentState = appUpdateStateFlow.value as? AppUpdateUiState.UpdateAvailable ?: return
+        val currentInfo = activeUpdateInfoOrNull() ?: return
         val currentDownloadState = appUpdateDownloadStateFlow.value
         if (currentDownloadState is AppUpdateDownloadState.Downloading) {
             return
         }
         val appContext = context.applicationContext
         val existingDownload = (currentDownloadState as? AppUpdateDownloadState.Downloaded)
-            ?: AppUpdatePreferences.loadValidDownloadedUpdate(appContext, currentState.info)
+            ?: AppUpdatePreferences.loadValidDownloadedUpdate(appContext, currentInfo)
         if (existingDownload != null) {
             val existingPath = existingDownload.localFilePath
             val isDirectLocalFile = !existingPath.startsWith("content://") &&
                 java.io.File(existingPath).let { it.exists() && it.length() > 1024L }
             if (isDirectLocalFile) {
-                AppUpdatePreferences.markAvailableNotified(appContext, currentState.info)
-                UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
+                if (currentInfo.isUpdateAvailable) {
+                    AppUpdatePreferences.markAvailableNotified(appContext, currentInfo)
+                    UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
+                }
                 appUpdateDownloadStateFlow.value = existingDownload
                 autoInstallRequestFlow.value = AutoInstallRequest(localFilePath = existingPath)
                 return
@@ -864,10 +874,12 @@ class VexoraViewModel(
             AppUpdatePreferences.clearWhenUpToDate(appContext)
         }
 
-        AppUpdatePreferences.markAvailableNotified(appContext, currentState.info)
-        UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
+        if (currentInfo.isUpdateAvailable) {
+            AppUpdatePreferences.markAvailableNotified(appContext, currentInfo)
+            UpdateNotificationHelper.cancelUpdateAvailableNotification(appContext)
+        }
 
-        val versionName = currentState.info.remoteVersionName
+        val versionName = currentInfo.remoteVersionName.ifBlank { currentInfo.localVersionName }
         safeLaunch {
             appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Downloading(
                 downloadedBytes = 0L,
@@ -877,7 +889,7 @@ class VexoraViewModel(
             )
             appUpdateChecker.downloadUpdateApk(
                 context = appContext,
-                updateInfo = currentState.info,
+                updateInfo = currentInfo,
                 onProgress = { downloaded, total, fraction ->
                     appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Downloading(
                         downloadedBytes = downloaded,
@@ -887,13 +899,15 @@ class VexoraViewModel(
                     )
                 }
             ).onSuccess { downloaded ->
-                AppUpdatePreferences.saveDownloadedUpdate(appContext, currentState.info, downloaded)
+                if (currentInfo.isUpdateAvailable) {
+                    AppUpdatePreferences.saveDownloadedUpdate(appContext, currentInfo, downloaded)
+                }
                 appUpdateDownloadStateFlow.value = downloaded
                 autoInstallRequestFlow.value = AutoInstallRequest(localFilePath = downloaded.localFilePath)
             }.onFailure { err ->
                 Log.w("VexoraVM", "Error downloading update APK", err)
                 appUpdateDownloadStateFlow.value = AppUpdateDownloadState.Error(
-                    err.localizedMessage ?: "No se pudo descargar la actualización"
+                    err.localizedMessage ?: "No se pudo descargar el APK"
                 )
             }
         }

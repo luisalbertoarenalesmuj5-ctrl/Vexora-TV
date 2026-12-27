@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -731,6 +733,14 @@ private fun AppUpdateSectionCard(
 ) {
     val context = LocalContext.current
     var copiedSha by remember(updateState) { mutableStateOf(false) }
+    val saveApkLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
+    ) { uri ->
+        val localPath = (downloadState as? AppUpdateDownloadState.Downloaded)?.localFilePath
+        if (uri != null && !localPath.isNullOrBlank()) {
+            onSaveDownloadedApkToUri(localPath, uri)
+        }
+    }
 
     val targetAccent = when (updateState) {
         is AppUpdateUiState.Checking -> VexoraCyan
@@ -1001,6 +1011,134 @@ private fun AppUpdateSectionCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = VexoraCyan
                                 )
+
+                                val hasApkLink = info.apkDownloadUrl.isNotBlank() ||
+                                    info.fallbackApkDownloadUrl.isNotBlank() ||
+                                    info.rawRepoApkDownloadUrl.isNotBlank()
+                                if (hasApkLink) {
+                                    when (downloadState) {
+                                        is AppUpdateDownloadState.Downloading -> {
+                                            if (downloadState.progressFraction != null) {
+                                                LinearProgressIndicator(
+                                                    progress = { downloadState.progressFraction },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(999.dp)),
+                                                    color = VexoraCyan,
+                                                    trackColor = ObsidianSurfaceElevated
+                                                )
+                                            } else {
+                                                LinearProgressIndicator(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(999.dp)),
+                                                    color = VexoraCyan,
+                                                    trackColor = ObsidianSurfaceElevated
+                                                )
+                                            }
+                                            val pct = downloadState.progressFraction?.let { " ${(it * 100).toInt()}%" }.orEmpty()
+                                            Text(
+                                                text = "Descargando APK v${downloadState.versionName}$pct…",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = VexoraCyan
+                                            )
+                                        }
+                                        is AppUpdateDownloadState.Downloaded -> {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Button(
+                                                    onClick = onDownloadUpdate,
+                                                    colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("settings_reinstall_apk_button")
+                                                ) {
+                                                    Text(
+                                                        text = "Instalar APK",
+                                                        color = ObsidianBg,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { saveApkLauncher.launch(downloadState.fileName) },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.6f)),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("settings_save_current_apk_button")
+                                                ) {
+                                                    Text(
+                                                        text = "Guardar .apk",
+                                                        color = VexoraCyan,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        is AppUpdateDownloadState.Error -> {
+                                            Text(
+                                                text = downloadState.message,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = VexoraLiveRed
+                                            )
+                                            OutlinedButton(
+                                                onClick = onDownloadUpdate,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.7f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("settings_download_current_apk_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Download,
+                                                    contentDescription = null,
+                                                    tint = VexoraAmber,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "Reintentar descarga APK v${info.remoteVersionName}",
+                                                    color = VexoraAmber,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        AppUpdateDownloadState.Idle -> {
+                                            OutlinedButton(
+                                                onClick = onDownloadUpdate,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.55f)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("settings_download_current_apk_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Download,
+                                                    contentDescription = null,
+                                                    tint = VexoraCyan,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "Descargar APK oficial (v${info.remoteVersionName})",
+                                                    color = VexoraCyan,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1152,6 +1290,30 @@ private fun AppUpdateSectionCard(
                                                         text = "Instalar actualización v${downloadState.versionName} ahora",
                                                         color = ObsidianBg,
                                                         fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { saveApkLauncher.launch(downloadState.fileName) },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.55f)),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("settings_save_update_apk_button")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Download,
+                                                        contentDescription = null,
+                                                        tint = VexoraCyan,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = "Guardar archivo .apk en el teléfono",
+                                                        color = VexoraCyan,
+                                                        fontWeight = FontWeight.SemiBold,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )

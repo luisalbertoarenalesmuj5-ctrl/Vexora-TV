@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -113,6 +116,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
+import com.example.ui.theme.VexoraElectricBlue
 import com.example.ui.theme.VexoraLiveRed
 import com.example.ui.theme.VexoraViolet
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -511,7 +515,7 @@ fun HomeScreen(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(12.dp))
                                                         .background(
-                                                            Brush.horizontalGradient(listOf(VexoraViolet, Color(0xFF4F46E5)))
+                                                            Brush.horizontalGradient(listOf(VexoraViolet, VexoraElectricBlue))
                                                         )
                                                         .clickable { onPlayFeaturedFirstEpisode(featured) }
                                                         .minimumInteractiveComponentSize()
@@ -539,7 +543,14 @@ fun HomeScreen(
                                                 OutlinedButton(
                                                     onClick = { onToggleFeaturedFavorite(featured) },
                                                     shape = RoundedCornerShape(12.dp),
-                                                    border = BorderStroke(1.dp, if (isFeaturedFav) VexoraCyan else DividerSubtle),
+                                                    colors = ButtonDefaults.outlinedButtonColors(
+                                                        containerColor = ObsidianBg.copy(alpha = 0.56f),
+                                                        contentColor = if (isFeaturedFav) VexoraCyan else TextPrimary
+                                                    ),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isFeaturedFav) VexoraCyan else Color.White.copy(alpha = 0.28f)
+                                                    ),
                                                     modifier = Modifier
                                                         .minimumInteractiveComponentSize()
                                                         .testTag("hero_favorite_button")
@@ -633,7 +644,14 @@ fun HomeScreen(
                                                 OutlinedButton(
                                                     onClick = { onToggleFeaturedFavorite(featured) },
                                                     shape = RoundedCornerShape(12.dp),
-                                                    border = BorderStroke(1.dp, if (isFeaturedFav) VexoraCyan else DividerSubtle),
+                                                    colors = ButtonDefaults.outlinedButtonColors(
+                                                        containerColor = ObsidianBg.copy(alpha = 0.56f),
+                                                        contentColor = if (isFeaturedFav) VexoraCyan else TextPrimary
+                                                    ),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isFeaturedFav) VexoraCyan else Color.White.copy(alpha = 0.28f)
+                                                    ),
                                                     modifier = Modifier
                                                         .minimumInteractiveComponentSize()
                                                         .testTag("hero_favorite_button")
@@ -660,7 +678,7 @@ fun HomeScreen(
                         Surface(
                             shape = CircleShape,
                             color = ObsidianBg.copy(alpha = 0.72f),
-                            border = BorderStroke(1.dp, DividerSubtle),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 10.dp)
@@ -672,13 +690,18 @@ fun HomeScreen(
                             ) {
                                 repeat(highlights.size) { index ->
                                     val active = pagerState.currentPage == index
+                                    val dotWidth = animateDpAsState(
+                                        targetValue = if (active) 22.dp else 6.dp,
+                                        animationSpec = tween(220),
+                                        label = "hero_dot_width_$index"
+                                    ).value
                                     Box(
                                         modifier = Modifier
                                             .height(6.dp)
-                                            .width(if (active) 22.dp else 6.dp)
+                                            .width(dotWidth)
                                             .clip(CircleShape)
                                             .background(
-                                                if (active) VexoraViolet else TextSecondary.copy(alpha = 0.45f)
+                                                if (active) VexoraCyan else TextSecondary.copy(alpha = 0.42f)
                                             )
                                     )
                                 }
@@ -721,7 +744,8 @@ fun HomeScreen(
             }
         }
 
-        // Official ACTUALIZAR VEXORA TV button (Location 1 of 2: Home Screen)
+        // Official ACTUALIZAR VEXORA TV bar (Location 1 of 2: Home Screen)
+        // Compact single-row pill bar when idle/up-to-date; expands cleanly when an update is available/downloading.
         val updateState = uiState.appUpdateState
         item {
             HomeOfficialUpdateButtonCard(
@@ -734,21 +758,8 @@ fun HomeScreen(
             )
         }
 
-        // Update Available Alert Banner ("¡Actualización ya!")
-        if (updateState is AppUpdateUiState.UpdateAvailable) {
-            item {
-                HomeUpdateAlertBanner(
-                    info = updateState.info,
-                    downloadState = uiState.appUpdateDownloadState,
-                    onClick = onOpenUpdates,
-                    onDownloadClick = onDownloadUpdate,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
-        }
-
         // 1. Películas Recomendadas (just like reference dashboard)
-        if ((studioConfig?.showMoviesRail ?: true) && uiState.moviesCatalog.isNotEmpty()) {
+        if ((studioConfig?.showMoviesRail != false) && uiState.moviesCatalog.isNotEmpty()) {
             item {
                 SeriesRailSection(
                     title = "Películas Recomendadas",
@@ -763,7 +774,7 @@ fun HomeScreen(
         }
 
         // 2. Series Populares
-        if ((studioConfig?.showSeriesRail ?: true) && uiState.seriesOnlyCatalog.isNotEmpty()) {
+        if ((studioConfig?.showSeriesRail != false) && uiState.seriesOnlyCatalog.isNotEmpty()) {
             item {
                 SeriesRailSection(
                     title = "Series Populares",
@@ -778,7 +789,8 @@ fun HomeScreen(
         }
 
         // 3. Signature 3-Card Bento Showcase: Deportes Destacados | TV en Vivo (EN VIVO) | Últimos Estrenos
-        if ((studioConfig?.showSportsRail ?: true) || (studioConfig?.showLiveTvRail ?: true)) {
+        val showBentoShowcase = (studioConfig?.showSportsRail != false) || (studioConfig?.showLiveTvRail != false)
+        if (showBentoShowcase) {
             item {
                 VexoraBottomBentoShowcase(
                     channels = activeChannels,
@@ -1867,374 +1879,282 @@ private fun HomeOfficialUpdateButtonCard(
 ) {
     val isChecking = updateState is AppUpdateUiState.Checking
     val isAvailable = updateState is AppUpdateUiState.UpdateAvailable
+    val isDownloading = downloadState is AppUpdateDownloadState.Downloading
     val isDownloaded = downloadState is AppUpdateDownloadState.Downloaded
+    val expanded = isAvailable || isDownloading || isDownloaded
     val accentColor = when {
-        isDownloaded -> Color(0xFF22C55E)
+        isDownloaded -> com.example.ui.theme.StudioSignalGreen
         isAvailable -> VexoraAmber
-        else -> Color(0xFF2979FF)
+        else -> VexoraElectricBlue
     }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(220))
             .testTag("home_official_update_card"),
         shape = RoundedCornerShape(16.dp),
-        color = ObsidianSurfaceElevated,
+        color = ObsidianSurfaceElevated.copy(alpha = 0.94f),
         border = BorderStroke(
-            width = 1.15.dp,
-            brush = Brush.horizontalGradient(listOf(VexoraViolet, accentColor, VexoraCyan))
+            width = if (expanded) 1.25.dp else 1.dp,
+            brush = Brush.horizontalGradient(
+                if (expanded) listOf(VexoraViolet, accentColor, VexoraCyan)
+                else listOf(DividerSubtle, VexoraCyan.copy(alpha = 0.45f), VexoraViolet.copy(alpha = 0.45f))
+            )
         )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            VexoraViolet.copy(alpha = 0.16f),
-                            ObsidianSurfaceElevated,
-                            accentColor.copy(alpha = 0.14f)
+        if (!expanded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                ObsidianSurfaceElevated,
+                                VexoraViolet.copy(alpha = 0.08f)
+                            )
                         )
                     )
-                )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+                    .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = when {
-                        isDownloaded -> Icons.Filled.DownloadDone
-                        isAvailable -> Icons.Filled.NotificationsActive
-                        else -> Icons.Filled.SystemUpdate
-                    },
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(22.dp)
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = VexoraCyan.copy(alpha = 0.14f),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.SystemUpdate,
+                            contentDescription = null,
+                            tint = VexoraCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
-                            isDownloaded -> "Vexora TV v${downloadState.versionName} lista"
-                            downloadState is AppUpdateDownloadState.Downloading -> {
-                                val pct = downloadState.progressFraction?.let { " ${(it * 100).toInt()}%" }.orEmpty()
-                                "Descargando v${downloadState.versionName}$pct"
-                            }
-                            isAvailable -> "Actualización v${updateState.info.remoteVersionName} disponible"
-                            updateState is AppUpdateUiState.UpToDate -> "Vexora TV al día (v${updateState.info.localVersionName})"
-                            isChecking -> "Consultando servidor oficial…"
-                            else -> "Centro Oficial de Actualizaciones"
+                            updateState is AppUpdateUiState.UpToDate -> "Al día • v${updateState.info.localVersionName}"
+                            isChecking -> "Consultando servidor…"
+                            else -> "Actualizaciones oficiales"
                         },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = when {
-                            isAvailable -> updateState.info.changelog
-                            else -> "Verifica novedades, integridad SHA-256 y versión oficial"
-                        },
+                        text = "Verificación SHA-256",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-
-            if (downloadState is AppUpdateDownloadState.Downloading) {
-                val frac = downloadState.progressFraction
-                if (frac != null) {
-                    LinearProgressIndicator(
-                        progress = { frac },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(999.dp)),
-                        color = VexoraCyan,
-                        trackColor = ObsidianSurface
+                val canDownloadCurrentApk = updateState is AppUpdateUiState.UpToDate && (
+                    updateState.info.apkDownloadUrl.isNotBlank() ||
+                        updateState.info.fallbackApkDownloadUrl.isNotBlank() ||
+                        updateState.info.rawRepoApkDownloadUrl.isNotBlank()
                     )
-                } else {
-                    LinearProgressIndicator(
+                if (canDownloadCurrentApk && !isChecking) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = VexoraCyan.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.55f)),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(999.dp)),
-                        color = VexoraCyan,
-                        trackColor = ObsidianSurface
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    enabled = !isChecking && downloadState !is AppUpdateDownloadState.Downloading,
-                    onClick = {
-                        when {
-                            isDownloaded -> onDownloadClick()
-                            isAvailable -> onOpenUpdates()
-                            else -> onCheckForUpdates()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onDownloadClick)
+                            .testTag("home_download_current_apk_button")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Download,
+                                contentDescription = "Descargar APK oficial",
+                                tint = VexoraCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                    }
+                }
+                Button(
+                    enabled = !isChecking,
+                    onClick = onCheckForUpdates,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = VexoraElectricBlue,
+                        contentColor = Color.White
+                    ),
                     shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .minimumInteractiveComponentSize()
                         .testTag("home_official_update_button")
                 ) {
                     if (isChecking) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(14.dp),
                             strokeWidth = 2.dp,
                             color = Color.White
                         )
-                        Spacer(Modifier.width(6.dp))
                     } else {
+                        Text(
+                            text = "ACTUALIZAR VEXORA TV",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.2.sp
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                VexoraViolet.copy(alpha = 0.18f),
+                                ObsidianSurfaceElevated,
+                                accentColor.copy(alpha = 0.16f)
+                            )
+                        )
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = accentColor.copy(alpha = 0.16f),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = when {
+                                    isDownloaded -> Icons.Filled.DownloadDone
+                                    else -> Icons.Filled.NotificationsActive
+                                },
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when {
+                                isDownloaded -> "Vexora TV v${downloadState.versionName} lista para instalar"
+                                isDownloading -> {
+                                    val pct = downloadState.progressFraction?.let { " ${(it * 100).toInt()}%" }.orEmpty()
+                                    "Descargando v${downloadState.versionName}$pct"
+                                }
+                                isAvailable -> "Nueva versión v${updateState.info.remoteVersionName} disponible"
+                                else -> "ACTUALIZAR VEXORA TV"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                isAvailable -> updateState.info.changelog.ifBlank { "Mejoras de rendimiento y estabilidad oficial." }
+                                else -> "Verificando integridad y firma oficial SHA-256"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (isDownloading) {
+                    val frac = downloadState.progressFraction
+                    if (frac != null) {
+                        LinearProgressIndicator(
+                            progress = { frac },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = VexoraCyan,
+                            trackColor = ObsidianSurface
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = VexoraCyan,
+                            trackColor = ObsidianSurface
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        enabled = !isDownloading,
+                        onClick = {
+                            when {
+                                isDownloaded -> onDownloadClick()
+                                isAvailable -> onDownloadClick()
+                                else -> onOpenUpdates()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("home_official_update_button")
+                    ) {
                         Icon(
                             imageVector = if (isDownloaded) Icons.Filled.DownloadDone else Icons.Filled.SystemUpdate,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = if (isAvailable) ObsidianBg else Color.White,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        text = when {
-                            isDownloaded -> "INSTALAR AHORA"
-                            isAvailable -> "ACTUALIZAR VEXORA TV"
-                            else -> "ACTUALIZAR VEXORA TV"
-                        },
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeUpdateAlertBanner(
-    info: AppUpdateCheckResult,
-    downloadState: AppUpdateDownloadState,
-    onClick: () -> Unit,
-    onDownloadClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(
-                onClick = if (downloadState is AppUpdateDownloadState.Downloaded) {
-                    onDownloadClick
-                } else {
-                    onClick
-                }
-            )
-            .testTag("home_update_banner"),
-        shape = RoundedCornerShape(18.dp),
-        color = ObsidianSurfaceElevated,
-        border = BorderStroke(
-            width = 1.2.dp,
-            brush = Brush.horizontalGradient(
-                listOf(VexoraCyan, VexoraAmber, VexoraViolet)
-            )
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            VexoraCyan.copy(alpha = 0.18f),
-                            ObsidianSurfaceElevated,
-                            VexoraAmber.copy(alpha = 0.14f)
-                        )
-                    )
-                )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (downloadState is AppUpdateDownloadState.Downloaded) {
-                        Color(0xFF22C55E).copy(alpha = 0.2f)
-                    } else {
-                        VexoraCyan.copy(alpha = 0.2f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (downloadState is AppUpdateDownloadState.Downloaded) {
-                            Color(0xFF22C55E).copy(alpha = 0.65f)
-                        } else {
-                            VexoraCyan.copy(alpha = 0.6f)
-                        }
-                    ),
-                    modifier = Modifier.size(42.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (downloadState is AppUpdateDownloadState.Downloaded) {
-                                Icons.Filled.DownloadDone
-                            } else {
-                                Icons.Filled.NotificationsActive
-                            },
-                            contentDescription = null,
-                            tint = if (downloadState is AppUpdateDownloadState.Downloaded) {
-                                Color(0xFF86EFAC)
-                            } else {
-                                VexoraCyan
-                            },
-                            modifier = Modifier.size(21.dp)
+                        Text(
+                            text = if (isDownloaded) "INSTALAR AHORA" else "ACTUALIZAR VEXORA TV",
+                            color = if (isAvailable) ObsidianBg else Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = when (downloadState) {
-                            is AppUpdateDownloadState.Downloading ->
-                                "Descargando Vexora TV v${info.remoteVersionName}"
-                            is AppUpdateDownloadState.Downloaded ->
-                                "Vexora TV v${downloadState.versionName} lista para instalar"
-                            else -> "Nueva actualización en Vexora TV"
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = when (downloadState) {
-                            is AppUpdateDownloadState.Downloading -> {
-                                val pct = downloadState.progressFraction?.let { "${(it * 100).toInt()}%" } ?: "..."
-                                "Descarga directa para instalar • $pct"
-                            }
-                            is AppUpdateDownloadState.Downloaded ->
-                                "Toca Instalar para iniciar actualización automática"
-                            is AppUpdateDownloadState.Error ->
-                                downloadState.message
-                            else ->
-                                "¡Actualización ya! v${info.remoteVersionName} (${info.releaseSizeLabel})"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (downloadState is AppUpdateDownloadState.Downloaded) {
-                            Color(0xFF86EFAC)
-                        } else {
-                            VexoraAmber
-                        },
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                when (downloadState) {
-                    is AppUpdateDownloadState.Downloading -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.5.dp,
-                            color = VexoraCyan
-                        )
-                    }
-                    is AppUpdateDownloadState.Downloaded -> {
-                        Surface(
+                    if (isAvailable) {
+                        OutlinedButton(
+                            onClick = onOpenUpdates,
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF22C55E),
+                            border = BorderStroke(1.dp, DividerSubtle),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(onClick = onDownloadClick)
                                 .minimumInteractiveComponentSize()
-                                .testTag("home_update_install_button")
+                                .testTag("home_update_details_button")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DownloadDone,
-                                    contentDescription = "Instalar actualización automáticamente",
-                                    tint = ObsidianBg,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Instalar",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = ObsidianBg
-                                )
-                            }
+                            Text(
+                                text = "Detalles",
+                                color = TextPrimary,
+                                maxLines = 1
+                            )
                         }
                     }
-                    else -> {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = VexoraCyan,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(onClick = onDownloadClick)
-                                .minimumInteractiveComponentSize()
-                                .testTag("home_update_download_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Download,
-                                    contentDescription = "Actualizar e instalar automáticamente dentro de la app",
-                                    tint = ObsidianBg,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Actualizar",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = ObsidianBg
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (downloadState is AppUpdateDownloadState.Downloading) {
-                val frac = downloadState.progressFraction
-                if (frac != null) {
-                    LinearProgressIndicator(
-                        progress = { frac.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape),
-                        color = VexoraCyan,
-                        trackColor = ObsidianBg.copy(alpha = 0.6f)
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape),
-                        color = VexoraCyan,
-                        trackColor = ObsidianBg.copy(alpha = 0.6f)
-                    )
                 }
             }
         }
@@ -2384,7 +2304,7 @@ private fun SectionHeader(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(
-                        Brush.horizontalGradient(listOf(VexoraViolet, Color(0xFF4F46E5)))
+                        Brush.horizontalGradient(listOf(VexoraViolet, VexoraElectricBlue))
                     )
                     .clickable(onClick = onActionClick)
                     .minimumInteractiveComponentSize()

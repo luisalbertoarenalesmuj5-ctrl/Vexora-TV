@@ -107,6 +107,7 @@ import com.example.model.TvChannel
 import com.example.model.TvSeries
 import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.LocalChristmasMode
+import com.example.ui.theme.LocalStudioThemePreset
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceBright
@@ -116,6 +117,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VexoraAmber
 import com.example.ui.theme.VexoraCyan
+import com.example.ui.theme.VexoraElectricBlue
 import com.example.ui.theme.VexoraLiveRed
 import com.example.ui.theme.VexoraViolet
 import com.example.util.DeviceAnalysisReport
@@ -196,8 +198,8 @@ fun VexoraTopBar(
                 if (openDrawerAction != null) {
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xFF100E24).copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.65f)),
+                        color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.58f)),
                         modifier = Modifier.tvFocusHighlight(shape = CircleShape)
                     ) {
                         IconButton(
@@ -220,14 +222,14 @@ fun VexoraTopBar(
                 // Glowing Search Pill (matching Vexora TV dashboard reference)
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFF0E0C22).copy(alpha = 0.92f),
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
                     border = BorderStroke(
                         1.15.dp,
                         Brush.horizontalGradient(
                             if (isChristmas) {
                                 listOf(VexoraLiveRed, VexoraAmber, VexoraCyan)
                             } else {
-                                listOf(VexoraViolet, VexoraCyan)
+                                listOf(VexoraViolet, VexoraElectricBlue, VexoraCyan)
                             }
                         )
                     ),
@@ -296,7 +298,7 @@ fun VexoraTopBar(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = if (selectedCountry == CountryRegion.ALL) {
-                            Color(0xFF100E24).copy(alpha = 0.92f)
+                            ObsidianSurfaceElevated.copy(alpha = 0.92f)
                         } else {
                             VexoraCyan.copy(alpha = 0.18f)
                         },
@@ -334,8 +336,8 @@ fun VexoraTopBar(
                 if (onSettingsClick != null) {
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xFF100E24).copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.45f)),
+                        color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.48f)),
                         modifier = Modifier.tvFocusHighlight(shape = CircleShape)
                     ) {
                         IconButton(
@@ -355,8 +357,8 @@ fun VexoraTopBar(
 
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFF100E24).copy(alpha = 0.95f),
-                    border = BorderStroke(1.2.dp, VexoraCyan.copy(alpha = 0.65f)),
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.95f),
+                    border = BorderStroke(1.25.dp, VexoraCyan.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .size(48.dp)
                         .tvFocusHighlight(shape = CircleShape)
@@ -493,6 +495,7 @@ private fun DeviceFormFactorBadgePill(
         color = accentColor.copy(alpha = 0.14f),
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .tvFocusHighlight(shape = RoundedCornerShape(6.dp), focusColor = accentColor, focusedScale = 1.05f)
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
@@ -936,16 +939,18 @@ fun ChannelCard(
         targetValue = if (isFavorite) VexoraLiveRed else TextSecondary,
         label = "fav_tint"
     )
-    val cardBorderBrush = remember {
+    val isChristmas = LocalChristmasMode.current
+    val activePreset = LocalStudioThemePreset.current
+    val cardBorderBrush = remember(isChristmas, activePreset) {
         Brush.linearGradient(
             colors = listOf(
-                VexoraCyan.copy(alpha = 0.46f),
+                VexoraCyan.copy(alpha = 0.48f),
                 DividerSubtle,
-                VexoraAmber.copy(alpha = 0.34f)
+                VexoraViolet.copy(alpha = 0.34f)
             )
         )
     }
-    val cardBgBrush = remember {
+    val cardBgBrush = remember(isChristmas, activePreset) {
         Brush.horizontalGradient(
             colors = listOf(
                 ObsidianSurfaceElevated,

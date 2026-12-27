@@ -218,3 +218,81 @@ object StudioValidators {
         return diffs
     }
 }
+
+object StudioPromptGenerator {
+    fun suggestNextVersionName(currentVersionName: String): String {
+        val parts = currentVersionName.trim().removePrefix("v").removePrefix("V")
+            .split('.')
+            .map { it.filter(Char::isDigit).toIntOrNull() }
+        return when {
+            parts.size >= 3 && parts[0] != null && parts[1] != null && parts[2] != null ->
+                "${parts[0]}.${parts[1]}.${parts[2]!! + 1}"
+            parts.size == 2 && parts[0] != null && parts[1] != null ->
+                "${parts[0]}.${parts[1]!! + 1}.0"
+            parts.size == 1 && parts[0] != null ->
+                "${parts[0]}.1.0"
+            else -> "2.1.1"
+        }
+    }
+
+    fun buildUpdateBuildPrompt(
+        currentVersionName: String,
+        currentVersionCode: Int,
+        config: CloudStudioConfig?,
+        diagnostics: List<StudioDiagnosticEvent>,
+        repairs: List<CloudStudioAiRepair>,
+        customChangesNote: String
+    ): String {
+        val nextVersionName = suggestNextVersionName(currentVersionName)
+        val nextVersionCode = currentVersionCode + 1
+        val sb = StringBuilder()
+        sb.appendLine("Actualiza VEXORA TV de v$currentVersionName (Comp. $currentVersionCode) a v$nextVersionName (Comp. $nextVersionCode) y genera el nuevo APK firmado con su SHA-256.")
+        sb.appendLine()
+
+        val trimmedCustom = customChangesNote.trim()
+        if (trimmedCustom.isNotEmpty()) {
+            sb.appendLine("Cambios solicitados:")
+            sb.appendLine("- $trimmedCustom")
+            sb.appendLine()
+        }
+
+        if (config != null) {
+            val presetLabel = StudioThemePreset.fromId(config.themePresetId).labelEs
+            sb.appendLine("Configuración actual de VEXORA TV STUDIO:")
+            sb.appendLine("- Tema: $presetLabel (${config.themePresetId})")
+            sb.appendLine("- Título Hero: ${config.heroTitle}")
+            sb.appendLine("- Carriles activos: Películas=${if (config.showMoviesRail) "Sí" else "No"}, Series=${if (config.showSeriesRail) "Sí" else "No"}, Deportes=${if (config.showSportsRail) "Sí" else "No"}, TV=${if (config.showLiveTvRail) "Sí" else "No"}")
+            if (config.maintenanceNoticeEnabled && config.maintenanceNoticeText.isNotBlank()) {
+                sb.appendLine("- Aviso de mantenimiento activo: ${config.maintenanceNoticeText}")
+            }
+            sb.appendLine()
+        }
+
+        val approvedOrPending = repairs.filter {
+            it.status.equals("APPROVED", ignoreCase = true) || it.status.equals("PENDING", ignoreCase = true)
+        }.take(5)
+        if (approvedOrPending.isNotEmpty()) {
+            sb.appendLine("Reparaciones IA registradas:")
+            approvedOrPending.forEach { repair ->
+                sb.appendLine("- [${repair.status}] ${repair.issueSummary.ifBlank { repair.diagnosis.take(90) }}")
+            }
+            sb.appendLine()
+        }
+
+        val recentErrors = diagnostics.take(5)
+        if (recentErrors.isNotEmpty()) {
+            sb.appendLine("Errores recientes detectados en la app:")
+            recentErrors.forEach { ev ->
+                sb.appendLine("- [${ev.category.name}/${ev.severity.name}] ${ev.source}: ${ev.message.take(140)}")
+            }
+            sb.appendLine()
+        }
+
+        sb.appendLine("Pasos requeridos:")
+        sb.appendLine("1. Aplica las correcciones y mejoras sin eliminar funciones existentes.")
+        sb.appendLine("2. Sube versionName a \"$nextVersionName\" y versionCode a $nextVersionCode en app/build.gradle.kts.")
+        sb.appendLine("3. Ejecuta las pruebas unitarias y compila el APK debug firmado.")
+        sb.append("4. Guarda el APK en apk-distribution/app-debug.apk con su SHA-256 actualizado.")
+        return sb.toString().trim()
+    }
+}

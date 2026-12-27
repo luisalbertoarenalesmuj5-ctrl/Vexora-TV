@@ -1,5 +1,11 @@
 package com.example.ui.studio
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,12 +19,16 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Publish
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,12 +48,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.studio.CloudAppRelease
+import com.example.studio.CloudStudioAiRepair
+import com.example.studio.CloudStudioConfig
+import com.example.studio.StudioDiagnosticEvent
+import com.example.studio.StudioPromptGenerator
 import com.example.studio.StudioValidators
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -62,6 +78,9 @@ data class ReleasePublishDraft(
 
 fun LazyListScope.studioReleasesItems(
     releases: List<CloudAppRelease>,
+    studioConfig: CloudStudioConfig? = null,
+    diagnosticEvents: List<StudioDiagnosticEvent> = emptyList(),
+    aiRepairs: List<CloudStudioAiRepair> = emptyList(),
     onOpenPublishDialog: () -> Unit,
     onDeleteRelease: (String) -> Unit
 ) {
@@ -112,6 +131,14 @@ fun LazyListScope.studioReleasesItems(
         }
     }
 
+    item {
+        StudioUpdatePromptGeneratorCard(
+            studioConfig = studioConfig,
+            diagnosticEvents = diagnosticEvents,
+            aiRepairs = aiRepairs
+        )
+    }
+
     if (releases.size >= 2) {
         item {
             val newest = releases[0]
@@ -120,7 +147,7 @@ fun LazyListScope.studioReleasesItems(
             StudioGlassCard(accent = StudioPalette.StudioPurple) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Filled.CompareArrows, contentDescription = null, tint = StudioPalette.StudioPurple, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, tint = StudioPalette.StudioPurple, modifier = Modifier.size(18.dp))
                         Text(
                             text = "Comparación: v${previous.versionName} → v${newest.versionName}",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -389,4 +416,159 @@ fun PublishReleaseDialog(
             }
         }
     )
+}
+
+@Composable
+private fun StudioUpdatePromptGeneratorCard(
+    studioConfig: CloudStudioConfig?,
+    diagnosticEvents: List<StudioDiagnosticEvent>,
+    aiRepairs: List<CloudStudioAiRepair>
+) {
+    val context = LocalContext.current
+    var customNote by remember { mutableStateOf("") }
+    var generatedPrompt by remember { mutableStateOf<String?>(null) }
+
+    StudioGlassCard(accent = StudioPalette.ElectricCyan) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = StudioPalette.ElectricCyan
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Generador de Prompt de Actualización",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = StudioPalette.TextMain
+                    )
+                    Text(
+                        text = "Crea un prompt listo para pegar con tus cambios, errores (${diagnosticEvents.size}) y siguiente versión APK.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StudioPalette.TextMuted
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = customNote,
+                onValueChange = { customNote = it },
+                label = { Text("¿Qué arreglo o mejora quieres agregar?") },
+                placeholder = { Text("Ej: mejorar señal de deportes y subir nueva APK") },
+                maxLines = 3,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("studio_prompt_custom_note_input")
+            )
+
+            Button(
+                onClick = {
+                    val prompt = StudioPromptGenerator.buildUpdateBuildPrompt(
+                        currentVersionName = BuildConfig.VERSION_NAME,
+                        currentVersionCode = BuildConfig.VERSION_CODE,
+                        config = studioConfig,
+                        diagnostics = diagnosticEvents,
+                        repairs = aiRepairs,
+                        customChangesNote = customNote
+                    )
+                    generatedPrompt = prompt
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = StudioPalette.StudioPurple),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("studio_generate_prompt_button")
+            ) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "GENERAR PROMPT PARA APK",
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            val promptText = generatedPrompt
+            if (!promptText.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = StudioPalette.BgObsidian,
+                    border = BorderStroke(1.dp, StudioPalette.ElectricCyan.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = promptText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = StudioPalette.TextMain,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cb?.setPrimaryClip(ClipData.newPlainText("Vexora Update Prompt", promptText))
+                            Toast.makeText(context, "Prompt copiado ✓ Pégalo en AI Studio", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = StudioPalette.ElectricCyan),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("studio_copy_prompt_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            tint = StudioPalette.BgObsidian,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Copiar Prompt", color = StudioPalette.BgObsidian, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Prompt de actualización Vexora TV")
+                                putExtra(Intent.EXTRA_TEXT, promptText)
+                            }
+                            runCatching {
+                                context.startActivity(Intent.createChooser(sendIntent, "Compartir prompt"))
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, StudioPalette.ElectricCyan.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("studio_share_prompt_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = "Compartir prompt",
+                            tint = StudioPalette.ElectricCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Enviar", color = StudioPalette.ElectricCyan, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
 }

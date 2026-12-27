@@ -1,39 +1,46 @@
 package com.example.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.example.studio.StudioThemePreset
 
 val LocalChristmasMode = staticCompositionLocalOf { false }
+val LocalStudioThemePreset = staticCompositionLocalOf { StudioThemePreset.OBSIDIAN_PRO }
 
-private val VexoraDarkColorScheme = darkColorScheme(
-    primary = DefaultVexoraCyan,
-    onPrimary = Color(0xFF001F26),
-    primaryContainer = DefaultVexoraCyanContainer,
-    onPrimaryContainer = DefaultVexoraCyan,
-    secondary = DefaultVexoraViolet,
-    onSecondary = Color.White,
-    secondaryContainer = DefaultVexoraVioletContainer,
-    onSecondaryContainer = Color(0xFFD6C8FF),
-    tertiary = DefaultVexoraAmber,
-    onTertiary = Color(0xFF1F1600),
-    background = DefaultObsidianBg,
-    onBackground = DefaultTextPrimary,
-    surface = DefaultObsidianSurface,
-    onSurface = DefaultTextPrimary,
-    surfaceVariant = DefaultObsidianSurfaceElevated,
-    onSurfaceVariant = DefaultTextSecondary,
-    surfaceContainerLow = DefaultObsidianSurface,
-    surfaceContainer = DefaultObsidianSurfaceElevated,
-    surfaceContainerHigh = DefaultObsidianSurfaceBright,
-    outline = DefaultDividerSubtle,
-    error = DefaultVexoraLiveRed,
-    onError = Color.White
-)
+private fun buildPresetColorScheme(preset: StudioThemePreset): ColorScheme {
+    val p = paletteForPreset(preset)
+    return darkColorScheme(
+        primary = p.primary,
+        onPrimary = Color(0xFF021018),
+        primaryContainer = p.primaryContainer,
+        onPrimaryContainer = p.primary,
+        secondary = p.secondary,
+        onSecondary = Color.White,
+        secondaryContainer = p.secondaryContainer,
+        onSecondaryContainer = Color(0xFFE9DFFF),
+        tertiary = DefaultVexoraAmber,
+        onTertiary = Color(0xFF1F1600),
+        background = p.bg,
+        onBackground = DefaultTextPrimary,
+        surface = p.surface,
+        onSurface = DefaultTextPrimary,
+        surfaceVariant = p.surfaceElevated,
+        onSurfaceVariant = DefaultTextSecondary,
+        surfaceContainerLow = p.surface,
+        surfaceContainer = p.surfaceElevated,
+        surfaceContainerHigh = p.surfaceBright,
+        outline = p.divider,
+        error = DefaultVexoraLiveRed,
+        onError = Color.White
+    )
+}
 
 private val VexoraChristmasColorScheme = darkColorScheme(
     primary = ChristmasGold,
@@ -63,13 +70,20 @@ private val VexoraChristmasColorScheme = darkColorScheme(
 @Composable
 fun VexoraTvTheme(
     christmasMode: Boolean = false,
+    studioPreset: StudioThemePreset = VexoraThemeState.studioPreset,
     content: @Composable () -> Unit
 ) {
     SideEffect {
         VexoraThemeState.christmasMode = christmasMode
+        VexoraThemeState.studioPreset = studioPreset
     }
-    val scheme = if (christmasMode) VexoraChristmasColorScheme else VexoraDarkColorScheme
-    CompositionLocalProvider(LocalChristmasMode provides christmasMode) {
+    val scheme = remember(christmasMode, studioPreset) {
+        if (christmasMode) VexoraChristmasColorScheme else buildPresetColorScheme(studioPreset)
+    }
+    CompositionLocalProvider(
+        LocalChristmasMode provides christmasMode,
+        LocalStudioThemePreset provides studioPreset
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = VexoraTypography,
