@@ -13,8 +13,12 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.example.studio.DiagnosticCategory
+import com.example.studio.DiagnosticSeverity
+import com.example.studio.StudioDiagnosticsLog
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -29,24 +33,111 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-internal fun ensureFirebaseInitialized(context: Context): Boolean = runCatching {
+@Volatile
+internal var lastFirebaseInitError: String? = null
+    private set
+
+internal fun ensureFirebaseInitialized(context: Context): Boolean {
     val appCtx = context.applicationContext ?: context
-    if (FirebaseApp.getApps(appCtx).isEmpty()) {
-        FirebaseApp.initializeApp(appCtx) != null
-    } else {
-        true
+    return try {
+        if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
+            lastFirebaseInitError = null
+            return true
+        }
+        val primaryApp = runCatching { FirebaseApp.initializeApp(appCtx) }
+            .onFailure { Log.w("Auth", "Primary FirebaseApp.initializeApp failed: ${it.message}") }
+            .getOrNull()
+        if (primaryApp != null || FirebaseApp.getApps(appCtx).isNotEmpty()) {
+            lastFirebaseInitError = null
+            return true
+        }
+        val options = runCatching { FirebaseOptions.fromResource(appCtx) }
+            .onFailure { Log.w("Auth", "FirebaseOptions.fromResource failed: ${it.message}") }
+            .getOrNull()
+        if (options != null) {
+            val fallbackApp = runCatching { FirebaseApp.initializeApp(appCtx, options) }
+                .onFailure { Log.w("Auth", "Fallback FirebaseApp.initializeApp(options) failed: ${it.message}") }
+                .getOrNull()
+            if (fallbackApp != null || FirebaseApp.getApps(appCtx).isNotEmpty()) {
+                lastFirebaseInitError = null
+                return true
+            }
+        }
+        val missing = buildList {
+            if (!hasNonBlankStringResource(appCtx, "google_app_id")) add("google_app_id")
+            if (!hasNonBlankStringResource(appCtx, "google_api_key")) add("google_api_key")
+            if (!hasNonBlankStringResource(appCtx, "project_id")) add("project_id")
+        }
+        val reason = if (missing.isNotEmpty()) {
+            "Faltan recursos Firebase: ${missing.joinToString(", ")}"
+        } else {
+            "FirebaseApp no pudo inicializarse"
+        }
+        lastFirebaseInitError = reason
+        Log.e("Auth", reason)
+        StudioDiagnosticsLog.record(
+            category = DiagnosticCategory.SECURITY,
+            severity = DiagnosticSeverity.ERROR,
+            source = "AuthInit",
+            message = reason
+        )
+        false
+    } catch (err: Throwable) {
+        val reason = err.localizedMessage?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+        lastFirebaseInitError = reason
+        Log.e("Auth", "Firebase initialization exception: $reason", err)
+        StudioDiagnosticsLog.record(
+            category = DiagnosticCategory.SECURITY,
+            severity = DiagnosticSeverity.ERROR,
+            source = "AuthInit",
+            message = reason
+        )
+        false
     }
-}.onFailure { err ->
-    Log.w("Auth", "Firebase initialization unavailable: ${err.message}")
-}.getOrDefault(false)
+}
 
 internal fun safeFirebaseAuth(context: Context? = null): FirebaseAuth? {
-    if (context != null) {
-        ensureFirebaseInitialized(context)
+    val appCtx = context?.applicationContext ?: context
+    if (appCtx != null) {
+        ensureFirebaseInitialized(appCtx)
     }
-    return runCatching { Firebase.auth }.onFailure { err ->
-        Log.w("Auth", "FirebaseAuth unavailable: ${err.message}")
-    }.getOrNull()
+    var failure: Throwable? = null
+    val app = appCtx?.let { ctx ->
+        runCatching { FirebaseApp.getApps(ctx).firstOrNull() }.getOrNull()
+    }
+    val candidates = listOf<() -> FirebaseAuth>(
+        { if (app != null) FirebaseAuth.getInstance(app) else FirebaseAuth.getInstance() },
+        { Firebase.auth },
+        { FirebaseAuth.getInstance() }
+    )
+    for (provider in candidates) {
+        val result = runCatching { provider() }
+        val instance = result.getOrNull()
+        if (instance != null) {
+            lastFirebaseInitError = null
+            return instance
+        }
+        failure = result.exceptionOrNull() ?: failure
+    }
+    val reason = failure?.localizedMessage?.takeIf { it.isNotBlank() }
+        ?: lastFirebaseInitError
+        ?: failure?.javaClass?.simpleName
+        ?: "FirebaseAuth no disponible"
+    lastFirebaseInitError = reason
+    Log.e("Auth", "FirebaseAuth unavailable: $reason", failure)
+    StudioDiagnosticsLog.record(
+        category = DiagnosticCategory.SECURITY,
+        severity = DiagnosticSeverity.ERROR,
+        source = "AuthInit",
+        message = "FirebaseAuth unavailable: $reason"
+    )
+    return null
+}
+
+private fun hasNonBlankStringResource(context: Context, name: String): Boolean {
+    val resId = context.resources.getIdentifier(name, "string", context.packageName)
+    if (resId == 0) return false
+    return runCatching { context.getString(resId) }.getOrNull()?.isNotBlank() == true
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -128,7 +219,13 @@ fun onGoogleSignInClicked(
 ) {
     val auth = safeFirebaseAuth(context)
     if (auth == null) {
-        onAuthError("Servicio de cuenta no disponible en este momento. Usa «Entrar gratis sin cuenta».")
+        val detail = lastFirebaseInitError?.take(120)
+        val msg = if (!detail.isNullOrBlank()) {
+            "Servicio de cuenta no disponible ($detail). Usa «Entrar gratis sin cuenta»."
+        } else {
+            "Servicio de cuenta no disponible en este momento. Usa «Entrar gratis sin cuenta»."
+        }
+        onAuthError(msg)
         return
     }
     val cm = credentialManager
@@ -208,7 +305,7 @@ fun signOut(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                runCatching { Firebase.auth.signOut() }
+                runCatching { safeFirebaseAuth()?.signOut() }
                 onSignOutComplete()
             }
         }

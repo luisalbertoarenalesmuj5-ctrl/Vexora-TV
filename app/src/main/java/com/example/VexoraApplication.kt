@@ -16,6 +16,11 @@ import java.util.concurrent.TimeUnit
 
 class VexoraApplication : Application(), ImageLoaderFactory {
 
+    override fun onCreate() {
+        super.onCreate()
+        com.example.ui.auth.ensureFirebaseInitialized(this)
+    }
+
     private val imageHttpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val imageDispatcher = Dispatcher().apply {
             maxRequests = 8

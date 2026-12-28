@@ -114,24 +114,24 @@ fun AuthScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 28.dp, vertical = 16.dp)
+                    .padding(horizontal = 24.dp, vertical = 10.dp)
                     .widthIn(max = 980.dp)
                     .align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(24.dp)
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        VexoraBrandMark(modifier = Modifier.size(54.dp))
+                        VexoraBrandMark(modifier = Modifier.size(50.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = "VEXORA TV",
@@ -174,12 +174,12 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = "Crea tu cuenta con tu correo Google",
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                             AuthFeatureRow(
@@ -202,7 +202,7 @@ fun AuthScreen(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
                     border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.45f)),
                     modifier = Modifier.weight(0.95f)
@@ -211,9 +211,9 @@ fun AuthScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(20.dp),
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = "Accede a VEXORA TV",
@@ -236,9 +236,9 @@ fun AuthScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(10.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = errorMessage ?: "",
@@ -248,7 +248,9 @@ fun AuthScreen(
                                     )
                                     TextButton(
                                         onClick = onContinueWithoutAccount,
-                                        modifier = Modifier.testTag("error_continue_guest_button")
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("error_continue_guest_button")
                                     ) {
                                         Text(
                                             text = "Entrar ahora sin cuenta →",
