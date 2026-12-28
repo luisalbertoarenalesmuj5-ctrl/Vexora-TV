@@ -13,6 +13,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.example.BuildConfig
 import com.example.studio.DiagnosticCategory
 import com.example.studio.DiagnosticSeverity
 import com.example.studio.StudioDiagnosticsLog
@@ -40,38 +41,64 @@ internal var lastFirebaseInitError: String? = null
 internal fun ensureFirebaseInitialized(context: Context): Boolean {
     val appCtx = context.applicationContext ?: context
     return try {
-        if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
+        if (hasInitializedFirebaseApp(appCtx)) {
             lastFirebaseInitError = null
             return true
         }
-        val primaryApp = runCatching { FirebaseApp.initializeApp(appCtx) }
-            .onFailure { Log.w("Auth", "Primary FirebaseApp.initializeApp failed: ${it.message}") }
-            .getOrNull()
-        if (primaryApp != null || FirebaseApp.getApps(appCtx).isNotEmpty()) {
+
+        val errors = mutableListOf<String>()
+
+        // Strategy 1: Standard FirebaseApp.initializeApp(appCtx)
+        val primaryApp = try {
+            FirebaseApp.initializeApp(appCtx)
+        } catch (e: Throwable) {
+            errors.add("init1:${e.javaClass.simpleName}:${e.message?.take(80)}")
+            Log.w("Auth", "Primary FirebaseApp.initializeApp failed: ${e.message}", e)
+            null
+        }
+        if (primaryApp != null || hasInitializedFirebaseApp(appCtx)) {
             lastFirebaseInitError = null
             return true
         }
-        val options = runCatching { FirebaseOptions.fromResource(appCtx) }
-            .onFailure { Log.w("Auth", "FirebaseOptions.fromResource failed: ${it.message}") }
-            .getOrNull()
-        if (options != null) {
-            val fallbackApp = runCatching { FirebaseApp.initializeApp(appCtx, options) }
-                .onFailure { Log.w("Auth", "Fallback FirebaseApp.initializeApp(options) failed: ${it.message}") }
-                .getOrNull()
-            if (fallbackApp != null || FirebaseApp.getApps(appCtx).isNotEmpty()) {
+
+        // Strategy 2: FirebaseOptions.fromResource(appCtx)
+        val resOptions = try {
+            FirebaseOptions.fromResource(appCtx)
+        } catch (e: Throwable) {
+            errors.add("opt:${e.javaClass.simpleName}:${e.message?.take(80)}")
+            Log.w("Auth", "FirebaseOptions.fromResource failed: ${e.message}", e)
+            null
+        }
+        if (resOptions != null) {
+            val fallbackApp = tryInitWithOptions(appCtx, resOptions, "init2", errors)
+            if (fallbackApp != null || hasInitializedFirebaseApp(appCtx)) {
                 lastFirebaseInitError = null
                 return true
             }
         }
-        val missing = buildList {
-            if (!hasNonBlankStringResource(appCtx, "google_app_id")) add("google_app_id")
-            if (!hasNonBlankStringResource(appCtx, "google_api_key")) add("google_api_key")
-            if (!hasNonBlankStringResource(appCtx, "project_id")) add("project_id")
+
+        // Strategy 3: Build FirebaseOptions directly from string resources (package-safe + R reflection)
+        val manualOptions = buildFirebaseOptionsFromResources(context, appCtx)
+        if (manualOptions != null) {
+            val manualApp = tryInitWithOptions(appCtx, manualOptions, "init3", errors)
+            if (manualApp != null || hasInitializedFirebaseApp(appCtx)) {
+                lastFirebaseInitError = null
+                return true
+            }
         }
-        val reason = if (missing.isNotEmpty()) {
-            "Faltan recursos Firebase: ${missing.joinToString(", ")}"
-        } else {
-            "FirebaseApp no pudo inicializarse"
+
+        val missing = buildList {
+            if (readFirebaseStringResource(context, appCtx, "google_app_id").isNullOrBlank()) add("google_app_id")
+            if (readFirebaseStringResource(context, appCtx, "google_api_key").isNullOrBlank()) add("google_api_key")
+            if (readFirebaseStringResource(context, appCtx, "project_id").isNullOrBlank()) add("project_id")
+        }
+        val reason = when {
+            missing.isNotEmpty() ->
+                "Faltan recursos Firebase (${missing.joinToString(", ")}) en ${appCtx.packageName}. Verifica google-services.json al compilar el APK."
+            errors.isNotEmpty() ->
+                errors.joinToString(" | ")
+            else ->
+                "FirebaseApp devolvió null en ${appCtx.packageName}"
         }
         lastFirebaseInitError = reason
         Log.e("Auth", reason)
@@ -83,7 +110,7 @@ internal fun ensureFirebaseInitialized(context: Context): Boolean {
         )
         false
     } catch (err: Throwable) {
-        val reason = err.localizedMessage?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+        val reason = "${err.javaClass.simpleName}: ${err.localizedMessage?.takeIf { it.isNotBlank() } ?: "error"}"
         lastFirebaseInitError = reason
         Log.e("Auth", "Firebase initialization exception: $reason", err)
         StudioDiagnosticsLog.record(
@@ -96,10 +123,63 @@ internal fun ensureFirebaseInitialized(context: Context): Boolean {
     }
 }
 
+private fun hasInitializedFirebaseApp(appCtx: Context): Boolean =
+    runCatching { FirebaseApp.getApps(appCtx).isNotEmpty() }.getOrDefault(false)
+
+private fun tryInitWithOptions(
+    appCtx: Context,
+    options: FirebaseOptions,
+    tag: String,
+    errors: MutableList<String>
+): FirebaseApp? {
+    return try {
+        FirebaseApp.initializeApp(appCtx, options)
+    } catch (e: IllegalStateException) {
+        if (e.message?.contains("already exists", ignoreCase = true) == true &&
+            hasInitializedFirebaseApp(appCtx)
+        ) {
+            runCatching { FirebaseApp.getInstance() }.getOrNull()
+        } else {
+            errors.add("$tag:${e.javaClass.simpleName}:${e.message?.take(80)}")
+            Log.w("Auth", "$tag FirebaseApp.initializeApp(options) failed: ${e.message}", e)
+            null
+        }
+    } catch (e: Throwable) {
+        errors.add("$tag:${e.javaClass.simpleName}:${e.message?.take(80)}")
+        Log.w("Auth", "$tag FirebaseApp.initializeApp(options) failed: ${e.message}", e)
+        null
+    }
+}
+
+internal fun buildFirebaseOptionsFromResources(context: Context, appCtx: Context = context.applicationContext ?: context): FirebaseOptions? {
+    val appId = readFirebaseStringResource(context, appCtx, "google_app_id")?.takeIf { it.isNotBlank() } ?: return null
+    val apiKey = readFirebaseStringResource(context, appCtx, "google_api_key")?.takeIf { it.isNotBlank() } ?: return null
+    val projectId = readFirebaseStringResource(context, appCtx, "project_id")?.takeIf { it.isNotBlank() }
+    val gcmSenderId = readFirebaseStringResource(context, appCtx, "gcm_defaultSenderId")?.takeIf { it.isNotBlank() }
+    val storageBucket = readFirebaseStringResource(context, appCtx, "google_storage_bucket")?.takeIf { it.isNotBlank() }
+    val databaseUrl = readFirebaseStringResource(context, appCtx, "firebase_database_url")?.takeIf { it.isNotBlank() }
+
+    return FirebaseOptions.Builder()
+        .setApplicationId(appId)
+        .setApiKey(apiKey)
+        .apply {
+            if (projectId != null) setProjectId(projectId)
+            if (gcmSenderId != null) setGcmSenderId(gcmSenderId)
+            if (storageBucket != null) setStorageBucket(storageBucket)
+            if (databaseUrl != null) setDatabaseUrl(databaseUrl)
+        }
+        .build()
+}
+
 internal fun safeFirebaseAuth(context: Context? = null): FirebaseAuth? {
     val appCtx = context?.applicationContext ?: context
-    if (appCtx != null) {
-        ensureFirebaseInitialized(appCtx)
+    if (context != null && appCtx != null) {
+        val initialized = ensureFirebaseInitialized(context)
+        if (!initialized) {
+            // Preserve the exact failure captured by ensureFirebaseInitialized instead of
+            // overwriting it with "Default FirebaseApp is not initialized...".
+            return null
+        }
     }
     var failure: Throwable? = null
     val app = appCtx?.let { ctx ->
@@ -119,9 +199,8 @@ internal fun safeFirebaseAuth(context: Context? = null): FirebaseAuth? {
         }
         failure = result.exceptionOrNull() ?: failure
     }
-    val reason = failure?.localizedMessage?.takeIf { it.isNotBlank() }
+    val reason = failure?.let { "${it.javaClass.simpleName}: ${it.localizedMessage ?: "error"}" }
         ?: lastFirebaseInitError
-        ?: failure?.javaClass?.simpleName
         ?: "FirebaseAuth no disponible"
     lastFirebaseInitError = reason
     Log.e("Auth", "FirebaseAuth unavailable: $reason", failure)
@@ -134,10 +213,38 @@ internal fun safeFirebaseAuth(context: Context? = null): FirebaseAuth? {
     return null
 }
 
-private fun hasNonBlankStringResource(context: Context, name: String): Boolean {
-    val resId = context.resources.getIdentifier(name, "string", context.packageName)
-    if (resId == 0) return false
-    return runCatching { context.getString(resId) }.getOrNull()?.isNotBlank() == true
+private fun readFirebaseStringResource(context: Context, appCtx: Context, name: String): String? {
+    val packages = linkedSetOf(
+        appCtx.packageName,
+        context.packageName,
+        appCtx.applicationInfo?.packageName.orEmpty(),
+        BuildConfig.APPLICATION_ID,
+        "com.example"
+    ).filter { it.isNotBlank() }
+
+    val resourcesList = linkedSetOf(appCtx.resources, context.resources)
+    for (res in resourcesList) {
+        for (pkg in packages) {
+            val resId = runCatching { res.getIdentifier(name, "string", pkg) }.getOrDefault(0)
+            if (resId != 0) {
+                val value = runCatching { res.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+                if (value != null) return value
+            }
+        }
+    }
+
+    // Safe reflection fallback on compiled R.string (handles wrapped Contexts / resource splits)
+    val reflectedId = runCatching {
+        val rStringClass = Class.forName("com.example.R\$string")
+        rStringClass.getField(name).getInt(null)
+    }.getOrDefault(0)
+    if (reflectedId != 0) {
+        for (res in resourcesList) {
+            val value = runCatching { res.getString(reflectedId) }.getOrNull()?.takeIf { it.isNotBlank() }
+            if (value != null) return value
+        }
+    }
+    return null
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -219,7 +326,7 @@ fun onGoogleSignInClicked(
 ) {
     val auth = safeFirebaseAuth(context)
     if (auth == null) {
-        val detail = lastFirebaseInitError?.take(120)
+        val detail = lastFirebaseInitError?.take(220)
         val msg = if (!detail.isNullOrBlank()) {
             "Servicio de cuenta no disponible ($detail). Usa «Entrar gratis sin cuenta»."
         } else {
@@ -312,8 +419,7 @@ fun signOut(
     }
 }
 
-private fun resolveDefaultWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    if (resId == 0) return null
-    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+internal fun resolveDefaultWebClientId(context: Context): String? {
+    val appCtx = context.applicationContext ?: context
+    return readFirebaseStringResource(context, appCtx, "default_web_client_id")
 }

@@ -38,6 +38,15 @@ class AuthInitializationTest {
         assertNotNull("FirebaseAuth must initialize", authViaJava ?: authViaExt)
 
         assertTrue("ensureFirebaseInitialized failed", com.example.ui.auth.ensureFirebaseInitialized(context))
+        val manualOptions = com.example.ui.auth.buildFirebaseOptionsFromResources(context)
+        assertNotNull("buildFirebaseOptionsFromResources returned null", manualOptions)
+        assertTrue("manualOptions applicationId blank", !manualOptions?.applicationId.isNullOrBlank())
+        assertTrue("manualOptions apiKey blank", !manualOptions?.apiKey.isNullOrBlank())
+        assertTrue("manualOptions projectId blank", !manualOptions?.projectId.isNullOrBlank())
+
+        val webClientId = com.example.ui.auth.resolveDefaultWebClientId(context)
+        assertTrue("resolveDefaultWebClientId blank", !webClientId.isNullOrBlank())
+
         val safeAuth = com.example.ui.auth.safeFirebaseAuth(context)
         assertNotNull("safeFirebaseAuth returned null: ${com.example.ui.auth.lastFirebaseInitError}", safeAuth)
         assertTrue(
