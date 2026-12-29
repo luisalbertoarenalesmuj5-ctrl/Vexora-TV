@@ -108,8 +108,9 @@ jobs:
             cp .env.example .env
           fi
           if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
-            mkdir -p "$ANDROID_HOME/licenses"
-            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n" >> "$ANDROID_HOME/licenses/android-sdk-license"
+            mkdir -p "$ANDROID_HOME/licenses" || true
+            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n" >> "$ANDROID_HOME/licenses/android-sdk-license" || true
+            printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" >> "$ANDROID_HOME/licenses/android-sdk-preview-license" || true
             SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
             if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
               set +o pipefail
@@ -119,18 +120,32 @@ jobs:
           fi
           if [ ! -f app/google-services.json ] && [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
             echo "Restoring app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret..."
-            printf "%s" "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json
+            if ! printf "%s" "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json 2>/dev/null; then
+              echo "::warning::GOOGLE_SERVICES_JSON_BASE64 could not be decoded as base64; ignoring secret."
+              rm -f app/google-services.json
+            fi
           fi
           if [ ! -f app/google-services.json ] || ! grep -q '"mobilesdk_app_id"' app/google-services.json; then
-            echo "Error: app/google-services.json is missing or invalid! Commit it to the repo or configure the GOOGLE_SERVICES_JSON_BASE64 secret."
-            exit 1
+            echo "::warning title=Falta app/google-services.json::El APK se compilara sin configuracion Firebase/Google Sign-In. Sube app/google-services.json o configura el secreto GOOGLE_SERVICES_JSON_BASE64."
           fi
           chmod +x gradlew
           mkdir -p apk-distribution
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          BUILD_LOG=$(mktemp)
+          trap 'rm -f "$BUILD_LOG"' EXIT
+          if ! ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee "$BUILD_LOG"; then
+            {
+              echo "### Gradle Build Failed"
+              echo '```text'
+              tail -n 60 "$BUILD_LOG"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          rm -f "$BUILD_LOG"
+          trap - EXIT
           BUILT_APK="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$BUILT_APK" ] || [ ! -s "$BUILT_APK" ]; then
-            echo "Error: Gradle finished without producing $BUILT_APK"
+            echo "::error::Gradle finished without producing $BUILT_APK"
             exit 1
           fi
           cp "$BUILT_APK" apk-distribution/app-debug.apk
@@ -150,18 +165,25 @@ jobs:
 
           unzip -tq "$APK_PATH"
 
+          FIREBASE_STATUS="unknown"
           AAPT2_BIN=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -maxdepth 2 -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$AAPT2_BIN" ] && [ -x "$AAPT2_BIN" ]; then
             RES_FILE=$(mktemp)
             trap 'rm -f "$RES_FILE"' EXIT
             if "$AAPT2_BIN" dump resources "$APK_PATH" > "$RES_FILE" 2>/dev/null; then
+              MISSING_RES=""
               for RES_KEY in google_app_id google_api_key project_id default_web_client_id; do
                 if ! grep -q "string/${RES_KEY}" "$RES_FILE"; then
-                  echo "Error: APK is missing Firebase resource string/${RES_KEY} (google-services.json was not applied)."
-                  exit 1
+                  MISSING_RES="${MISSING_RES} ${RES_KEY}"
                 fi
               done
-              echo "Verified Firebase string resources inside $APK_PATH."
+              if [ -z "$MISSING_RES" ]; then
+                FIREBASE_STATUS="configured"
+                echo "Verified Firebase string resources inside $APK_PATH."
+              else
+                FIREBASE_STATUS="missing:${MISSING_RES# }"
+                echo "::warning title=Firebase no incluido en APK::Faltan recursos:${MISSING_RES}. Sube app/google-services.json o configura GOOGLE_SERVICES_JSON_BASE64."
+              fi
             else
               echo "Warning: aapt2 dump resources returned non-zero; skipping resource scan."
             fi
@@ -185,6 +207,7 @@ jobs:
             echo "apk_sha256=${ACTUAL_SHA256}"
             echo "version_code=${VERSION_CODE}"
             echo "version_name=${VERSION_NAME}"
+            echo "firebase_status=${FIREBASE_STATUS}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release with app-debug.apk
@@ -219,6 +242,7 @@ jobs:
             echo "- **Tamaño APK:** ${APK_SIZE_HUMAN}"
             echo "- **Commit:** \`${SHORT_COMMIT}\`"
             echo "- **SHA-256:** \`${APK_SHA256}\`"
+            echo "- **Firebase / Google Sign-In:** ${{ steps.validate.outputs.firebase_status }}"
           } > "$NOTES_FILE"
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -264,6 +288,7 @@ jobs:
             echo "- **Release Tag:** \`${{ steps.release.outputs.release_tag }}\`"
             echo "- **APK Size:** ${{ steps.validate.outputs.apk_size_human }} (${{ steps.validate.outputs.apk_size_bytes }} bytes)"
             echo "- **SHA-256:** \`${{ steps.validate.outputs.apk_sha256 }}\`"
+            echo "- **Firebase / Google Sign-In:** \`${{ steps.validate.outputs.firebase_status }}\`"
             echo "- **GitHub Release Page:** ${{ steps.release.outputs.release_url }}"
             echo "- **Direct Latest APK Download:** ${{ steps.release.outputs.latest_download_url }}"
           } >> "$GITHUB_STEP_SUMMARY"
