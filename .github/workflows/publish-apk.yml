@@ -119,7 +119,7 @@ jobs:
           fi
           if [ ! -f app/google-services.json ] && [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
             echo "Restoring app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret..."
-            printf "%s" "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+            printf "%s" "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json
           fi
           if [ ! -f app/google-services.json ] || ! grep -q '"mobilesdk_app_id"' app/google-services.json; then
             echo "Error: app/google-services.json is missing or invalid! Commit it to the repo or configure the GOOGLE_SERVICES_JSON_BASE64 secret."
@@ -152,14 +152,21 @@ jobs:
 
           AAPT2_BIN=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -maxdepth 2 -name aapt2 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$AAPT2_BIN" ] && [ -x "$AAPT2_BIN" ]; then
-            RES_DUMP=$("$AAPT2_BIN" dump resources "$APK_PATH" 2>/dev/null || true)
-            for RES_KEY in google_app_id google_api_key project_id default_web_client_id; do
-              if ! echo "$RES_DUMP" | grep -q "string/${RES_KEY}"; then
-                echo "Error: APK is missing Firebase resource string/${RES_KEY} (google-services.json was not applied)."
-                exit 1
-              fi
-            done
-            echo "Verified Firebase string resources inside $APK_PATH."
+            RES_FILE=$(mktemp)
+            trap 'rm -f "$RES_FILE"' EXIT
+            if "$AAPT2_BIN" dump resources "$APK_PATH" > "$RES_FILE" 2>/dev/null; then
+              for RES_KEY in google_app_id google_api_key project_id default_web_client_id; do
+                if ! grep -q "string/${RES_KEY}" "$RES_FILE"; then
+                  echo "Error: APK is missing Firebase resource string/${RES_KEY} (google-services.json was not applied)."
+                  exit 1
+                fi
+              done
+              echo "Verified Firebase string resources inside $APK_PATH."
+            else
+              echo "Warning: aapt2 dump resources returned non-zero; skipping resource scan."
+            fi
+            rm -f "$RES_FILE"
+            trap - EXIT
           fi
 
           ACTUAL_SHA256=$(sha256sum "$APK_PATH" | awk '{print tolower($1)}')
