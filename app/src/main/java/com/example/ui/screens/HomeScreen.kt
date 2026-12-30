@@ -164,6 +164,7 @@ fun HomeScreen(
     onOpenFavorites: () -> Unit = {},
     studioConfig: com.example.studio.CloudStudioConfig? = null,
     onCheckForUpdates: () -> Unit = {},
+    onOpenAdminUpdatePrompt: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isChristmas = LocalChristmasMode.current
@@ -751,6 +752,8 @@ fun HomeScreen(
             HomeOfficialUpdateButtonCard(
                 updateState = updateState,
                 downloadState = uiState.appUpdateDownloadState,
+                isAdmin = uiState.isAdmin,
+                onOpenAdminUpdatePrompt = onOpenAdminUpdatePrompt,
                 onCheckForUpdates = onCheckForUpdates,
                 onOpenUpdates = onOpenUpdates,
                 onDownloadClick = onDownloadUpdate,
@@ -1872,6 +1875,8 @@ fun HomeScreen(
 private fun HomeOfficialUpdateButtonCard(
     updateState: AppUpdateUiState,
     downloadState: AppUpdateDownloadState,
+    isAdmin: Boolean = false,
+    onOpenAdminUpdatePrompt: (() -> Unit)? = null,
     onCheckForUpdates: () -> Unit,
     onOpenUpdates: () -> Unit,
     onDownloadClick: () -> Unit,
@@ -1946,9 +1951,9 @@ private fun HomeOfficialUpdateButtonCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Verificación SHA-256",
+                        text = if (isAdmin) "Admin • Prompt de mejora o APK" else "Verificación SHA-256",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
+                        color = if (isAdmin) VexoraAmber else TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1984,10 +1989,16 @@ private fun HomeOfficialUpdateButtonCard(
                 }
                 Button(
                     enabled = !isChecking,
-                    onClick = onCheckForUpdates,
+                    onClick = {
+                        if (isAdmin && onOpenAdminUpdatePrompt != null) {
+                            onOpenAdminUpdatePrompt()
+                        } else {
+                            onCheckForUpdates()
+                        }
+                    },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = VexoraElectricBlue,
-                        contentColor = Color.White
+                        containerColor = if (isAdmin) VexoraAmber else VexoraElectricBlue,
+                        contentColor = if (isAdmin) ObsidianBg else Color.White
                     ),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -2003,12 +2014,12 @@ private fun HomeOfficialUpdateButtonCard(
                         )
                     } else {
                         Text(
-                            text = "ACTUALIZAR VEXORA TV",
+                            text = if (isAdmin) "ACTUALIZAR • PROMPT" else "ACTUALIZAR VEXORA TV",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.2.sp
                             ),
-                            color = Color.White,
+                            color = if (isAdmin) ObsidianBg else Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2139,7 +2150,29 @@ private fun HomeOfficialUpdateButtonCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (isAvailable) {
+                    if (isAdmin && onOpenAdminUpdatePrompt != null) {
+                        OutlinedButton(
+                            onClick = onOpenAdminUpdatePrompt,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.75f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("home_update_admin_prompt_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AdminPanelSettings,
+                                contentDescription = "Generar prompt de mejora",
+                                tint = VexoraAmber,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Prompt",
+                                color = VexoraAmber,
+                                maxLines = 1
+                            )
+                        }
+                    } else if (isAvailable) {
                         OutlinedButton(
                             onClick = onOpenUpdates,
                             shape = RoundedCornerShape(10.dp),

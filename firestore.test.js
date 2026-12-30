@@ -95,6 +95,31 @@ test("Owner can create and update user profile; ghost fields and cross-user writ
       updatedAt: new Date(Date.now() - 500),
     })
   );
+
+  // Allow owner to repair a legacy profile missing createdAt/userId while keeping ghost fields blocked
+  const LEGACY_UID = "legacy_user_789";
+  const legacyDb = testEnv.authenticatedContext(LEGACY_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(LEGACY_UID).set({
+      email: "legacy@example.com",
+      displayName: "Legacy",
+    });
+  });
+  await assertSucceeds(
+    legacyDb.collection("users").doc(LEGACY_UID).update({
+      userId: LEGACY_UID,
+      email: "legacy@example.com",
+      displayName: "Legacy TV",
+      createdAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    legacyDb.collection("users").doc(LEGACY_UID).update({
+      role: "ADMIN",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
 });
 
 test("Owner can manage favorites, watch history, and M3U playlists; extra id field and cross-user access fail", async () => {

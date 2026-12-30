@@ -241,17 +241,21 @@ object StudioPromptGenerator {
         config: CloudStudioConfig?,
         diagnostics: List<StudioDiagnosticEvent>,
         repairs: List<CloudStudioAiRepair>,
-        customChangesNote: String
+        customChangesNote: String,
+        adminEmail: String? = null
     ): String {
         val nextVersionName = suggestNextVersionName(currentVersionName)
         val nextVersionCode = currentVersionCode + 1
         val sb = StringBuilder()
         sb.appendLine("Actualiza VEXORA TV de v$currentVersionName (Comp. $currentVersionCode) a v$nextVersionName (Comp. $nextVersionCode) y genera el nuevo APK firmado con su SHA-256.")
+        if (!adminEmail.isNullOrBlank()) {
+            sb.appendLine("Reportado por administrador oficial: ${adminEmail.trim()}")
+        }
         sb.appendLine()
 
         val trimmedCustom = customChangesNote.trim()
         if (trimmedCustom.isNotEmpty()) {
-            sb.appendLine("Cambios solicitados:")
+            sb.appendLine("Cambios, arreglos o errores reportados:")
             sb.appendLine("- $trimmedCustom")
             sb.appendLine()
         }

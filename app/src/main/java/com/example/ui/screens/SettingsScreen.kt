@@ -39,6 +39,7 @@ fun SettingsScreen(
     onSyncCatalog: () -> Unit,
     onSelectCountry: (CountryRegion) -> Unit,
     onOpenVoiceChanger: () -> Unit,
+    onOpenAdminUpdatePrompt: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -74,6 +75,7 @@ fun SettingsScreen(
             onSyncCatalog = onSyncCatalog,
             onSelectCountry = onSelectCountry,
             onOpenVoiceChanger = onOpenVoiceChanger,
+            onOpenAdminUpdatePrompt = onOpenAdminUpdatePrompt,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)

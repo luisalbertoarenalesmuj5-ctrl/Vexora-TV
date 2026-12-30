@@ -227,7 +227,10 @@ fun ProfileScreen(
                                     }
                                 }
 
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
                                     Text(
                                         text = if (isGuestMode) "Invitado Vexora TV" else userDisplayName.ifBlank { "Usuario Vexora TV" },
                                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
@@ -235,6 +238,32 @@ fun ProfileScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (uiState.isAdmin) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = VexoraAmber.copy(alpha = 0.18f),
+                                            border = BorderStroke(1.dp, VexoraAmber),
+                                            modifier = Modifier.testTag("profile_admin_header_badge")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.AdminPanelSettings,
+                                                    contentDescription = "Administrador oficial",
+                                                    tint = VexoraAmber,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = "ADMINISTRADOR OFICIAL",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                    color = VexoraAmber
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = if (isGuestMode) "Perfil local en dispositivo" else userEmail.orEmpty(),
                                         style = MaterialTheme.typography.bodyMedium,

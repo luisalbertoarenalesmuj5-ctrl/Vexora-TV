@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Email
@@ -148,6 +149,8 @@ fun Modifier.tvFocusHighlight(
 }
 
 val LocalOpenDrawerAction = staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalIsAdminUser = staticCompositionLocalOf { false }
+val LocalOpenAdminStudioAction = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
 fun VexoraTopBar(
@@ -163,6 +166,8 @@ fun VexoraTopBar(
 ) {
     var showDeviceAnalyzerDialog by remember { mutableStateOf(false) }
     val openDrawerAction = LocalOpenDrawerAction.current
+    val isAdmin = LocalIsAdminUser.current
+    val openAdminStudioAction = LocalOpenAdminStudioAction.current
     val isChristmas = LocalChristmasMode.current
     var clockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -355,45 +360,103 @@ fun VexoraTopBar(
                     }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = ObsidianSurfaceElevated.copy(alpha = 0.95f),
-                    border = BorderStroke(1.25.dp, VexoraCyan.copy(alpha = 0.65f)),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .tvFocusHighlight(shape = CircleShape)
-                        .clip(CircleShape)
-                        .clickable(onClick = onAccountClick)
-                        .testTag("top_account_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (!userPhotoUrl.isNullOrBlank()) {
-                            val context = LocalContext.current
-                            val avatarRequest = remember(userPhotoUrl, context) {
-                                ImageRequest.Builder(context)
-                                    .data(userPhotoUrl)
-                                    .size(128, 128)
-                                    .precision(Precision.INEXACT)
-                                    .bitmapConfig(Bitmap.Config.RGB_565)
-                                    .build()
-                            }
-                            AsyncImage(
-                                model = avatarRequest,
-                                contentDescription = "Cuenta de usuario",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else if (!userEmail.isNullOrBlank()) {
-                            Text(
-                                text = userEmail.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = VexoraCyan
-                            )
-                        } else {
+                if (isAdmin) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = VexoraAmber.copy(alpha = 0.18f),
+                        border = BorderStroke(1.25.dp, VexoraAmber),
+                        modifier = Modifier
+                            .tvFocusHighlight(shape = RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { (openAdminStudioAction ?: onAccountClick).invoke() }
+                            .minimumInteractiveComponentSize()
+                            .testTag("top_admin_badge_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = if (isWideHeader) 10.dp else 8.dp, vertical = 10.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Filled.Person,
-                                contentDescription = "Cuenta de usuario",
-                                tint = VexoraCyan
+                                imageVector = Icons.Filled.AdminPanelSettings,
+                                contentDescription = "Administrador oficial",
+                                tint = VexoraAmber,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            if (isWideHeader) {
+                                Text(
+                                    text = "ADMIN",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = VexoraAmber,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.size(48.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = ObsidianSurfaceElevated.copy(alpha = 0.95f),
+                        border = BorderStroke(
+                            width = if (isAdmin) 1.75.dp else 1.25.dp,
+                            color = if (isAdmin) VexoraAmber else VexoraCyan.copy(alpha = 0.65f)
+                        ),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .tvFocusHighlight(shape = CircleShape)
+                            .clip(CircleShape)
+                            .clickable(onClick = onAccountClick)
+                            .testTag("top_account_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (!userPhotoUrl.isNullOrBlank()) {
+                                val context = LocalContext.current
+                                val avatarRequest = remember(userPhotoUrl, context) {
+                                    ImageRequest.Builder(context)
+                                        .data(userPhotoUrl)
+                                        .size(128, 128)
+                                        .precision(Precision.INEXACT)
+                                        .bitmapConfig(Bitmap.Config.RGB_565)
+                                        .build()
+                                }
+                                AsyncImage(
+                                    model = avatarRequest,
+                                    contentDescription = if (isAdmin) "Cuenta de administrador" else "Cuenta de usuario",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else if (!userEmail.isNullOrBlank()) {
+                                Text(
+                                    text = userEmail.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (isAdmin) VexoraAmber else VexoraCyan
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isAdmin) Icons.Filled.AdminPanelSettings else Icons.Filled.Person,
+                                    contentDescription = if (isAdmin) "Cuenta de administrador" else "Cuenta de usuario",
+                                    tint = if (isAdmin) VexoraAmber else VexoraCyan
+                                )
+                            }
+                        }
+                    }
+                    if (isAdmin) {
+                        Surface(
+                            shape = CircleShape,
+                            color = VexoraAmber,
+                            border = BorderStroke(1.5.dp, ObsidianBg),
+                            modifier = Modifier
+                                .size(18.dp)
+                                .align(Alignment.BottomEnd)
+                                .testTag("top_account_admin_shield_dot")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AdminPanelSettings,
+                                contentDescription = "Insignia de administrador",
+                                tint = ObsidianBg,
+                                modifier = Modifier.padding(2.dp)
                             )
                         }
                     }
@@ -633,6 +696,8 @@ fun AccountProfileDialog(
     favoritesCount: Int,
     historyCount: Int,
     isGuestMode: Boolean = false,
+    isAdmin: Boolean = false,
+    onOpenAdminStudioClick: () -> Unit = {},
     onConnectGoogleClick: () -> Unit = {},
     onOpenSettingsClick: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -648,8 +713,8 @@ fun AccountProfileDialog(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = VexoraCyan.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, VexoraCyan),
+                    color = if (isAdmin) VexoraAmber.copy(alpha = 0.18f) else VexoraCyan.copy(alpha = 0.16f),
+                    border = BorderStroke(1.5.dp, if (isAdmin) VexoraAmber else VexoraCyan),
                     modifier = Modifier.size(46.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -679,12 +744,12 @@ fun AccountProfileDialog(
                             Text(
                                 text = email.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = VexoraCyan
+                                color = if (isAdmin) VexoraAmber else VexoraCyan
                             )
                         }
                     }
                 }
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = if (isGuestMode) {
                             "Modo Invitado"
@@ -696,25 +761,52 @@ fun AccountProfileDialog(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isGuestMode) Icons.Filled.Person else Icons.Filled.CloudDone,
-                            contentDescription = null,
-                            tint = VexoraCyan,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (isGuestMode) {
-                                "Guardado en este dispositivo"
-                            } else {
-                                "Sincronizado con Firebase"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = VexoraCyan
-                        )
+                    if (isAdmin) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = VexoraAmber.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, VexoraAmber),
+                            modifier = Modifier.testTag("account_admin_badge")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AdminPanelSettings,
+                                    contentDescription = "Administrador oficial",
+                                    tint = VexoraAmber,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "ADMINISTRADOR OFICIAL",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = VexoraAmber
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isGuestMode) Icons.Filled.Person else Icons.Filled.CloudDone,
+                                contentDescription = null,
+                                tint = VexoraCyan,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isGuestMode) {
+                                    "Guardado en este dispositivo"
+                                } else {
+                                    "Sincronizado con Firebase"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = VexoraCyan
+                            )
+                        }
                     }
                 }
             }
@@ -758,6 +850,32 @@ fun AccountProfileDialog(
                 ) {
                     AccountStatPill("Favoritos", favoritesCount.toString(), Modifier.weight(1f))
                     AccountStatPill("Historial", historyCount.toString(), Modifier.weight(1f))
+                }
+
+                if (isAdmin) {
+                    Button(
+                        onClick = onOpenAdminStudioClick,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VexoraAmber,
+                            contentColor = ObsidianBg
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("account_open_admin_studio_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AdminPanelSettings,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Abrir VEXORA TV STUDIO",
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 }
 
                 OutlinedButton(

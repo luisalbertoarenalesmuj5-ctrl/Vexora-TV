@@ -130,6 +130,7 @@ fun SettingsSheet(
     onSyncCatalog: () -> Unit,
     onSelectCountry: (CountryRegion) -> Unit,
     onOpenVoiceChanger: () -> Unit,
+    onOpenAdminUpdatePrompt: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -159,6 +160,7 @@ fun SettingsSheet(
                 onDismiss()
             },
             onOpenVoiceChanger = onOpenVoiceChanger,
+            onOpenAdminUpdatePrompt = onOpenAdminUpdatePrompt,
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -185,6 +187,7 @@ fun SettingsPanelContent(
     onSyncCatalog: () -> Unit,
     onSelectCountry: (CountryRegion) -> Unit,
     onOpenVoiceChanger: () -> Unit,
+    onOpenAdminUpdatePrompt: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var selectedContinent by remember(selectedCountry) {
@@ -337,7 +340,8 @@ fun SettingsPanelContent(
                 onCheckForUpdates = onCheckForUpdates,
                 onDownloadUpdate = onDownloadUpdate,
                 onSaveDownloadedApkToUri = onSaveDownloadedApkToUri,
-                onSyncCatalog = onSyncCatalog
+                onSyncCatalog = onSyncCatalog,
+                onOpenAdminUpdatePrompt = onOpenAdminUpdatePrompt
             )
         }
 
@@ -729,9 +733,11 @@ private fun AppUpdateSectionCard(
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: () -> Unit = {},
     onSaveDownloadedApkToUri: (String, Uri) -> Unit = { _, _ -> },
-    onSyncCatalog: () -> Unit
+    onSyncCatalog: () -> Unit,
+    onOpenAdminUpdatePrompt: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val isAdmin = LocalIsAdminUser.current
     var copiedSha by remember(updateState) { mutableStateOf(false) }
     val saveApkLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
@@ -1472,23 +1478,25 @@ private fun AppUpdateSectionCard(
                 is AppUpdateUiState.Error -> VexoraViolet
                 else -> VexoraAmber
             }
-            val buttonTitle = when (updateState) {
-                is AppUpdateUiState.Checking -> "Verificando versión oficial…"
-                is AppUpdateUiState.UpToDate -> "ACTUALIZAR VEXORA TV"
-                is AppUpdateUiState.UpdateAvailable -> "ACTUALIZAR VEXORA TV"
-                is AppUpdateUiState.Error -> "Reintentar ACTUALIZAR VEXORA TV"
-                AppUpdateUiState.Idle -> "ACTUALIZAR VEXORA TV"
+            val buttonTitle = when {
+                isChecking -> "Verificando versión oficial…"
+                isAdmin && onOpenAdminUpdatePrompt != null -> "ACTUALIZAR • GENERAR PROMPT"
+                updateState is AppUpdateUiState.UpToDate -> "ACTUALIZAR VEXORA TV"
+                updateState is AppUpdateUiState.UpdateAvailable -> "ACTUALIZAR VEXORA TV"
+                updateState is AppUpdateUiState.Error -> "Reintentar ACTUALIZAR VEXORA TV"
+                else -> "ACTUALIZAR VEXORA TV"
             }
-            val buttonSubtitle = when (updateState) {
-                is AppUpdateUiState.Checking -> "Validando tag oficial y firma SHA-256"
-                is AppUpdateUiState.UpToDate -> "Última revisión: ${updateState.info.checkedAtLabel} • Sin cambios pendientes"
-                is AppUpdateUiState.UpdateAvailable -> if (downloadState is AppUpdateDownloadState.Downloaded) {
+            val buttonSubtitle = when {
+                isChecking -> "Validando tag oficial y firma SHA-256"
+                isAdmin && onOpenAdminUpdatePrompt != null -> "Crea un prompt con errores/arreglos o busca APK oficial"
+                updateState is AppUpdateUiState.UpToDate -> "Última revisión: ${updateState.info.checkedAtLabel} • Sin cambios pendientes"
+                updateState is AppUpdateUiState.UpdateAvailable -> if (downloadState is AppUpdateDownloadState.Downloaded) {
                     "v${updateState.info.remoteVersionName} lista para instalar • Comprobar versión más nueva"
                 } else {
                     "Actualización lista • ${updateState.info.remoteTag}"
                 }
-                is AppUpdateUiState.Error -> "Toca para comprobar nuevamente dentro de la app"
-                AppUpdateUiState.Idle -> "Comprobación rápida de versión y SHA-256"
+                updateState is AppUpdateUiState.Error -> "Toca para comprobar nuevamente dentro de la app"
+                else -> "Comprobación rápida de versión y SHA-256"
             }
 
             Surface(
@@ -1521,7 +1529,13 @@ private fun AppUpdateSectionCard(
                     .clickable(
                         enabled = !isChecking,
                         role = Role.Button,
-                        onClick = onCheckForUpdates
+                        onClick = {
+                            if (isAdmin && onOpenAdminUpdatePrompt != null) {
+                                onOpenAdminUpdatePrompt()
+                            } else {
+                                onCheckForUpdates()
+                            }
+                        }
                     )
                     .testTag("settings_check_update_button")
             ) {

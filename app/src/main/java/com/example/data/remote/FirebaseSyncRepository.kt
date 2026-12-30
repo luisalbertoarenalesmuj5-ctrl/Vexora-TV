@@ -15,10 +15,12 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -27,14 +29,41 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.util.Locale
 
 class FirebaseSyncRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth? = runCatching { Firebase.auth }.getOrNull()
 ) {
+    private fun currentAuth(): FirebaseAuth? =
+        auth ?: runCatching { Firebase.auth }.getOrNull()
+
     private fun requireUserId(): String {
-        return auth?.currentUser?.uid
+        return currentAuth()?.currentUser?.uid
             ?: throw IllegalStateException("El usuario debe iniciar sesión con Google antes de acceder a Firestore.")
+    }
+
+    private suspend fun getServerFirst(docRef: DocumentReference): DocumentSnapshot {
+        return try {
+            docRef.get(Source.SERVER).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                e.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+            ) {
+                docRef.get().await()
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun isPermissionDenied(error: Throwable): Boolean {
+        val fsError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        return fsError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
     }
 
     fun sanitizeDocId(raw: String): String {
@@ -45,15 +74,15 @@ class FirebaseSyncRepository(
 
     suspend fun ensureUserProfile(user: FirebaseUser): Result<Unit> {
         val docPath = "users/${user.uid}"
-        return try {
+        suspend fun writeOnce(): Unit {
             val uid = requireUserId()
             check(uid == user.uid) { "El usuario autenticado cambió; operación cancelada." }
             val docRef = db.collection("users").document(uid)
-            val snapshot = docRef.get().await()
-            val email = user.email?.take(200)?.takeIf { it.length >= 3 } ?: "usuario@vexora.tv"
-            val displayName = user.displayName?.take(100)?.takeIf { it.isNotBlank() }
+            val snapshot = getServerFirst(docRef)
+            val email = user.email?.trim()?.take(200)?.takeIf { it.length >= 3 } ?: "usuario@vexora.tv"
+            val displayName = user.displayName?.trim()?.take(100)?.takeIf { it.isNotBlank() }
                 ?: email.substringBefore('@').take(100).ifBlank { "Usuario Vexora" }
-            val photoUrl = user.photoUrl?.toString()?.take(500)
+            val photoUrl = user.photoUrl?.toString()?.take(500)?.takeIf { it.isNotBlank() }
 
             if (snapshot.exists()) {
                 val updates = mutableMapOf<String, Any?>(
@@ -61,8 +90,16 @@ class FirebaseSyncRepository(
                     "displayName" to displayName,
                     "photoUrl" to photoUrl,
                     "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null } as Map<String, Any>
-                docRef.update(updates).await()
+                )
+                if (snapshot.getString("userId").isNullOrBlank()) {
+                    updates["userId"] = uid
+                }
+                if (snapshot.getTimestamp("createdAt") == null) {
+                    updates["createdAt"] = FieldValue.serverTimestamp()
+                }
+                @Suppress("UNCHECKED_CAST")
+                val cleanUpdates = updates.filterValues { it != null } as Map<String, Any>
+                docRef.update(cleanUpdates).await()
             } else {
                 val payload = mutableMapOf<String, Any?>(
                     "userId" to uid,
@@ -71,8 +108,22 @@ class FirebaseSyncRepository(
                     "photoUrl" to photoUrl,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null } as Map<String, Any>
-                docRef.set(payload).await()
+                )
+                @Suppress("UNCHECKED_CAST")
+                val cleanPayload = payload.filterValues { it != null } as Map<String, Any>
+                docRef.set(cleanPayload).await()
+            }
+        }
+        return try {
+            try {
+                writeOnce()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (firstError: Exception) {
+                if (!isPermissionDenied(firstError)) throw firstError
+                // Force ID token refresh once on transient stale-token or freshly-verified Google session
+                runCatching { user.getIdToken(true).await() }
+                writeOnce()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -464,12 +515,13 @@ class FirebaseSyncRepository(
     suspend fun ensureBootstrapAdminRecord(user: FirebaseUser): Result<Unit> {
         if (!isBootstrapAdminEmail(user)) return Result.success(Unit)
         val docPath = "admins/${user.uid}"
-        return try {
+        suspend fun writeOnce() {
             val uid = requireUserId()
             check(uid == user.uid)
             val docRef = db.collection("admins").document(uid)
-            val normalizedEmail = user.email?.trim()?.lowercase().orEmpty()
-            if (!docRef.get().await().exists()) {
+            val normalizedEmail = user.email?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            val snapshot = getServerFirst(docRef)
+            if (!snapshot.exists()) {
                 docRef.set(
                     mapOf(
                         "userId" to uid,
@@ -479,6 +531,32 @@ class FirebaseSyncRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+            } else if (snapshot.getString("role") != "ADMIN" ||
+                snapshot.getString("email")?.lowercase(Locale.ROOT) != normalizedEmail
+            ) {
+                val updates = mutableMapOf<String, Any>(
+                    "email" to normalizedEmail,
+                    "role" to "ADMIN",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (snapshot.getString("userId").isNullOrBlank()) {
+                    updates["userId"] = uid
+                }
+                if (snapshot.getTimestamp("createdAt") == null) {
+                    updates["createdAt"] = FieldValue.serverTimestamp()
+                }
+                docRef.update(updates).await()
+            }
+        }
+        return try {
+            try {
+                writeOnce()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (firstError: Exception) {
+                if (!isPermissionDenied(firstError)) throw firstError
+                runCatching { user.getIdToken(true).await() }
+                writeOnce()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -887,7 +965,7 @@ class FirebaseSyncRepository(
             .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
         val exceptionToLog = firestoreError ?: (error as? Exception)
-        if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
+        if (exceptionToLog != null && currentAuth()?.currentUser?.uid == uid) {
             handleFirestoreError(exceptionToLog, operationType, path)
         }
     }

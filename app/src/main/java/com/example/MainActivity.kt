@@ -145,9 +145,12 @@ import com.example.ui.auth.safeAuthStateFlow
 import com.example.ui.auth.safeFirebaseAuth
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountProfileDialog
+import com.example.ui.components.AdminUpdatePromptDialog
 import com.example.ui.components.ChristmasHairlineDivider
 import com.example.ui.components.ChristmasSnowfallOverlay
 import com.example.ui.components.CountryPickerSheet
+import com.example.ui.components.LocalIsAdminUser
+import com.example.ui.components.LocalOpenAdminStudioAction
 import com.example.ui.components.LocalOpenDrawerAction
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.VexoraBrandMark
@@ -444,7 +447,7 @@ fun VexoraTvApp(
                         val db = FirebaseFirestore.getInstance(
                             app.getString(R.string.firestore_database_id)
                         )
-                        FirebaseSyncRepository(db)
+                        FirebaseSyncRepository(db, safeFirebaseAuth(app))
                     }.getOrNull()
                 } else {
                     null
@@ -470,7 +473,7 @@ fun VexoraTvApp(
                         val db = FirebaseFirestore.getInstance(
                             app.getString(R.string.firestore_database_id)
                         )
-                        com.example.data.remote.StudioRepository(db)
+                        com.example.data.remote.StudioRepository(db, safeFirebaseAuth(app))
                     }.getOrNull()
                 } else {
                     null
@@ -524,6 +527,7 @@ fun VexoraTvApp(
     var showCountrySheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showGlobalVoiceSheet by remember { mutableStateOf(false) }
+    var showAdminUpdatePromptDialog by remember { mutableStateOf(false) }
     var awaitingInstallPermissionPath by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -845,7 +849,17 @@ fun VexoraTvApp(
             }
         }
 
-        CompositionLocalProvider(LocalOpenDrawerAction provides drawerOpenAction) {
+        val openAdminStudioAction: (() -> Unit)? = if (uiState.isAdmin) {
+            { navController.navigate(AdminRoute) }
+        } else {
+            null
+        }
+
+        CompositionLocalProvider(
+            LocalOpenDrawerAction provides drawerOpenAction,
+            LocalIsAdminUser provides uiState.isAdmin,
+            LocalOpenAdminStudioAction provides openAdminStudioAction
+        ) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 gesturesEnabled = !useRail && showChrome,
@@ -858,6 +872,7 @@ fun VexoraTvApp(
                             VexoraCinematicSideMenu(
                                 destinations = sideMenuDestinations,
                                 isSelected = checkSideSelected,
+                                isAdmin = uiState.isAdmin,
                                 onSelectDestination = { dest ->
                                     uiScope.launch { drawerState.close() }
                                     navigateFromSideMenu(dest)
@@ -958,6 +973,7 @@ fun VexoraTvApp(
                             VexoraCinematicSideMenu(
                                 destinations = sideMenuDestinations,
                                 isSelected = checkSideSelected,
+                                isAdmin = uiState.isAdmin,
                                 onSelectDestination = { dest -> navigateFromSideMenu(dest) },
                                 tagPrefix = "",
                                 sidebarWidth = sidebarWidth
@@ -1054,7 +1070,10 @@ fun VexoraTvApp(
                                 onCheckForUpdates = {
                                     requestNotificationPermissionIfNeeded(forceAsk = true)
                                     viewModel.checkForAppUpdates(context)
-                                }
+                                },
+                                onOpenAdminUpdatePrompt = if (uiState.isAdmin) {
+                                    { showAdminUpdatePromptDialog = true }
+                                } else null
                             )
                         }
 
@@ -1184,7 +1203,10 @@ fun VexoraTvApp(
                                 },
                                 onSyncCatalog = { viewModel.syncCatalogFromSettings() },
                                 onSelectCountry = viewModel::selectCountry,
-                                onOpenVoiceChanger = { showGlobalVoiceSheet = true }
+                                onOpenVoiceChanger = { showGlobalVoiceSheet = true },
+                                onOpenAdminUpdatePrompt = if (uiState.isAdmin) {
+                                    { showAdminUpdatePromptDialog = true }
+                                } else null
                             )
                         }
 
@@ -1550,6 +1572,11 @@ fun VexoraTvApp(
             favoritesCount = uiState.favorites.size,
             historyCount = uiState.watchHistory.size,
             isGuestMode = currentUser == null,
+            isAdmin = uiState.isAdmin,
+            onOpenAdminStudioClick = {
+                showAccountDialog = false
+                navController.navigate(AdminRoute)
+            },
             onConnectGoogleClick = {
                 showAccountDialog = false
                 onConnectGoogle()
@@ -1563,6 +1590,21 @@ fun VexoraTvApp(
                 showAccountDialog = false
                 onSignOut()
             }
+        )
+    }
+
+    if (showAdminUpdatePromptDialog && uiState.isAdmin) {
+        AdminUpdatePromptDialog(
+            adminEmail = userEmail,
+            studioConfig = studioState.config,
+            diagnosticEvents = studioState.diagnosticEvents,
+            aiRepairs = studioState.aiRepairs,
+            onCheckOfficialApk = {
+                requestNotificationPermissionIfNeeded(forceAsk = true)
+                viewModel.checkForAppUpdates(context)
+                navigateTopLevel(SettingsRoute)
+            },
+            onDismiss = { showAdminUpdatePromptDialog = false }
         )
     }
 
@@ -1606,6 +1648,12 @@ fun VexoraTvApp(
                 showSettingsSheet = false
                 showGlobalVoiceSheet = true
             },
+            onOpenAdminUpdatePrompt = if (uiState.isAdmin) {
+                {
+                    showSettingsSheet = false
+                    showAdminUpdatePromptDialog = true
+                }
+            } else null,
             onDismiss = { showSettingsSheet = false }
         )
     }
@@ -1630,6 +1678,7 @@ fun VexoraTvApp(
 private fun VexoraCinematicSideMenu(
     destinations: List<TopLevelDestination>,
     isSelected: (TopLevelDestination) -> Boolean,
+    isAdmin: Boolean = false,
     onSelectDestination: (TopLevelDestination) -> Unit,
     tagPrefix: String = "",
     sidebarWidth: androidx.compose.ui.unit.Dp = 216.dp,
@@ -1655,7 +1704,7 @@ private fun VexoraCinematicSideMenu(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
         ) {
             VexoraBrandMark(modifier = Modifier.size(34.dp))
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "VEXORA TV",
                     style = MaterialTheme.typography.titleSmall.copy(
@@ -1664,11 +1713,41 @@ private fun VexoraCinematicSideMenu(
                     ),
                     color = TextPrimary
                 )
-                Text(
-                    text = "STREAMING PREMIUM",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                    color = VexoraCyan
-                )
+                if (isAdmin) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = VexoraAmber.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, VexoraAmber),
+                        modifier = Modifier.testTag("${tagPrefix}side_menu_admin_badge")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AdminPanelSettings,
+                                contentDescription = "Administrador oficial",
+                                tint = VexoraAmber,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = "ADMIN",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = VexoraAmber
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "STREAMING PREMIUM",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                        color = VexoraCyan
+                    )
+                }
             }
         }
 

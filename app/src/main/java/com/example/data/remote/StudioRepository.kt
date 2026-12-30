@@ -31,10 +31,13 @@ class StudioRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth? = runCatching { Firebase.auth }.getOrNull()
 ) {
+    private fun currentAuth(): FirebaseAuth? =
+        auth ?: runCatching { Firebase.auth }.getOrNull()
+
     private fun requireAdminIdentity(): Pair<String, String> {
-        val user = auth?.currentUser
+        val user = currentAuth()?.currentUser
             ?: throw IllegalStateException("Inicia sesión con una cuenta oficial de administrador.")
-        val email = user.email?.trim()?.lowercase().orEmpty()
+        val email = user.email?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
         if (!user.isEmailVerified || !AdminBootstrapConfig.isOfficialStudioAdminEmail(email)) {
             throw SecurityException("Acceso denegado: cuenta no autorizada para VEXORA TV STUDIO.")
         }
@@ -42,7 +45,7 @@ class StudioRepository(
     }
 
     private fun requireSignedInUid(): String {
-        return auth?.currentUser?.uid
+        return currentAuth()?.currentUser?.uid
             ?: throw IllegalStateException("Se requiere iniciar sesión para consultar el servidor.")
     }
 

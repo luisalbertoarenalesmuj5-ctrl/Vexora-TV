@@ -418,7 +418,21 @@ class VexoraViewModel(
         if (currentUser != null) {
             safeLaunch {
                 repository.syncUserProfile(currentUser).onFailure { err ->
-                    cloudErrorState.value = err.localizedMessage ?: "No se pudo sincronizar el perfil"
+                    val rawMsg = err.localizedMessage ?: err.javaClass.simpleName
+                    val isPermDenied = rawMsg.contains("PERMISSION_DENIED", ignoreCase = true) ||
+                        rawMsg.contains("insufficient permissions", ignoreCase = true)
+                    val friendly = if (isPermDenied) {
+                        "No se pudo escribir en la base de datos (permiso denegado). Revisa las reglas de Firestore o pulsa Actualizar para generar el prompt de diagnóstico."
+                    } else {
+                        "No se pudo sincronizar el perfil en la base: $rawMsg"
+                    }
+                    com.example.studio.StudioDiagnosticsLog.record(
+                        category = com.example.studio.DiagnosticCategory.FIRESTORE,
+                        severity = com.example.studio.DiagnosticSeverity.ERROR,
+                        source = "syncUserProfile",
+                        message = rawMsg
+                    )
+                    cloudErrorState.value = friendly
                 }
             }
         }

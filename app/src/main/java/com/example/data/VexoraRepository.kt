@@ -507,7 +507,10 @@ class VexoraRepository(
         if (user == null || cloudSync == null) return Result.success(Unit)
         val profileResult = cloudSync.ensureUserProfile(user)
         if (cloudSync.isBootstrapAdminEmail(user)) {
-            cloudSync.ensureBootstrapAdminRecord(user)
+            val adminResult = cloudSync.ensureBootstrapAdminRecord(user)
+            if (profileResult.isSuccess && adminResult.isFailure) {
+                return adminResult
+            }
         }
         return profileResult
     }
