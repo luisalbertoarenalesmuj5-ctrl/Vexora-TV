@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.data.local.CustomChannelEntity
 import com.example.model.ChannelCategory
+import com.example.model.TvChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,6 +20,24 @@ data class M3uParseOutput(
     val channels: List<CustomChannelEntity>,
     val extraMirrorsByCanonicalName: Map<String, List<String>> = emptyMap()
 )
+
+data class ChannelSignalHealthSample(
+    val channelId: String,
+    val streamUrl: String,
+    val reachable: Boolean,
+    val latencyMs: Long
+)
+
+data class DeadChannelCleanupResult(
+    val removedChannelIds: Set<String> = emptySet(),
+    val checkedCount: Int = 0,
+    val aliveCount: Int = 0,
+    val deadCount: Int = 0,
+    val weakCount: Int = 0,
+    val hadConnectivity: Boolean = true
+) {
+    val totalRemovedCount: Int get() = removedChannelIds.size
+}
 
 class M3uPlaylistFetcher {
 
@@ -170,10 +189,12 @@ class M3uPlaylistFetcher {
     suspend fun filterVerifiedStrongSignals(
         channels: List<CustomChannelEntity>,
         maxKeep: Int,
-        maxCandidatesToProbe: Int = 90
+        maxCandidatesToProbe: Int = 120,
+        weakLatencyThresholdMs: Long = 2_200L
     ): List<CustomChannelEntity> = withContext(Dispatchers.IO) {
         if (channels.isEmpty() || maxKeep <= 0) return@withContext emptyList()
         val orderedCandidates = channels
+            .filterNot { StreamResilienceEngine.isKnownDeadOrWeakStream(it.streamUrl) }
             .sortedWith(
                 compareByDescending<CustomChannelEntity> { !StreamResilienceEngine.isLikelyFastAdSlateUrl(it.streamUrl) }
                     .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
@@ -185,7 +206,7 @@ class M3uPlaylistFetcher {
             )
             .take(maxCandidatesToProbe)
 
-        val probeSemaphore = Semaphore(12)
+        val probeSemaphore = Semaphore(14)
         val probeResults = coroutineScope {
             orderedCandidates.map { channel ->
                 async(Dispatchers.IO) {
@@ -198,8 +219,11 @@ class M3uPlaylistFetcher {
             }.awaitAll()
         }
 
-        val aliveRanked = probeResults
-            .filterNotNull()
+        val reachable = probeResults.filterNotNull()
+        val strong = reachable.filter { it.second.latencyMs <= weakLatencyThresholdMs }
+        val pool = if (strong.isNotEmpty()) strong else reachable
+
+        val aliveRanked = pool
             .sortedWith(
                 compareByDescending<Pair<CustomChannelEntity, StreamProbeResult>> {
                     !StreamResilienceEngine.isLikelyFastAdSlateUrl(it.first.streamUrl)
@@ -215,11 +239,106 @@ class M3uPlaylistFetcher {
             .take(maxKeep)
 
         // If online verification succeeded for at least 1 stream, strictly prune all failed/weak channels.
-        if (aliveRanked.isNotEmpty()) {
-            aliveRanked
-        } else {
-            emptyList()
+        if (aliveRanked.isNotEmpty()) aliveRanked else emptyList()
+    }
+
+    /**
+     * Probes live channels in parallel and marks dead (non-2xx / HTML / audio-only / timeout)
+     * and weak-signal (> weakLatencyThresholdMs) channels for removal.
+     * Safety guard: if zero channels responded at all, assumes offline state and deletes nothing.
+     */
+    suspend fun pruneDeadAndWeakChannels(
+        channels: List<TvChannel>,
+        maxCandidatesToProbe: Int = 180,
+        weakLatencyThresholdMs: Long = 2_200L
+    ): DeadChannelCleanupResult = withContext(Dispatchers.IO) {
+        if (channels.isEmpty()) return@withContext DeadChannelCleanupResult(hadConnectivity = true)
+
+        val knownDeadIds = channels
+            .filter { StreamResilienceEngine.isKnownDeadOrWeakStream(it.streamUrl) }
+            .map { it.id }
+            .toSet()
+
+        val probeTargets = channels
+            .filterNot { it.id in knownDeadIds }
+            .sortedWith(
+                compareByDescending<TvChannel> { it.isCustom }
+                    .thenByDescending { it.playlistId != null }
+                    .thenByDescending { !it.streamUrl.startsWith("https://", ignoreCase = true) }
+            )
+            .take(maxCandidatesToProbe.coerceAtLeast(1))
+
+        val probeSemaphore = Semaphore(14)
+        val samples = coroutineScope {
+            probeTargets.map { channel ->
+                async(Dispatchers.IO) {
+                    probeSemaphore.withPermit {
+                        val result = probeStreamQualityAndLatency(channel.streamUrl)
+                        ChannelSignalHealthSample(
+                            channelId = channel.id,
+                            streamUrl = channel.streamUrl,
+                            reachable = result != null,
+                            latencyMs = result?.latencyMs ?: -1L
+                        )
+                    }
+                }
+            }.awaitAll()
         }
+
+        evaluateCleanupBatch(
+            samples = samples,
+            knownDeadIds = knownDeadIds,
+            weakLatencyThresholdMs = weakLatencyThresholdMs
+        )
+    }
+
+    internal fun evaluateCleanupBatch(
+        samples: List<ChannelSignalHealthSample>,
+        knownDeadIds: Set<String> = emptySet(),
+        weakLatencyThresholdMs: Long = 2_200L
+    ): DeadChannelCleanupResult {
+        val reachableCount = samples.count { it.reachable }
+        // Offline safety guard: if we probed multiple live streams and none responded, don't wipe user data.
+        if (samples.isNotEmpty() && reachableCount == 0) {
+            return DeadChannelCleanupResult(
+                removedChannelIds = knownDeadIds,
+                checkedCount = samples.size + knownDeadIds.size,
+                aliveCount = 0,
+                deadCount = knownDeadIds.size,
+                weakCount = 0,
+                hadConnectivity = false
+            )
+        }
+
+        val removed = LinkedHashSet<String>(knownDeadIds)
+        var deadCount = knownDeadIds.size
+        var weakCount = 0
+        var aliveStrongCount = 0
+
+        samples.forEach { sample ->
+            when {
+                !sample.reachable -> {
+                    removed.add(sample.channelId)
+                    deadCount++
+                }
+                sample.latencyMs > weakLatencyThresholdMs -> {
+                    removed.add(sample.channelId)
+                    weakCount++
+                }
+                else -> {
+                    aliveStrongCount++
+                }
+            }
+        }
+
+        return DeadChannelCleanupResult(
+            removedChannelIds = removed,
+            checkedCount = samples.size + knownDeadIds.size,
+            aliveCount = aliveStrongCount,
+            deadCount = deadCount,
+            weakCount = weakCount,
+            hadConnectivity = true
+        )
     }
 
     private fun probeStreamQualityAndLatency(streamUrl: String): StreamProbeResult? {

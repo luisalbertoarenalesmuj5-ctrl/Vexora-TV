@@ -344,15 +344,16 @@ fun HomeScreen(
             // Rounded Cinematic Hero Banner ("VEXORA TV — Tu Plataforma de Streaming Premium")
             item {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    tonalElevation = 4.dp,
                     color = ObsidianSurface,
                     border = BorderStroke(
-                        width = 1.35.dp,
-                        brush = Brush.horizontalGradient(
+                        width = 1.1.dp,
+                        brush = Brush.linearGradient(
                             if (isChristmas) {
-                                listOf(VexoraLiveRed, VexoraAmber, VexoraCyan)
+                                listOf(VexoraAmber.copy(alpha = 0.9f), Color.White.copy(alpha = 0.16f), VexoraLiveRed.copy(alpha = 0.72f))
                             } else {
-                                listOf(VexoraCyan, VexoraViolet, VexoraCyan)
+                                listOf(VexoraCyan.copy(alpha = 0.85f), Color.White.copy(alpha = 0.18f), VexoraViolet.copy(alpha = 0.72f))
                             }
                         )
                     ),
@@ -405,11 +406,24 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .background(
-                                                Brush.radialGradient(
+                                                Brush.verticalGradient(
                                                     colors = listOf(
-                                                        VexoraViolet.copy(alpha = 0.34f),
-                                                        ObsidianBg.copy(alpha = 0.72f),
-                                                        ObsidianBg.copy(alpha = 0.92f)
+                                                        ObsidianBg.copy(alpha = 0.25f),
+                                                        VexoraViolet.copy(alpha = 0.22f),
+                                                        ObsidianBg.copy(alpha = 0.88f)
+                                                    )
+                                                )
+                                            )
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    colors = listOf(
+                                                        ObsidianBg.copy(alpha = 0.62f),
+                                                        Color.Transparent,
+                                                        ObsidianBg.copy(alpha = 0.45f)
                                                     )
                                                 )
                                             )
@@ -702,7 +716,13 @@ fun HomeScreen(
                                             .width(dotWidth)
                                             .clip(CircleShape)
                                             .background(
-                                                if (active) VexoraCyan else TextSecondary.copy(alpha = 0.42f)
+                                                if (active) {
+                                                    Brush.horizontalGradient(listOf(VexoraCyan, VexoraViolet))
+                                                } else {
+                                                    Brush.horizontalGradient(
+                                                        listOf(TextSecondary.copy(alpha = 0.36f), TextSecondary.copy(alpha = 0.36f))
+                                                    )
+                                                }
                                             )
                                     )
                                 }

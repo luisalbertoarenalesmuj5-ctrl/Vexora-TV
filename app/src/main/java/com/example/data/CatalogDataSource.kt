@@ -102,10 +102,11 @@ object CatalogDataSource {
         VexoraRepository.PublicFeedBatchItem("tdt_es", TDT_CHANNELS_SPAIN_M3U8_URL, ChannelCategory.ENTERTAINMENT, "TDT España • HD", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España", verifySignalStrength = true),
         VexoraRepository.PublicFeedBatchItem("es_iptv", PUBLIC_SPAIN_M3U_URL, ChannelCategory.SPORTS, "España • IPTV ORG", 2_000, prioritizeSports = true, forcedCountryCode = "es", forcedCountryLabel = "España", verifySignalStrength = true),
 
-        // 2. Americas, LATAM, USA & Canada
+        // 2. Americas, LATAM, USA & Canada + Global verified feeds
         VexoraRepository.PublicFeedBatchItem("us_iptv", PUBLIC_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Inglés / Español • EE. UU.", 5_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos", verifySignalStrength = true),
         VexoraRepository.PublicFeedBatchItem("free_tv_usa", FREE_TV_USA_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV EE. UU. • HD", 2_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos", verifySignalStrength = true),
-        VexoraRepository.PublicFeedBatchItem("spa", PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español", 5_000, prioritizeSports = true, verifySignalStrength = true),
+        VexoraRepository.PublicFeedBatchItem("spa", PUBLIC_SPANISH_M3U_URL, ChannelCategory.ENTERTAINMENT, "Español • IPTV ORG", 5_000, prioritizeSports = true, verifySignalStrength = true),
+        VexoraRepository.PublicFeedBatchItem("free_tv_iptv", FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 5_000, prioritizeSports = true, verifySignalStrength = true),
         VexoraRepository.PublicFeedBatchItem("mx", "https://iptv-org.github.io/iptv/countries/mx.m3u", ChannelCategory.SPORTS, "Español • México", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "mx", forcedCountryLabel = "México"),
         VexoraRepository.PublicFeedBatchItem("ar", "https://iptv-org.github.io/iptv/countries/ar.m3u", ChannelCategory.SPORTS, "Español • Argentina", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "ar", forcedCountryLabel = "Argentina"),
         VexoraRepository.PublicFeedBatchItem("co", "https://iptv-org.github.io/iptv/countries/co.m3u", ChannelCategory.SPORTS, "Español • Colombia", 2_000, prioritizeSports = true, prioritizeCategory = ChannelCategory.ESPN_PRO, forcedCountryCode = "co", forcedCountryLabel = "Colombia"),
@@ -236,9 +237,8 @@ object CatalogDataSource {
         VexoraRepository.PublicFeedBatchItem("buddy_samsung_us", BUDDY_SAMSUNG_US_M3U_URL, ChannelCategory.SPORTS, "Samsung TV Plus US FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
         VexoraRepository.PublicFeedBatchItem("buddy_pluto_us", BUDDY_PLUTO_US_M3U_URL, ChannelCategory.SPORTS, "Pluto TV US FAST", 4_000, prioritizeSports = true, forcedCountryCode = "us", forcedCountryLabel = "Estados Unidos"),
 
-        // 7. Full Global Master Indexes
-        VexoraRepository.PublicFeedBatchItem("free_tv_iptv", FREE_TV_IPTV_M3U_URL, ChannelCategory.ENTERTAINMENT, "Free-TV IPTV • Global", 5_000, prioritizeSports = true),
-        VexoraRepository.PublicFeedBatchItem("iptv_org_main", IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Índice Global", 25_000, prioritizeSports = true),
+        // 7. Full Global Master Indexes (signal-verified)
+        VexoraRepository.PublicFeedBatchItem("iptv_org_main", IPTV_ORG_INDEX_M3U_URL, ChannelCategory.SPORTS, "IPTV ORG • Índice Global", 25_000, prioritizeSports = true, verifySignalStrength = true),
         VexoraRepository.PublicFeedBatchItem("iptv_org_cat_idx", IPTV_ORG_CATEGORY_M3U_URL, ChannelCategory.ENTERTAINMENT, "IPTV ORG • Por Categoría", 25_000, prioritizeSports = true),
         VexoraRepository.PublicFeedBatchItem("iptv_org_country_idx", IPTV_ORG_COUNTRY_M3U_URL, ChannelCategory.ENTERTAINMENT, "IPTV ORG • Por País", 25_000, prioritizeSports = true),
         VexoraRepository.PublicFeedBatchItem("iptv_org_lang_idx", IPTV_ORG_LANGUAGE_M3U_URL, ChannelCategory.ENTERTAINMENT, "IPTV ORG • Por Idioma", 25_000, prioritizeSports = true)

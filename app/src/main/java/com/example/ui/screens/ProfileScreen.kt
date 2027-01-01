@@ -168,11 +168,18 @@ fun ProfileScreen(
                 // Profile Identity + Avatar Customizer Card
                 item {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        tonalElevation = 3.dp,
                         color = ObsidianSurfaceElevated,
                         border = BorderStroke(
-                            1.2.dp,
-                            Brush.horizontalGradient(listOf(VexoraViolet, VexoraCyan))
+                            1.1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    if (uiState.isAdmin) VexoraAmber.copy(alpha = 0.85f) else VexoraCyan.copy(alpha = 0.7f),
+                                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f),
+                                    VexoraViolet.copy(alpha = 0.7f)
+                                )
+                            )
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -271,11 +278,35 @@ fun ProfileScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Text(
-                                        text = "${uiState.favorites.size} favoritos • ${uiState.watchHistory.size} en historial",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary
-                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = VexoraCyan.copy(alpha = 0.12f),
+                                            border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.35f))
+                                        ) {
+                                            Text(
+                                                text = "${uiState.favorites.size} favoritos",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = VexoraCyan,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = VexoraViolet.copy(alpha = 0.16f),
+                                            border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.4f))
+                                        ) {
+                                            Text(
+                                                text = "${uiState.watchHistory.size} vistos",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TextPrimary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
@@ -433,7 +464,9 @@ fun ProfileScreen(
                                             }
                                         },
                                         border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.6f)),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
                                     ) {
                                         Icon(
                                             imageVector = if (prefs.parentalSessionUnlocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
@@ -452,7 +485,8 @@ fun ProfileScreen(
                                             pinInput = ""
                                             pinError = null
                                             showPinSetupDialog = true
-                                        }
+                                        },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Text("Cambiar PIN", color = VexoraAmber)
                                     }

@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 @Volatile
 internal var lastFirebaseInitError: String? = null
@@ -271,14 +272,16 @@ fun attemptAutoSignIn(
     credentialManager: CredentialManager?,
     onAuthSuccess: () -> Unit,
     onUnauthenticated: () -> Unit,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    onAuthUserResolved: (FirebaseUser) -> Unit = {}
 ) {
     val auth = safeFirebaseAuth(context)
     if (auth == null) {
         onUnauthenticated()
         return
     }
-    if (auth.currentUser != null) {
+    auth.currentUser?.let { existing ->
+        onAuthUserResolved(existing)
         onAuthSuccess()
         return
     }
@@ -305,8 +308,16 @@ fun attemptAutoSignIn(
             val cred = cm.getCredential(context, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
+                val result = withTimeout(15_000L) {
+                    auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                }
+                val signedUser = result.user ?: auth.currentUser
+                if (signedUser != null) {
+                    onAuthUserResolved(signedUser)
+                    onAuthSuccess()
+                } else {
+                    onUnauthenticated()
+                }
             } else {
                 onUnauthenticated()
             }
@@ -322,7 +333,8 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: () -> Unit = {},
+    onAuthUserResolved: (FirebaseUser) -> Unit = {}
 ) {
     val auth = safeFirebaseAuth(context)
     if (auth == null) {
@@ -358,18 +370,30 @@ fun onGoogleSignInClicked(
                 .addCredentialOption(signInOption)
                 .build()
             val cred = cm.getCredential(activity, primaryRequest).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
-            } else {
-                onAuthError("Tipo de credencial inesperado. Puedes entrar gratis sin cuenta.")
-            }
+            completeGoogleCredentialSignIn(
+                auth = auth,
+                cred = cred,
+                onAuthUserResolved = onAuthUserResolved,
+                onAuthSuccess = onAuthSuccess,
+                onAuthError = onAuthError
+            )
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
+            StudioDiagnosticsLog.record(
+                category = DiagnosticCategory.SECURITY,
+                severity = DiagnosticSeverity.WARN,
+                source = "GoogleSignIn",
+                message = "Primary cancelled: ${e.type} ${e.message.orEmpty().take(80)}"
+            )
             onAuthCancelled()
         } catch (primaryError: Exception) {
             Log.w("Auth", "Primary GetSignInWithGoogleOption failed, trying GetGoogleIdOption", primaryError)
+            StudioDiagnosticsLog.record(
+                category = DiagnosticCategory.SECURITY,
+                severity = DiagnosticSeverity.WARN,
+                source = "GoogleSignIn",
+                message = "Primary failed (${primaryError.javaClass.simpleName}): ${primaryError.localizedMessage.orEmpty().take(120)}"
+            )
             try {
                 val fallbackOption = GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(false)
@@ -380,23 +404,66 @@ fun onGoogleSignInClicked(
                     .addCredentialOption(fallbackOption)
                     .build()
                 val cred = cm.getCredential(activity, fallbackRequest).credential
-                if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                    auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                    onAuthSuccess()
-                } else {
-                    onAuthError("No se pudo validar tu cuenta Google. Entra gratis sin cuenta para ver TV al instante.")
-                }
+                completeGoogleCredentialSignIn(
+                    auth = auth,
+                    cred = cred,
+                    onAuthUserResolved = onAuthUserResolved,
+                    onAuthSuccess = onAuthSuccess,
+                    onAuthError = onAuthError
+                )
             } catch (e: GetCredentialCancellationException) {
                 Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
+                StudioDiagnosticsLog.record(
+                    category = DiagnosticCategory.SECURITY,
+                    severity = DiagnosticSeverity.WARN,
+                    source = "GoogleSignIn",
+                    message = "Fallback cancelled: ${e.type} ${e.message.orEmpty().take(80)}"
+                )
                 onAuthCancelled()
             } catch (fallbackError: Exception) {
                 Log.e("Auth", "Google Sign-In failed after fallback", fallbackError)
+                StudioDiagnosticsLog.record(
+                    category = DiagnosticCategory.SECURITY,
+                    severity = DiagnosticSeverity.ERROR,
+                    source = "GoogleSignIn",
+                    message = "Fallback failed (${fallbackError.javaClass.simpleName}): ${fallbackError.localizedMessage.orEmpty().take(140)}"
+                )
                 onAuthError(
-                    "No se pudo conectar Google en este dispositivo (${fallbackError.localizedMessage ?: "error de acceso"}). Usa «Entrar gratis sin cuenta» para acceder de inmediato."
+                    "No se pudo conectar Google en este dispositivo (${fallbackError.javaClass.simpleName}: ${fallbackError.localizedMessage ?: "error de acceso"}). Usa «Entrar gratis sin cuenta» para acceder de inmediato."
                 )
             }
         }
+    }
+}
+
+private suspend fun completeGoogleCredentialSignIn(
+    auth: FirebaseAuth,
+    cred: androidx.credentials.Credential,
+    onAuthUserResolved: (FirebaseUser) -> Unit,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit
+) {
+    if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+        val result = withTimeout(15_000L) {
+            auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+        }
+        val signedUser = result.user ?: auth.currentUser
+        if (signedUser != null) {
+            onAuthUserResolved(signedUser)
+            onAuthSuccess()
+        } else {
+            val msg = "Google confirmó tu cuenta, pero Firebase no creó la sesión. Intenta de nuevo o entra sin cuenta."
+            StudioDiagnosticsLog.record(
+                category = DiagnosticCategory.SECURITY,
+                severity = DiagnosticSeverity.ERROR,
+                source = "GoogleSignIn",
+                message = msg
+            )
+            onAuthError(msg)
+        }
+    } else {
+        onAuthError("Tipo de credencial inesperado (${cred.type}). Puedes entrar gratis sin cuenta.")
     }
 }
 

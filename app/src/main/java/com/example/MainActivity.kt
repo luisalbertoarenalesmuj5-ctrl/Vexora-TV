@@ -315,9 +315,10 @@ private fun VexoraRoot(
         mutableStateOf(prefs.getBoolean("snowfall_enabled", true))
     }
 
-    val firebaseAuth = remember(context) { safeFirebaseAuth(context) }
-    val authFlow = remember(firebaseAuth) { firebaseAuth.safeAuthStateFlow() }
-    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
+    var firebaseAuthState by remember { mutableStateOf(safeFirebaseAuth(context)) }
+    val authFlow = remember(firebaseAuthState) { firebaseAuthState.safeAuthStateFlow() }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = firebaseAuthState?.currentUser)
+    var signedInUserOverride by remember { mutableStateOf<FirebaseUser?>(null) }
     var guestModeEnabled by rememberSaveable {
         mutableStateOf(prefs.getBoolean("guest_mode_enabled", false))
     }
@@ -325,18 +326,27 @@ private fun VexoraRoot(
         mutableStateOf(false)
     }
 
-    LaunchedEffect(firebaseAuth) {
-        if (firebaseAuth?.currentUser == null && !guestModeEnabled) {
+    LaunchedEffect(firebaseAuthState) {
+        val activeAuth = firebaseAuthState ?: safeFirebaseAuth(context)?.also { firebaseAuthState = it }
+        if (activeAuth?.currentUser == null && signedInUserOverride == null && !guestModeEnabled) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
                 onAuthSuccess = {
+                    firebaseAuthState = safeFirebaseAuth(context) ?: firebaseAuthState
+                    if (signedInUserOverride == null) {
+                        signedInUserOverride = firebaseAuthState?.currentUser
+                    }
                     startupCompleted = false
                     guestModeEnabled = false
                     prefs.edit().putBoolean("guest_mode_enabled", false).apply()
                 },
                 onUnauthenticated = {},
-                scope = scope
+                scope = scope,
+                onAuthUserResolved = { resolved ->
+                    firebaseAuthState = safeFirebaseAuth(context) ?: firebaseAuthState
+                    signedInUserOverride = resolved
+                }
             )
         }
     }
@@ -345,11 +355,19 @@ private fun VexoraRoot(
         christmasMode = christmasModeEnabled,
         studioPreset = VexoraThemeState.studioPreset
     ) {
-        val user = currentUser
+        val user = currentUser ?: signedInUserOverride ?: firebaseAuthState?.currentUser
         if (user == null && !guestModeEnabled) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AuthScreen(
+                    onAuthUserResolved = { resolved ->
+                        firebaseAuthState = safeFirebaseAuth(context) ?: firebaseAuthState
+                        signedInUserOverride = resolved
+                    },
                     onAuthSuccess = {
+                        firebaseAuthState = safeFirebaseAuth(context) ?: firebaseAuthState
+                        if (signedInUserOverride == null) {
+                            signedInUserOverride = firebaseAuthState?.currentUser
+                        }
                         startupCompleted = false
                         guestModeEnabled = false
                         prefs.edit().putBoolean("guest_mode_enabled", false).apply()
@@ -396,12 +414,14 @@ private fun VexoraRoot(
                                 prefs.edit().putBoolean("snowfall_enabled", enabled).apply()
                             },
                             onSignOut = {
+                                signedInUserOverride = null
                                 startupCompleted = false
                                 guestModeEnabled = false
                                 prefs.edit().putBoolean("guest_mode_enabled", false).apply()
                                 signOut(credentialManager = credentialManager, scope = scope)
                             },
                             onConnectGoogle = {
+                                signedInUserOverride = null
                                 startupCompleted = false
                                 guestModeEnabled = false
                                 prefs.edit().putBoolean("guest_mode_enabled", false).apply()
@@ -1097,6 +1117,7 @@ fun VexoraTvApp(
                                 },
                                 onToggleFavorite = viewModel::toggleChannelFavorite,
                                 onLoadPublicChannels = viewModel::loadPublicSpanishChannels,
+                                onCleanDeadChannels = viewModel::cleanDeadAndWeakChannels,
                                 onLoadHorrorSeriesIptv = viewModel::loadHorrorAndSeriesIptv,
                                 onLoadSportsIptv = viewModel::loadGuatemalaAndUsaSportsIptv,
                                 onLoadLaLigaChampionsIptv = viewModel::loadLaLigaAndChampionsIptv,

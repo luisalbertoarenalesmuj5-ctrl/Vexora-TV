@@ -144,12 +144,26 @@ jobs:
         if: steps.precheck.outputs.need_gradle == 'true'
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
+          KEYSTORE_SOURCE="existing"
+          if [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret..."
+            if printf "%s" "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore 2>/dev/null && [ -s debug.keystore ]; then
+              KEYSTORE_SOURCE="secret"
+            else
+              echo "::warning::DEBUG_KEYSTORE_BASE64 could not be decoded; ignoring secret."
+              rm -f debug.keystore
+            fi
+          fi
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
               tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+              KEYSTORE_SOURCE="repo-base64"
             else
+              KEYSTORE_SOURCE="ephemeral"
+              echo "::warning title=Falta DEBUG_KEYSTORE_BASE64::Se generara un keystore temporal. Configura el secreto DEBUG_KEYSTORE_BASE64 en GitHub Secrets para conservar el SHA-1 de Firebase y permitir actualizar sin desinstalar."
               keytool -genkeypair -noprompt \
                 -keystore debug.keystore \
                 -storepass android \
@@ -159,6 +173,7 @@ jobs:
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
+          echo "keystore_source=${KEYSTORE_SOURCE}" >> "$GITHUB_OUTPUT"
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
@@ -235,12 +250,8 @@ jobs:
             fi
             rm -f "$RES_CHECK"
           fi
-          if [ "$BUILT_HAS_FIREBASE" = "false" ] && [ "${{ steps.precheck.outputs.prebuilt_has_firebase }}" = "true" ] && [ -f apk-distribution/app-debug.apk ]; then
-            echo "::warning title=Conservando APK previo con Firebase::No se reemplaza apk-distribution/app-debug.apk porque el APK recien compilado no tiene Firebase."
-          else
-            cp "$BUILT_APK" apk-distribution/app-debug.apk
-            echo "Built fresh APK v${{ steps.precheck.outputs.version_name }} (${{ steps.precheck.outputs.version_code }}) from source (firebase=${BUILT_HAS_FIREBASE})."
-          fi
+          cp "$BUILT_APK" apk-distribution/app-debug.apk
+          echo "Built fresh APK v${{ steps.precheck.outputs.version_name }} (${{ steps.precheck.outputs.version_code }}) from source (firebase=${BUILT_HAS_FIREBASE})."
 
       - name: Validate APK, checksum, and version metadata
         id: validate
@@ -300,6 +311,17 @@ jobs:
 
           VERSION_CODE="${{ steps.precheck.outputs.version_code }}"
           VERSION_NAME="${{ steps.precheck.outputs.version_name }}"
+          if [ -n "$AAPT2_BIN" ] && [ -x "$AAPT2_BIN" ]; then
+            BADGING=$("$AAPT2_BIN" dump badging "$APK_PATH" 2>/dev/null || true)
+            REAL_VER_CODE=$(echo "$BADGING" | grep -oE "versionCode='[0-9]+'" | head -n 1 | grep -oE '[0-9]+' || true)
+            REAL_VER_NAME=$(echo "$BADGING" | grep -oE "versionName='[^']+'" | head -n 1 | sed -E "s/versionName='([^']+)'/\1/" || true)
+            if [ -n "$REAL_VER_CODE" ]; then
+              VERSION_CODE="$REAL_VER_CODE"
+            fi
+            if [ -n "$REAL_VER_NAME" ]; then
+              VERSION_NAME="$REAL_VER_NAME"
+            fi
+          fi
 
           APK_SIZE_BYTES=$(stat -c%s "$APK_PATH")
           APK_SIZE_HUMAN=$(du -h "$APK_PATH" | cut -f1)
@@ -347,6 +369,7 @@ jobs:
             echo "- **Commit:** \`${SHORT_COMMIT}\`"
             echo "- **SHA-256:** \`${APK_SHA256}\`"
             echo "- **Signer SHA-1:** \`${{ steps.validate.outputs.signer_sha1 }}\`"
+            echo "- **Keystore:** \`${{ steps.build_apk.outputs.keystore_source || 'prebuilt' }}\`"
             echo "- **Firebase / Google Sign-In:** ${{ steps.validate.outputs.firebase_status }}"
           } > "$NOTES_FILE"
 
@@ -394,6 +417,7 @@ jobs:
             echo "- **APK Size:** ${{ steps.validate.outputs.apk_size_human }} (${{ steps.validate.outputs.apk_size_bytes }} bytes)"
             echo "- **SHA-256:** \`${{ steps.validate.outputs.apk_sha256 }}\`"
             echo "- **Signer SHA-1:** \`${{ steps.validate.outputs.signer_sha1 }}\`"
+            echo "- **Keystore:** \`${{ steps.build_apk.outputs.keystore_source || 'prebuilt' }}\`"
             echo "- **Firebase / Google Sign-In:** \`${{ steps.validate.outputs.firebase_status }}\`"
             echo "- **GitHub Release Page:** ${{ steps.release.outputs.release_url }}"
             echo "- **Direct Latest APK Download:** ${{ steps.release.outputs.latest_download_url }}"

@@ -1,5 +1,11 @@
 package com.example.ui.auth
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -69,6 +75,7 @@ import com.example.ui.theme.VexoraViolet
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
     onContinueWithoutAccount: () -> Unit = {},
+    onAuthUserResolved: (com.google.firebase.auth.FirebaseUser) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -159,15 +166,16 @@ fun AuthScreen(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = ObsidianSurfaceElevated.copy(alpha = 0.94f),
+                        shape = RoundedCornerShape(22.dp),
+                        tonalElevation = 4.dp,
+                        color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
                         border = BorderStroke(
-                            1.dp,
+                            1.1.dp,
                             Brush.linearGradient(
                                 listOf(
-                                    VexoraCyan.copy(alpha = 0.45f),
-                                    DividerSubtle,
-                                    VexoraViolet.copy(alpha = 0.35f)
+                                    VexoraCyan.copy(alpha = 0.6f),
+                                    Color.White.copy(alpha = 0.14f),
+                                    VexoraViolet.copy(alpha = 0.5f)
                                 )
                             )
                         ),
@@ -202,9 +210,19 @@ fun AuthScreen(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, VexoraViolet.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(22.dp),
+                    tonalElevation = 4.dp,
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
+                    border = BorderStroke(
+                        1.1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                VexoraCyan.copy(alpha = 0.6f),
+                                Color.White.copy(alpha = 0.14f),
+                                VexoraViolet.copy(alpha = 0.5f)
+                            )
+                        )
+                    ),
                     modifier = Modifier.weight(0.95f)
                 ) {
                     Column(
@@ -228,7 +246,11 @@ fun AuthScreen(
                             textAlign = TextAlign.Center
                         )
 
-                        if (errorMessage != null) {
+                        AnimatedVisibility(
+                            visible = errorMessage != null,
+                            enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                            exit = fadeOut(tween(140)) + shrinkVertically(tween(160))
+                        ) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = VexoraLiveRed.copy(alpha = 0.15f),
@@ -280,7 +302,9 @@ fun AuthScreen(
                                     scope = scope,
                                     onAuthCancelled = {
                                         isLoading = false
-                                    }
+                                        errorMessage = "No se completó la selección de cuenta Google. Vuelve a intentar o usa «Entrar gratis sin cuenta»."
+                                    },
+                                    onAuthUserResolved = onAuthUserResolved
                                 )
                             },
                             enabled = !isLoading,
@@ -397,14 +421,15 @@ fun AuthScreen(
             // Feature Highlights Card
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = ObsidianSurfaceElevated.copy(alpha = 0.94f),
+                tonalElevation = 4.dp,
+                color = ObsidianSurfaceElevated.copy(alpha = 0.9f),
                 border = BorderStroke(
-                    1.dp,
+                    1.1.dp,
                     Brush.linearGradient(
                         listOf(
-                            VexoraCyan.copy(alpha = 0.45f),
-                            DividerSubtle,
-                            VexoraViolet.copy(alpha = 0.35f)
+                            VexoraCyan.copy(alpha = 0.6f),
+                            Color.White.copy(alpha = 0.14f),
+                            VexoraViolet.copy(alpha = 0.5f)
                         )
                     )
                 ),
@@ -449,7 +474,11 @@ fun AuthScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (errorMessage != null) {
+                AnimatedVisibility(
+                    visible = errorMessage != null,
+                    enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                    exit = fadeOut(tween(140)) + shrinkVertically(tween(160))
+                ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = VexoraLiveRed.copy(alpha = 0.15f),
@@ -469,7 +498,9 @@ fun AuthScreen(
                             )
                             TextButton(
                                 onClick = onContinueWithoutAccount,
-                                modifier = Modifier.testTag("error_continue_guest_button")
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("error_continue_guest_button")
                             ) {
                                 Text(
                                     text = "Entrar ahora sin cuenta →",
@@ -499,7 +530,9 @@ fun AuthScreen(
                             scope = scope,
                             onAuthCancelled = {
                                 isLoading = false
-                            }
+                                errorMessage = "No se completó la selección de cuenta Google. Vuelve a intentar o usa «Entrar gratis sin cuenta»."
+                            },
+                            onAuthUserResolved = onAuthUserResolved
                         )
                     },
                     enabled = !isLoading,

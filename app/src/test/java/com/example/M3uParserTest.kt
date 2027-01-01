@@ -742,4 +742,47 @@ class M3uParserTest {
         assertEquals("https://sports.example.com/", headers?.referrer)
         com.example.data.StreamResilienceEngine.clearStreamHeadersForTesting()
     }
+
+    @Test
+    fun coreGlobalPublicIptvFeeds_areVerifiedAndPrioritized() {
+        val feeds = CatalogDataSource.allPublicIptvFeeds
+        val spaFeed = feeds.first { it.url == CatalogDataSource.PUBLIC_SPANISH_M3U_URL }
+        val freeTvFeed = feeds.first { it.url == CatalogDataSource.FREE_TV_IPTV_M3U_URL }
+        val indexFeed = feeds.first { it.url == CatalogDataSource.IPTV_ORG_INDEX_M3U_URL }
+
+        assertTrue(spaFeed.verifySignalStrength)
+        assertTrue(freeTvFeed.verifySignalStrength)
+        assertTrue(indexFeed.verifySignalStrength)
+        assertTrue("free_tv_iptv should be in top priority tier", feeds.indexOf(freeTvFeed) < 15)
+    }
+
+    @Test
+    fun evaluateCleanupBatch_prunesDeadAndWeakChannelsAndProtectsOfflineState() {
+        val fetcher = M3uPlaylistFetcher()
+        val mixed = fetcher.evaluateCleanupBatch(
+            samples = listOf(
+                com.example.data.ChannelSignalHealthSample("ch_fast", "https://cdn.example.com/a.m3u8", true, 420L),
+                com.example.data.ChannelSignalHealthSample("ch_slow", "https://cdn.example.com/b.m3u8", true, 2_900L),
+                com.example.data.ChannelSignalHealthSample("ch_dead", "https://cdn.example.com/c.m3u8", false, -1L)
+            ),
+            knownDeadIds = setOf("ch_known_bad"),
+            weakLatencyThresholdMs = 2_200L
+        )
+        assertTrue(mixed.hadConnectivity)
+        assertEquals(1, mixed.aliveCount)
+        assertEquals(2, mixed.deadCount)
+        assertEquals(1, mixed.weakCount)
+        assertEquals(setOf("ch_known_bad", "ch_slow", "ch_dead"), mixed.removedChannelIds)
+
+        val offline = fetcher.evaluateCleanupBatch(
+            samples = listOf(
+                com.example.data.ChannelSignalHealthSample("ch_1", "https://cdn.example.com/1.m3u8", false, -1L),
+                com.example.data.ChannelSignalHealthSample("ch_2", "https://cdn.example.com/2.m3u8", false, -1L)
+            ),
+            knownDeadIds = setOf("ch_known_bad"),
+            weakLatencyThresholdMs = 2_200L
+        )
+        assertTrue(!offline.hadConnectivity)
+        assertEquals(setOf("ch_known_bad"), offline.removedChannelIds)
+    }
 }

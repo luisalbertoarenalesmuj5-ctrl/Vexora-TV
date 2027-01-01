@@ -63,6 +63,7 @@ class VexoraRepository(
     private val resolvedCuratedFlow = VexoraSessionCatalogStore.resolvedCuratedFlow
     private val countryLiveChannelsFlow = VexoraSessionCatalogStore.countryLiveChannelsFlow
     private val preloadedPublicChannelsFlow = VexoraSessionCatalogStore.preloadedPublicChannelsFlow
+    private val removedDeadChannelIdsFlow = VexoraSessionCatalogStore.removedDeadChannelIdsFlow
     private val extraMirrorsByCanonicalNameFlow = VexoraSessionCatalogStore.extraMirrorsByCanonicalNameFlow
     private val archiveTotalFlow = VexoraSessionCatalogStore.archiveTotalFlow
 
@@ -304,7 +305,7 @@ class VexoraRepository(
         val verifySignalStrength: Boolean = false
     )
 
-    val allChannels: Flow<List<TvChannel>> = combine(
+    private val allChannelsBase: Flow<List<TvChannel>> = combine(
         dao.observeCustomChannels(),
         countryLiveChannelsFlow,
         preloadedPublicChannelsFlow,
@@ -363,6 +364,16 @@ class VexoraRepository(
                 }
             }
         }
+    }
+        .distinctUntilChanged()
+        .conflate()
+        .flowOn(Dispatchers.Default)
+
+    val allChannels: Flow<List<TvChannel>> = combine(
+        allChannelsBase,
+        removedDeadChannelIdsFlow
+    ) { list, removedIds ->
+        if (removedIds.isEmpty()) list else list.filter { it.id !in removedIds }
     }
         .distinctUntilChanged()
         .conflate()
@@ -780,20 +791,23 @@ class VexoraRepository(
                         val verified = fetcher.filterVerifiedStrongSignals(
                             channels = parsed.channels,
                             maxKeep = spec.maxChannels,
-                            maxCandidatesToProbe = minOf(maxOf(spec.maxChannels + 20, 80), 110)
+                            maxCandidatesToProbe = minOf(maxOf(spec.maxChannels + 40, 120), 150)
                         )
                         if (verified.isNotEmpty()) {
                             verified
                         } else {
                             parsed.channels
+                                .filterNot { StreamResilienceEngine.isKnownDeadOrWeakStream(it.streamUrl) }
                                 .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                         }
                     } else if (parsed.channels.size > spec.maxChannels) {
                         parsed.channels
+                            .filterNot { StreamResilienceEngine.isKnownDeadOrWeakStream(it.streamUrl) }
                             .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                             .take(spec.maxChannels)
                     } else {
                         parsed.channels
+                            .filterNot { StreamResilienceEngine.isKnownDeadOrWeakStream(it.streamUrl) }
                             .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                     }
                     spec to parsed.copy(channels = sortedChannels)
@@ -943,16 +957,18 @@ class VexoraRepository(
                 val verified = fetcher.filterVerifiedStrongSignals(
                     channels = parsedOutput.channels,
                     maxKeep = maxChannels,
-                    maxCandidatesToProbe = minOf(maxOf(maxChannels + 20, 80), 110)
+                    maxCandidatesToProbe = minOf(maxOf(maxChannels + 40, 120), 150)
                 )
                 if (verified.isNotEmpty()) {
                     verified
                 } else {
                     parsedOutput.channels
+                        .filterNot { StreamResilienceEngine.isKnownDeadOrWeakStream(it.streamUrl) }
                         .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                 }
             } else {
                 parsedOutput.channels
+                    .filterNot { StreamResilienceEngine.isKnownDeadOrWeakStream(it.streamUrl) }
                     .sortedByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                     .take(maxChannels)
             }
@@ -1273,9 +1289,13 @@ class VexoraRepository(
                 val verified = fetcher.filterVerifiedStrongSignals(
                     channels = parsedOutput.channels,
                     maxKeep = maxLimit,
-                    maxCandidatesToProbe = 90
+                    maxCandidatesToProbe = 140
                 )
-                if (verified.isNotEmpty()) verified else parsedOutput.channels
+                if (verified.isNotEmpty()) {
+                    verified
+                } else {
+                    parsedOutput.channels.filterNot { StreamResilienceEngine.isKnownDeadOrWeakStream(it.streamUrl) }
+                }
             } else {
                 parsedOutput.channels
             }
@@ -1338,6 +1358,91 @@ class VexoraRepository(
         if (cloudSync != null && !currentUserId.isNullOrBlank()) {
             cloudSync.deletePlaylist(currentUserId, playlistId).getOrThrow()
         }
+    }
+
+    /**
+     * Fetches and signal-verifies the three recommended legal, password-free global/Spanish
+     * public IPTV lists (iptv-org Spanish, Free-TV/IPTV global, iptv-org global index) first
+     * so they are never starved by smaller regional feeds.
+     */
+    suspend fun syncCoreGlobalIptvFeeds(maxPreloadedTotal: Int = 8_000): Int {
+        val coreSpecs = listOf(
+            PublicFeedBatchItem(
+                feedKey = "spa",
+                url = CatalogDataSource.PUBLIC_SPANISH_M3U_URL,
+                defaultCategory = ChannelCategory.ENTERTAINMENT,
+                languageLabel = "Español • IPTV ORG",
+                maxChannels = 5_000,
+                prioritizeSports = true,
+                verifySignalStrength = true
+            ),
+            PublicFeedBatchItem(
+                feedKey = "free_tv_iptv",
+                url = CatalogDataSource.FREE_TV_IPTV_M3U_URL,
+                defaultCategory = ChannelCategory.ENTERTAINMENT,
+                languageLabel = "Free-TV IPTV • Global",
+                maxChannels = 5_000,
+                prioritizeSports = true,
+                verifySignalStrength = true
+            ),
+            PublicFeedBatchItem(
+                feedKey = "iptv_org_main",
+                url = CatalogDataSource.IPTV_ORG_INDEX_M3U_URL,
+                defaultCategory = ChannelCategory.SPORTS,
+                languageLabel = "IPTV ORG • Índice Global",
+                maxChannels = 25_000,
+                prioritizeSports = true,
+                verifySignalStrength = true
+            )
+        )
+        return loadPublicChannelFeedsBatch(
+            specs = coreSpecs,
+            maxPreloadedTotal = maxPreloadedTotal,
+            skipAlreadyLoaded = false
+        )
+    }
+
+    /**
+     * Probes active channels (custom Room channels + preloaded public feeds + curated channels)
+     * and deletes any confirmed dead or weak-signal (> weakLatencyThresholdMs) entries.
+     */
+    suspend fun cleanDeadAndWeakChannels(
+        maxCandidatesToProbe: Int = 180,
+        weakLatencyThresholdMs: Long = 2_200L
+    ): DeadChannelCleanupResult {
+        val candidatePool = stateMutationMutex.withLock {
+            val removedAlready = removedDeadChannelIdsFlow.value
+            val customChannels = runCatching { dao.getAllCustomChannels().map { it.toDomain() } }
+                .getOrDefault(emptyList())
+            val preloaded = preloadedPublicChannelsFlow.value
+            val curated = CatalogDataSource.curatedChannels
+            (customChannels + preloaded + curated)
+                .distinctBy { it.id }
+                .filterNot { it.id in removedAlready }
+        }
+        val result = fetcher.pruneDeadAndWeakChannels(
+            channels = candidatePool,
+            maxCandidatesToProbe = maxCandidatesToProbe,
+            weakLatencyThresholdMs = weakLatencyThresholdMs
+        )
+        if (result.removedChannelIds.isNotEmpty()) {
+            val idsToRemove = result.removedChannelIds
+            stateMutationMutex.withLock {
+                preloadedPublicChannelsFlow.update { existing ->
+                    existing.filterNot { it.id in idsToRemove }
+                }
+                removedDeadChannelIdsFlow.update { existing ->
+                    existing + idsToRemove
+                }
+            }
+            val customIdsToRemove = candidatePool
+                .filter { it.isCustom && it.id in idsToRemove }
+                .map { it.id }
+            customIdsToRemove.chunked(500).forEach { chunk ->
+                runCatching { dao.deleteCustomChannelsByIds(chunk) }
+            }
+        }
+        return result
     }
 
     private fun CustomChannelEntity.toDomain(): TvChannel {

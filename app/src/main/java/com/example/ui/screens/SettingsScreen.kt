@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,8 +14,11 @@ import com.example.data.remote.AppUpdateUiState
 import com.example.model.CountryRegion
 import com.example.model.VoiceLanguageSettings
 import com.example.ui.components.SettingsPanelContent
+import com.example.ui.components.VexoraAmbientGlowBackdrop
 import com.example.ui.components.VexoraTopBar
 import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.VexoraCyan
+import com.example.ui.theme.VexoraViolet
 
 @Composable
 fun SettingsScreen(
@@ -42,44 +46,50 @@ fun SettingsScreen(
     onOpenAdminUpdatePrompt: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianBg)
             .testTag("settings_screen")
     ) {
-        VexoraTopBar(
-            onSearchClick = onSearchClick,
-            onAccountClick = onAccountClick,
-            userEmail = userEmail,
-            userPhotoUrl = userPhotoUrl,
-            selectedCountry = selectedCountry,
-            onCountryClick = onCountryClick,
-            onSettingsClick = null
+        VexoraAmbientGlowBackdrop(
+            primaryGlow = VexoraCyan,
+            secondaryGlow = VexoraViolet
         )
+        Column(modifier = Modifier.fillMaxSize()) {
+            VexoraTopBar(
+                onSearchClick = onSearchClick,
+                onAccountClick = onAccountClick,
+                userEmail = userEmail,
+                userPhotoUrl = userPhotoUrl,
+                selectedCountry = selectedCountry,
+                onCountryClick = onCountryClick,
+                onSettingsClick = null
+            )
 
-        SettingsPanelContent(
-            keepScreenOn = keepScreenOn,
-            christmasModeEnabled = christmasModeEnabled,
-            snowfallEnabled = snowfallEnabled,
-            selectedCountry = selectedCountry,
-            voiceSettings = voiceSettings,
-            appUpdateState = appUpdateState,
-            appUpdateDownloadState = appUpdateDownloadState,
-            onToggleKeepScreenOn = onToggleKeepScreenOn,
-            onToggleChristmasMode = onToggleChristmasMode,
-            onToggleSnowfall = onToggleSnowfall,
-            onCheckForUpdates = onCheckForUpdates,
-            onDownloadUpdate = onDownloadUpdate,
-            onSaveDownloadedApkToUri = onSaveDownloadedApkToUri,
-            onSyncCatalog = onSyncCatalog,
-            onSelectCountry = onSelectCountry,
-            onOpenVoiceChanger = onOpenVoiceChanger,
-            onOpenAdminUpdatePrompt = onOpenAdminUpdatePrompt,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .testTag("settings_screen_list")
-        )
+            SettingsPanelContent(
+                keepScreenOn = keepScreenOn,
+                christmasModeEnabled = christmasModeEnabled,
+                snowfallEnabled = snowfallEnabled,
+                selectedCountry = selectedCountry,
+                voiceSettings = voiceSettings,
+                appUpdateState = appUpdateState,
+                appUpdateDownloadState = appUpdateDownloadState,
+                onToggleKeepScreenOn = onToggleKeepScreenOn,
+                onToggleChristmasMode = onToggleChristmasMode,
+                onToggleSnowfall = onToggleSnowfall,
+                onCheckForUpdates = onCheckForUpdates,
+                onDownloadUpdate = onDownloadUpdate,
+                onSaveDownloadedApkToUri = onSaveDownloadedApkToUri,
+                onSyncCatalog = onSyncCatalog,
+                onSelectCountry = onSelectCountry,
+                onOpenVoiceChanger = onOpenVoiceChanger,
+                onOpenAdminUpdatePrompt = onOpenAdminUpdatePrompt,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag("settings_screen_list")
+            )
+        }
     }
 }

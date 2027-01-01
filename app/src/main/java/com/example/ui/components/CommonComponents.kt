@@ -3,9 +3,12 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -128,20 +131,42 @@ import com.example.util.rememberDeviceAnalysisReport
 fun Modifier.tvFocusHighlight(
     shape: Shape = RoundedCornerShape(18.dp),
     focusColor: Color = VexoraCyan,
-    focusedScale: Float = 1.025f
+    focusedScale: Float = 1.03f
 ): Modifier = composed {
     var isFocused by remember { mutableStateOf(false) }
+    val animatedScale by animateFloatAsState(
+        targetValue = if (isFocused) focusedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tv_focus_scale"
+    )
+    val borderAlpha by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "tv_focus_border_alpha"
+    )
     this
         .onFocusChanged { isFocused = it.isFocused }
         .focusable()
         .graphicsLayer {
-            val scale = if (isFocused) focusedScale else 1f
-            scaleX = scale
-            scaleY = scale
+            scaleX = animatedScale
+            scaleY = animatedScale
         }
         .then(
-            if (isFocused) {
-                Modifier.border(width = 2.dp, color = focusColor, shape = shape)
+            if (borderAlpha > 0.01f) {
+                Modifier.border(
+                    width = 2.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            focusColor.copy(alpha = borderAlpha),
+                            VexoraViolet.copy(alpha = borderAlpha * 0.85f),
+                            focusColor.copy(alpha = borderAlpha * 0.9f)
+                        )
+                    ),
+                    shape = shape
+                )
             } else {
                 Modifier
             }
@@ -224,17 +249,18 @@ fun VexoraTopBar(
                     VexoraBrandMark(modifier = Modifier.size(34.dp))
                 }
 
-                // Glowing Search Pill (matching Vexora TV dashboard reference)
+                // Machined Obsidian Glass Search Pill
                 Surface(
                     shape = CircleShape,
-                    color = ObsidianSurfaceElevated.copy(alpha = 0.92f),
+                    color = ObsidianSurfaceElevated.copy(alpha = 0.88f),
+                    tonalElevation = 2.dp,
                     border = BorderStroke(
-                        1.15.dp,
-                        Brush.horizontalGradient(
+                        1.dp,
+                        Brush.linearGradient(
                             if (isChristmas) {
-                                listOf(VexoraLiveRed, VexoraAmber, VexoraCyan)
+                                listOf(VexoraAmber.copy(alpha = 0.85f), VexoraLiveRed.copy(alpha = 0.55f), VexoraCyan.copy(alpha = 0.65f))
                             } else {
-                                listOf(VexoraViolet, VexoraElectricBlue, VexoraCyan)
+                                listOf(VexoraCyan.copy(alpha = 0.72f), Color.White.copy(alpha = 0.14f), VexoraViolet.copy(alpha = 0.62f))
                             }
                         )
                     ),
@@ -249,6 +275,14 @@ fun VexoraTopBar(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.06f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1062,15 +1096,17 @@ fun ChannelCard(
     val cardBorderBrush = remember(isChristmas, activePreset) {
         Brush.linearGradient(
             colors = listOf(
-                VexoraCyan.copy(alpha = 0.48f),
-                DividerSubtle,
-                VexoraViolet.copy(alpha = 0.34f)
+                Color.White.copy(alpha = 0.14f),
+                VexoraCyan.copy(alpha = 0.36f),
+                DividerSubtle.copy(alpha = 0.7f),
+                VexoraViolet.copy(alpha = 0.28f)
             )
         )
     }
     val cardBgBrush = remember(isChristmas, activePreset) {
-        Brush.horizontalGradient(
+        Brush.verticalGradient(
             colors = listOf(
+                ObsidianSurfaceBright.copy(alpha = 0.55f),
                 ObsidianSurfaceElevated,
                 ObsidianSurface
             )
@@ -1088,9 +1124,10 @@ fun ChannelCard(
             .clickable(onClick = onPlayClick)
             .testTag("channel_card_${channel.id}"),
         shape = RoundedCornerShape(18.dp),
+        tonalElevation = 2.dp,
         color = ObsidianSurfaceElevated,
         border = BorderStroke(
-            width = 1.15.dp,
+            width = 1.dp,
             brush = cardBorderBrush
         )
     ) {

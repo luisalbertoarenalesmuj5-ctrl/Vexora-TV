@@ -25,6 +25,7 @@ object VexoraSessionCatalogStore {
     val archiveTotalFlow = MutableStateFlow(23_600)
 
     val loadedFeedKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    val removedDeadChannelIdsFlow = MutableStateFlow<Set<String>>(emptySet())
     val precomputedChannelRailsFlow = MutableStateFlow<PrecomputedChannelRails?>(null)
 
     val tier1ChannelsLoaded = MutableStateFlow(false)
@@ -40,6 +41,7 @@ object VexoraSessionCatalogStore {
         extraMirrorsByCanonicalNameFlow.value = emptyMap()
         archiveTotalFlow.value = 23_600
         loadedFeedKeys.clear()
+        removedDeadChannelIdsFlow.value = emptySet()
         precomputedChannelRailsFlow.value = null
         tier1ChannelsLoaded.value = false
         allPublicChannelsLoaded.value = false

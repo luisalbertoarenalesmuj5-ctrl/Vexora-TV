@@ -1474,8 +1474,11 @@ class VexoraViewModel(
         preloadPublicChannelsJob?.cancel()
         preloadPublicChannelsJob = safeLaunch {
             importState.value = ImportPlaylistUiState.Loading
-            var addedTotal = 0
-            val batches = CatalogDataSource.allPublicIptvFeeds.chunked(10)
+            var addedTotal = repository.syncCoreGlobalIptvFeeds(maxPreloadedTotal = 8_000)
+            val coreKeys = setOf("spa", "free_tv_iptv", "iptv_org_main")
+            val batches = CatalogDataSource.allPublicIptvFeeds
+                .filterNot { it.feedKey in coreKeys }
+                .chunked(10)
             batches.forEachIndexed { index, batch ->
                 addedTotal += repository.loadPublicChannelFeedsBatch(
                     specs = batch,
@@ -1486,11 +1489,48 @@ class VexoraViewModel(
                     delay(120L)
                 }
             }
+            val cleanup = repository.cleanDeadAndWeakChannels(
+                maxCandidatesToProbe = 180,
+                weakLatencyThresholdMs = 2_200L
+            )
             VexoraSessionCatalogStore.allPublicChannelsLoaded.value = true
-            importState.value = if (addedTotal > 0) {
-                ImportPlaylistUiState.Success("Todas las listas IPTV públicas sincronizadas: $addedTotal canales nuevos")
+            val removedSuffix = if (cleanup.totalRemovedCount > 0) {
+                " • ${cleanup.totalRemovedCount} caídos/débiles eliminados"
             } else {
-                ImportPlaylistUiState.Success("Todas las listas IPTV públicas están al día sin repetidos")
+                ""
+            }
+            importState.value = if (addedTotal > 0) {
+                ImportPlaylistUiState.Success("IPTV global sincronizado: $addedTotal canales verificados$removedSuffix")
+            } else if (cleanup.totalRemovedCount > 0) {
+                ImportPlaylistUiState.Success("Catálogo global al día sin repetidos$removedSuffix")
+            } else {
+                ImportPlaylistUiState.Success("Todas las listas IPTV públicas están al día y verificadas")
+            }
+        }
+    }
+
+    fun cleanDeadAndWeakChannels() {
+        if (importState.value is ImportPlaylistUiState.Loading) return
+        safeLaunch {
+            importState.value = ImportPlaylistUiState.Loading
+            val result = repository.cleanDeadAndWeakChannels(
+                maxCandidatesToProbe = 220,
+                weakLatencyThresholdMs = 2_200L
+            )
+            importState.value = when {
+                !result.hadConnectivity && result.totalRemovedCount == 0 -> {
+                    ImportPlaylistUiState.Error("Sin conexión estable para comprobar señales; no se eliminó ningún canal.")
+                }
+                result.totalRemovedCount > 0 -> {
+                    ImportPlaylistUiState.Success(
+                        "Limpieza completa: ${result.totalRemovedCount} caídos/débiles borrados • ${result.aliveCount} con buena señal"
+                    )
+                }
+                else -> {
+                    ImportPlaylistUiState.Success(
+                        "Señales verificadas: ${result.aliveCount} canales activos sin caídos detectados"
+                    )
+                }
             }
         }
     }

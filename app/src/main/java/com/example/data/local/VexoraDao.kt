@@ -45,11 +45,17 @@ interface VexoraDao {
     @Query("SELECT * FROM custom_channels ORDER BY number ASC")
     fun observeCustomChannels(): Flow<List<CustomChannelEntity>>
 
+    @Query("SELECT * FROM custom_channels ORDER BY number ASC")
+    suspend fun getAllCustomChannels(): List<CustomChannelEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCustomChannels(channels: List<CustomChannelEntity>)
 
     @Query("DELETE FROM custom_channels WHERE playlistId = :playlistId")
     suspend fun deleteChannelsForPlaylist(playlistId: String)
+
+    @Query("DELETE FROM custom_channels WHERE id IN (:ids)")
+    suspend fun deleteCustomChannelsByIds(ids: List<String>)
 
     @Query("SELECT * FROM custom_media ORDER BY addedAt DESC")
     fun observeCustomMedia(): Flow<List<CustomMediaEntity>>

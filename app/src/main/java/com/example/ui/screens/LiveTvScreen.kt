@@ -30,8 +30,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LiveTv
@@ -50,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SmallFloatingActionButton
@@ -148,6 +152,7 @@ fun LiveTvScreen(
     onPlayChannel: (TvChannel) -> Unit,
     onToggleFavorite: (TvChannel) -> Unit,
     onLoadPublicChannels: () -> Unit,
+    onCleanDeadChannels: () -> Unit = {},
     onLoadHorrorSeriesIptv: () -> Unit = {},
     onLoadSportsIptv: () -> Unit = {},
     onLoadLaLigaChampionsIptv: () -> Unit = onLoadSportsIptv,
@@ -325,7 +330,7 @@ fun LiveTvScreen(
                 )
             )
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
@@ -337,75 +342,150 @@ fun LiveTvScreen(
                         )
                     )
                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = VexoraCyan.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f)),
-                    modifier = Modifier.size(38.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.LiveTv,
-                            contentDescription = null,
-                            tint = VexoraCyan,
-                            modifier = Modifier.size(19.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = VexoraCyan.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, VexoraCyan.copy(alpha = 0.45f)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.LiveTv,
+                                contentDescription = null,
+                                tint = VexoraCyan,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Centro de Emisión PRO ULTRA",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "IPTV global verificado • ${uiState.channels.size} canales activos",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Centro de Emisión PRO ULTRA",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Señal anti-cortes • ${uiState.channels.size} canales • Respaldo CDN",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Button(
-                    onClick = onLoadPublicChannels,
-                    enabled = uiState.importState !is ImportPlaylistUiState.Loading,
-                    colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("load_public_channels_button")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (uiState.importState is ImportPlaylistUiState.Loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = ObsidianBg
+                    Button(
+                        onClick = onLoadPublicChannels,
+                        enabled = !isSyncing,
+                        colors = ButtonDefaults.buttonColors(containerColor = VexoraCyan),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("load_public_channels_button")
+                    ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = ObsidianBg
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.CloudDownload,
+                                contentDescription = null,
+                                tint = ObsidianBg,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isSyncing) "Verificando…" else "Sync IPTV Global",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = ObsidianBg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    } else {
+                    }
+                    OutlinedButton(
+                        onClick = onCleanDeadChannels,
+                        enabled = !isSyncing,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, VexoraAmber.copy(alpha = 0.65f)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("clean_dead_channels_button")
+                    ) {
                         Icon(
-                            imageVector = Icons.Filled.CloudDownload,
-                            contentDescription = null,
-                            tint = ObsidianBg,
+                            imageVector = Icons.Filled.CleaningServices,
+                            contentDescription = "Limpiar canales caídos",
+                            tint = VexoraAmber,
                             modifier = Modifier.size(17.dp)
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Limpiar caídos",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = VexoraAmber,
+                            maxLines = 1
+                        )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (uiState.importState is ImportPlaylistUiState.Loading) {
-                            "Sync…"
-                        } else {
-                            "Sync IPTV"
-                        },
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = ObsidianBg,
-                        maxLines = 1
-                    )
+                }
+                val currentImport = uiState.importState
+                AnimatedVisibility(
+                    visible = currentImport is ImportPlaylistUiState.Success || currentImport is ImportPlaylistUiState.Error,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    val isError = currentImport is ImportPlaylistUiState.Error
+                    val message = when (currentImport) {
+                        is ImportPlaylistUiState.Success -> currentImport.message
+                        is ImportPlaylistUiState.Error -> currentImport.message
+                        else -> ""
+                    }
+                    val accent = if (isError) VexoraAmber else VexoraCyan
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = accent.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("iptv_sync_status_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
